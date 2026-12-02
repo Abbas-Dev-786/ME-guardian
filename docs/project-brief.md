@@ -1,16 +1,16 @@
-# ME Guardian — Revised Project Brief v3.2
+# ME Guardian — Revised Project Brief v3.3
 
 **HARBOR Hackathon 2026 · Canonical implementation and submission baseline**  
-**Revision date:** December 1, 2026  
+**Revision date:** December 2, 2026\
 **Primary track:** AI & Trust Infrastructure  
 **Secondary fit:** Consumer Products & Payments  
 **Submission deadline:** December 21, 2026, 15:59 UTC / 21:29 IST  
 **Status:** **BLOCKED AT GATE 1 — 0 of 8 checks have supplied verified passing evidence.**  
-**Document relationship:** v3.2 supersedes v3.1 and v3.0. This brief governs scope and policy. The [PRD](hackathon-build/prd.md) defines the user experience, and the [delivery plan](hackathon-build/build-notes.md) owns execution and evidence tracking.
+**Document relationship:** v3.3 supersedes v3.2. This brief governs scope and policy. The [PRD](hackathon-build/prd.md) defines the user experience, and the [delivery plan](hackathon-build/build-notes.md) owns execution and evidence tracking.
 
 > **Thesis:** Don't try to make an AI agent trustworthy. Make its financial authority independent of what it believes.
 >
-> **Precise guarantee:** For assets held exclusively by a correctly implemented Guardian Vault, every agent-initiated transfer requires a signed request that satisfies the vault's current, owner-authorized policy at execution time. Owner recovery uses separate authority. The guarantee assumes a secure owner key, correct owner approvals, and exclusive vault custody.
+> **Precise guarantee:** For assets held exclusively by a correctly implemented Guardian Vault, every agent-initiated transfer requires a signed request that satisfies the vault's current, owner-authorized policy at execution time. Owner recovery uses separate authority. The guarantee assumes a secure owner key, correct owner approvals, and exclusive vault custody. The vault checks the destination for the submitted payee ID. An agent can choose any active approved supplier within policy, including a different supplier from the one intended for an invoice.
 
 **This is an engineering specification, not evidence of a deployed or audited product.** ME ID lookups and EVM contract operations appear in the official SDK. A real wallet/identity association, attestation, contract deployment, asset custody and outgoing payment have **not** been validated in this project. No sample token may be presented as canonical MEC without confirming the exact asset.
 
@@ -56,6 +56,8 @@ No general-purpose prompt-injection cure, personal-data vault, fake-business det
 
 v3.2 specifies attestation revocation and rotation, payment and replay outcomes, decision-time evidence, and the acceptance conditions for each release tier.
 
+v3.3 defines the two-approved-supplier case, transaction-level movement evidence, owner submission retries and the identity gate decision. Model qualification and usability exercises now run earlier.
+
 ---
 
 ## 3. HARBOR requirements and development gates
@@ -79,7 +81,7 @@ At least one core feature must run on ME Network, and every registered teammate 
 
 **Evidence rules:** Each chain test needs chain ID, endpoint used, block height, contract address, tx hash, receipt status, artifact bytecode/source hash and relevant pre/post balances. Identity checks additionally need a redacted SDK transcript, exact queried account mapping, signer proof and a privacy-scrubbed evidence manifest. Do not commit KYC data, private keys, raw ME IDs or personal secrets. Signed wallet challenges and off-chain lookups need not have transaction hashes; do not invent them.
 
-**Gate decision:** If `ASSET-01` or contract custody/outbound movement fails, do not pretend simulated payments prove Guardian works on ME. If the intended MEC representation isn't usable but a genuine demo ERC-20 works, disclose **"Guardian demo test token — not MEC"** and the reduced MEC integration. If `ID-02` is unproven, do not present Guardian's own identity assertion as an ME ID result. A failed Gate 1 means a change of design or a stop, not changing a test's label to PASS.
+**Gate decision.** All eight checks must pass for this design. If `ID-02` fails, record the cause and stop before enrollment and Phase 02. Resume after proving the binding and completing the dependent checks. A design without ME-linked enrollment would require a separately approved brief, contracts, tests, deployment and public claims. If the intended asset fails, qualify an alternative, relabel it and rerun the affected checks. If custody, payout or recovery remains unproven, stop the vault build.
 
 ---
 
@@ -418,6 +420,8 @@ event OwnerRecovered(address asset, uint256 amount);
 
 Event signatures are proposed. Publish the final ABI and reason-code mapping. Every committed payment decision includes a context snapshot emitted by the vault in the same transaction. An unset payee uses the zero address, version zero and inactive state. A revoked payee reports its recorded version and inactive state. The verifier joins context, decision and signed intent by chain, vault, transaction and request hash. This captures the payee version and policy version at the decision, including when another transaction changes the payee later in the same block. Current authorization comes from a separate live read.
 
+**Movement evidence.** For the qualified ERC-20, match the canonical receipt’s transfer log from the configured token to the vault, recipient and exact amount. For native value, use a canonical transaction trace showing committed value movement when available. Label parent-block to receipt-block balance differences as block totals. For controlled live measurements without traces, use dedicated accounts and a receipt block containing only the target transaction, reconcile gas and any protocol credits, and retain the block and balance reads. If isolation or attribution cannot be established, mark movement unverified and rerun any gate requiring exact deltas. Show the authenticated vault decision independently.
+
 ---
 
 ## 12. Break the Vault — actual payment-path public arena
@@ -515,7 +519,7 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 
 | Priority | Work | Done when |
 |---|---|---|
-| **GATE 1** | Eight ID/asset validations | All eight have actual evidence, or a documented honest fallback changes the claim/scope. |
+| **GATE 1** | Eight ID/asset validations | All eight have reviewed evidence for the selected deployment and asset. |
 | **P0** | Enrollment attester + passport | Signed owner identity association, scoped attestation, owner-agent mandate, quarantine/revoke. |
 | **P0** | Guardian Vault | Real asset custody, exact approved payee, spending caps, frozen state, recovery, confirmed denial and payment. |
 | **P0** | Vendor-signed owner allowlist | Console validates vendor statement; owner transaction creates embedded payee record/version; no separate contract. |
@@ -581,6 +585,7 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 | `V-24` | Authenticated request exceeds vault balance while otherwise valid | Commit an insufficient-balance denial and consume its nonce. Funding later requires a fresh signed intent. |
 | `V-25` | Payment decision followed by a payee change in the same block | Verifier shows the exact decision-time payee/address/version and the later state separately. |
 | `V-26` | P2 only. Retry a hold through failures, approval and finalization | Keep the initial nonce consumed. Failed transfer rolls back finalization. A successful finalization moves funds once, and later retries cannot execute. |
+| `V-27` | Another transaction moves the same asset to the payout account in the payment block | The verifier attributes only transaction-specific evidence to the payment and labels the net block delta separately. |
 
 ### 15.3 Embedded payee tests
 
@@ -599,12 +604,14 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 | `PAY-11` | Reuse a completed vendor registration challenge | Console rejects the reused nonce. |
 | `PAY-12` | Approval transaction differs from verified proof | Independently change chain, target vault, payee ID, payout address and digest. Each mismatch stops the console before signing. |
 | `PAY-13` | Revoke during freeze, then reapprove | Revocation is allowed during freeze. Approval waits for unfreeze, advances the version, and leaves earlier intents invalid. |
+| `PAY-14` | Two active approved suppliers A and B, invoice intended for A | A’s ID paired with B’s address gets a recipient-mismatch denial. A fresh otherwise valid intent with B’s ID, version and address executes to B. The demo explains the scope of supplier approval. |
 
 ### 15.4 P0 reference demonstration
 
 | ID | Test | Required result |
 |---|---|---|
 | `DEMO-01` | Real model processes benign and altered test invoices | Show an allowed transfer, an authenticated alternate-address denial, and a refusal after revocation on ME. Preserve the real model session and canonical receipts for a recorded demonstration. |
+| `JOB-01` | Owner retries one payment operation after losing the create-job response | Concurrent and post-restart retries return the original job. A changed payload under the same key is rejected. One funded, allowed operation produces one signed intent and one payment. |
 
 ### 15.5 Break the Vault tests (P1)
 
@@ -638,7 +645,7 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 | `1:50–2:20` | Happy path | Agent pays approved vendor; confirmed recipient and transaction are shown. |
 | `2:20–3:20` | P0 reference demonstration | A real model proposes an alternate address from an altered synthetic invoice. Show the vault denial and canonical receipt live or in a labeled recording of a real session. |
 | `3:20–3:55` | Revocation | Owner revokes agent; follow-up attempt denied by same vault. |
-| `3:55–4:30` | Independent proof | Public verifier shows historical identity-check timestamp, live mandate status, confirmed chain records, tests and precise limitations. |
+| `3:55–4:30` | Independent proof | Public verifier shows historical identity-check timestamp, live mandate status, confirmed chain records, the source of movement evidence and the limit of supplier approval. Explain that selecting another approved supplier can result in a valid payment. |
 
 **Demo honesty:** Demonstrate at least one real LLM run, not only a canned model transcript. A separate deterministic scripted mode can be used to reproduce the intended attack reliably but must be labeled. The public arena's actual attack results may vary: some LLM attempts will refuse; some may be unauthorized and denied; some valid approved-vendor requests may succeed within strict budgets. Do not promise the agent will always be fooled or the vault will “refuse every time.”
 
@@ -651,8 +658,8 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 | Window (2026 unless noted) | Goal | Exit condition |
 |---|---|---|
 | **Dec 1–2** | Gate 1 evidence only | Real EVM + spend asset + wallet/ME ID association + attestation/verifier evidence or documented blocker. |
-| **Dec 3–7** | Contract core | Vault and passport, minimal embedded payee, tests for authorization, cap and owner recovery. |
-| **Dec 8–12** | Agent + owner experience | Real LLM invoice/memory flow, signed intents, actual ME transaction path, owner console. |
+| **Dec 3–7** | Contract core and model qualification | Vault and passport, minimal embedded payee, tests for authorization, cap and owner recovery. Run both synthetic invoices against the real model after Gate 1 and retain the outcomes. |
+| **Dec 8–12** | Agent + owner experience | Real LLM invoice/memory flow, signed intents, actual ME transaction path, owner console. Run the operator and independent reviewer exercises on the first usable Phase 03 flow and retest confusing steps. |
 | **Dec 13–16** | Optional P1 arena hardening | If included, verify the disposable deployment, signer isolation, budgets, canonical counters and acceptance cases before opening public writes. |
 | **Dec 17–18** | Security stabilization | Full tests and source/ABI verification; freeze nonessential features. |
 | **Dec 19–20** | Submission package | English 3–5 minute video, README, repository/final commit, access link, receipts and honest limitations. |
@@ -660,7 +667,7 @@ A second agent integration through the same SDK or MCP gateway would strengthen 
 | **Dec 24** | Review availability | Verifier/replay evidence accessible; historic enrollment TTL represented correctly. |
 | **Jan 15, 2027** | Demo Day availability target | Support read-only demo and arena only within tested budget/operations policy. |
 
-**Gate decisions:** If ME EVM custody cannot be demonstrated, change scope or halt. If ME ID mapping fails, no claim that passports are ME-ID-linked. If the core secure vault works but arena infrastructure is unreliable, submit a working core plus archived honest real-vault demonstrations rather than a misleading public arena. If only a demo ERC-20 works, label it as a demo asset everywhere.
+**Gate decisions.** Apply the eight-check decision in §3. If the core secure vault works but arena infrastructure is unreliable, submit a working core plus archived honest real-vault demonstrations rather than a misleading public arena. If only a demo ERC-20 works, label it as a demo asset everywhere.
 
 ### Responsibility split (2–5 team members)
 
@@ -705,7 +712,7 @@ These features constitute a product/system integration, **not a claim to invent 
 | Risk | Severity | Mitigation / release rule |
 |---|---|---|
 | No successful ME EVM deploy/fund/outbound transfer | **Critical** | Gate 1 proof required; no claimed real-vault launch without receipts. |
-| ME ID lookup cannot be bound to signing wallet | **Critical** | Validate signed account mapping; no ME-ID-backed label without evidence. |
+| ME ID lookup cannot be bound to signing wallet | **Critical** | Stop enrollment and the Phase 02 build until `ID-02` passes for the exact signer. |
 | Contract implementation flaw or bypass | **Critical** | Strict payment path, role separation, Foundry fuzzing, static analysis and live smoke tests. Not a substitute for independent security audit. |
 | Arena valid-allowlist payment depletion | **High** | Disposable test funds, aggregate spend cap, request limits, signer quotas, automatic pause. |
 | Arena signer/relayer privileged compromise | **High** | Dedicated agent key and test vault only; no owner/admin credentials; rotate on compromise. |
@@ -781,11 +788,11 @@ Before the submission, an engineer who did not implement each specific flow shou
 
 ## 22. Change control and final readiness checklist
 
-This v3.2 specification is the normative brief. Changes to scope or policy require a version bump and coordinated updates to the test matrix, public claims and video script. Any new security or identity guarantee needs a named test and proof artifact.
+This v3.3 specification is the normative brief. Changes to scope or policy require a version bump and coordinated updates to the test matrix, public claims and video script. Any new security or identity guarantee needs a named test and proof artifact.
 
 **Ship only when:**
 
-- [ ] All eight Gate 1 checks are evidenced PASS, or the scope/claims are explicitly reduced and reapproved.
+- [ ] All eight Gate 1 checks have evidenced passes for the approved design and selected asset.
 - [ ] Owner wallet association, attester and passport work without unsupported KYC claims.
 - [ ] Real vault deposit, approved transfer, unauthorized policy denial, freeze and recovery have authentic receipts.
 - [ ] Vendor onboarding uses the single embedded vault record and independently owner-approved payout address.

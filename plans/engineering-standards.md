@@ -1,6 +1,6 @@
 # Guardian Engineering Standards
 
-These conventions apply to the [master plan](00-master-plan.md) and every implementation phase. The [v3.2 brief](../docs/project-brief.md) is the authority for payment, identity and evidence behavior. Apply these conventions as the relevant code is introduced.
+These conventions apply to the [master plan](00-master-plan.md) and every implementation phase. The [v3.3 brief](../docs/project-brief.md) is the authority for payment, identity and evidence behavior. Apply these conventions as the relevant code is introduced.
 
 ## Automated checks
 
@@ -19,7 +19,7 @@ Set up the root scripts in [Phase 01](01-gate-1.md). Pin compatible versions of 
 
 Run integration tests explicitly against their required local services. Repository-level tests import the implementation under `web/` and run CLI and worker entry points from the repository root. Initialize network clients and runtime secrets when starting a worker or handling a request that needs them. Use `next typegen && tsc --noEmit` in the web workspace and include generated route types there. Scope the root TypeScript project to repository-level tests. Enable `strict` in both configs. Include maintained `.mjs` modules with `allowJs` and `checkJs`, and annotate public boundaries with JSDoc. Narrow unknown inputs and exceptions. Use explicit validated conversions at network, database and chain boundaries. [Next.js type generation](https://nextjs.org/docs/app/api-reference/cli/next#next-typegen-options) · [TypeScript strict](https://www.typescriptlang.org/tsconfig/strict.html)
 
-Require CI to run `npm ci`, `npm run check`, and `npm run build` on pull requests. Run the Solidity checks from the repository root with `--root contracts` once contracts exist.
+Use `.github/workflows/test.yml` at the repository root to run `npm ci`, `npm run check`, and `npm run build` on pull requests. Run the Solidity checks from the repository root with `--root contracts`.
 
 ```text
 forge fmt --root contracts --check
