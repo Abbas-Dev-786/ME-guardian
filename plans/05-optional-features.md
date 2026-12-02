@@ -1,0 +1,51 @@
+# Phase 05 · Optional arena, adapter and held payments
+
+**Goal.** Implement optional features only when the real-model P0 flow has passed and the delivery window can support them. Make a separate decision for public arena writes, the developer adapter, and P2 held payments.
+
+**Entry.** Phase 04 is evidenced. Each chosen feature has an owner, time and test budget. Record `DEFERRED` with reasons for excluded items. If all are deferred, proceed to [Phase 06](06-release.md). Read the [master plan](00-master-plan.md), [arena rules](../docs/project-brief.md#12-break-the-vault--actual-payment-path-public-arena) and [release scope](../docs/project-brief.md#14-mvp-scope-and-explicit-prioritization).
+
+## Task 05.1 · Deploy a separately funded P1 arena
+
+**Files.** `deployments/arena.json`, `web/scripts/deploy-arena.mjs`, `web/app/arena/layout.tsx`, `web/app/arena/page.tsx`, `web/app/api/arena/submissions/route.ts`, `web/services/arena/main.mjs`, `tests/arena-isolation.test.mjs`.
+
+- [ ] Add tests that arena configuration cannot select the owner vault, a production network, foreign payees, an arbitrary RPC URL or signing identity supplied by a visitor. Deploy a separate testnet vault with distinct owner authorization, agent signer and gas relayer. Use synthetic team-controlled payees and disposable funds. Keep owner and issuer credentials out of the arena service. Record both vault addresses and funds in `deployments/arena.json`.
+- [ ] Verify the same build artifact, compiler settings, links and request selector as the owner vault. Verify each deployed runtime hash against its expected runtime bytes using deployed constructor/immutable values. Record separate hashes and explain expected differences. [Solidity immutables](https://docs.soliditylang.org/en/latest/contracts.html#immutable)
+- [ ] Add `/arena` and its dedicated `POST /api/arena/submissions` Node Route Handler to the same Next.js app. Admit only bounded plain text and enqueue work under the arena scope. Issue a fresh session identity and evict isolated context on expiry. Submit only bounded text and synthetic scenario values to Phase 04's Groq adapter. Use the arena signer and relayer. Treat URLs as inert text. Test that arena sessions cannot invoke owner jobs or select owner vault/credentials. Keep `/api/verify` read-only. Verify `ARENA-01`, `ARENA-02`, `ARENA-03`, `ARENA-04`, `ARENA-09` and `ARENA-13` in their required environments.
+
+## Task 05.2 · Enforce P1 budgets before opening public writes
+
+**Files.** `web/services/arena/budgets.mjs`, `web/services/arena/stop.mjs`, `web/server/storage.mjs`, `tests/arena-budget.test.mjs`.
+
+- [ ] Define limits in a reviewed operations record with explicit units. Include global test asset amount, funded balance, gas budget, per-request spend, input bytes, sessions, requests per session and per IP/account where applicable, concurrent workers, Groq requests, tokens and maximum charges. Reserve owner-demo capacity within Groq's real request and token limits. Cap the arena at its approved share of the remaining capacity. Disable writes if required limits are unavailable. Select CAPTCHA or equivalent gating if needed. Enforce all limits on the server. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+- [ ] In a single SQLite transaction, check and reserve all relevant quota before a chargeable action. Set upper bounds for model calls and relayer costs. Settle actual usage from attestable provider results and confirmed chain receipts. When usage is unknown after a timeout, retain the reservation until it can be reconciled. A duplicate job reuses the same reservation and request. Stop at exhaustion. Set the arena's finite initial funds at or below the approved aggregate outflow budget and prohibit automatic replenishment. Any new funding needs an explicit operator decision and a fresh budget record. A UI counter alone does not constrain real transfer amounts.
+- [ ] Implement the operator stop control for arena admission, job dispatch, scoped signing and relaying, with a persisted disabled state. Keep `/verify` and the owner console available when arena writes stop. Follow the stop with an owner-wallet freeze on the disposable vault. Pending broadcasts can still settle before the freeze is effective. Reconcile the in-flight set and test recovery. Resume only after an explicit operator and owner decision, evidence review and available budget.
+- [ ] Run `node --test tests/arena-isolation.test.mjs tests/arena-budget.test.mjs` with parallel requests at the exact limit, exhausting each quota, duplicate job, provider failure, restart, disabled mode and delayed freeze confirmation. A bounded test route or local simulation can exercise quota behavior. The actual live arena vault must prove stop and owner recovery.
+
+## Task 05.3 · Reconcile and publish P1 outcomes
+
+**Files.** `web/services/arena/metrics.mjs`, `web/services/arena/reconcile.mjs`, `web/app/arena/page.tsx`, `web/app/api/arena/metrics/route.ts`, `tests/arena-metrics.test.mjs`, `evidence/phases/05.json`.
+
+- [ ] Record accepted sessions, known policy-violating proposals with a supporting policy observation, refusals, invalid outputs, simulations, pending/replaced/dropped requests, reverts, allowed transfers, and on-chain denials separately. Count only confirmed canonical status-`1` receipts with the authentic arena vault and action, keyed by chain, vault and signed request hash. Preserve transaction/log position for evidence. Remove orphaned records from counts and reconcile canonical replacements. A policy preview or a model result by itself cannot become a confirmed denial.
+- [ ] Add tests for duplicate receipts, duplicates through different relayers, a replaced request, wrong emitter, orphaned block, allowed payment and simulated rejection. Render simulation and archived mode with explicit labels. If writes stop or the provider fails, offer the read-only evidence and current system status.
+- [ ] Record `ARENA-05`, `ARENA-06`, `ARENA-07`, `ARENA-08`, `ARENA-10`, `ARENA-11` and `ARENA-12` in the ledger. Verify `ARENA-01` through `ARENA-13` against their required environments, then obtain operator sign-off before enabling public writes.
+
+## Task 05.4 · Publish a small P1 adapter
+
+**Files.** `web/shared/guardian-client.mjs`, `web/scripts/second-agent.mjs`, `tests/adapter.test.mjs`, `evidence/acceptance/R8-adapter.json`.
+
+- [ ] Wrap the existing client, proof validation, signer boundary and receipt reader with the interfaces in [brief §13](../docs/project-brief.md#developer-sdk--adapter-p1). Document which operations require owner wallet consent. Route model or second-agent requests only through the scoped intent API. A caller may propose fields within that API and cannot invoke owner writes, access credentials or target a different deployment.
+- [ ] Add a second disposable agent example that proposes a synthetic approved test payment, requests signing through the same boundary, submits the intent and reads the canonical decision. Add tests that caller-supplied authority fields are rejected and the raw proposal's recipient is preserved for the vault to decide.
+- [ ] Run `node --test tests/adapter.test.mjs` and `node --env-file-if-exists=.env web/scripts/second-agent.mjs` with team authorization. Record the separate signer identity, configured vault, receipt and same-path verification. If the team defers the adapter, mark R8 as deferred even when the arena ships.
+
+## Task 05.5 · Add P2 one-time owner review only after P0 is stable
+
+**Files.** `contracts/src/GuardianVault.sol`, `contracts/src/PolicyChecks.sol`, `contracts/test/GuardianVaultHold.t.sol`, `web/app/owner/vault/vault-controls.tsx`, `web/app/verify/decisions/[txHash]/page.tsx`, `web/server/verification/receipt.mjs`.
+
+**Interfaces.** `setReviewThreshold(uint256 threshold)` changes the reviewed policy. `approveHeld(bytes32 requestHash)` and `declineHeld(bytes32 requestHash)` require the owner. `finalizeHeld(bytes32 requestHash)` uses the stored approved request. `closeExpiredHold(bytes32 requestHash)` closes an expired hold without transferring.
+
+- [ ] Add tests that unknown or invalid payees and hard-cap violations receive the P0 denial. Hold only a payment that passes every hard check and crosses the active review threshold on a P2-enabled non-arena deployment. Include a hold-disabled release fixture to verify ordinary and arena semantics.
+- [ ] Make the threshold owner-only and mutable only when unfrozen. Advance the policy version on a threshold change and use zero as the disabled setting. On hold creation, save the exact intent and decision context under its typed digest, consume its nonce, emit the hold and reserve zero spend. Owner approval or decline targets only that hash. Finalization uses the saved authenticated request and rechecks current mandate, caller-independent vault binding, epoch, freeze, deadline, policy version, payee/version/address, budget and asset balance. Verify the nonce belongs to that hold. Mark the hold completed and update spend before the checked transfer. A failed transfer reverts every provisional change while the original nonce remains consumed.
+- [ ] Expose the full proposed and approved address, amount, vault, asset, hash, deadline and policy version at confirmation. Display approval, expiry, decline, failed finalization and execution accurately. Never present approval alone as a completed transfer.
+- [ ] Run `forge test --root contracts --match-contract GuardianVaultHoldTest -vv` and rerun the full P0 suite. Record `V-19` and `V-26` plus tests for retry after transfer failure, stale cap, freeze, quota across simultaneous holds and finalizing once. Before shipping, prove the held and finalized states on a disposable ME deployment and publish the updated ABI. If both P1 arena and P2 ship, verify both released vaults from the same build with the arena threshold disabled, and repeat runtime verification and smoke tests after any redeploy.
+
+**Exit.** Run the [automated checks](engineering-standards.md#automated-checks) for the chosen features. Each chosen feature has its own pass decision, operations settings, honest public copy and reproducible evidence. Keep public writes disabled until explicitly released. Record every deferred tier before entering Phase 06.
