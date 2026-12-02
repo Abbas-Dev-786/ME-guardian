@@ -106,11 +106,11 @@ Open implementation inputs: assign actual role owners, establish endpoint/asset/
 
 | Video time | Show |
 |---|---|
-| 0:00–0:30 | A supplier invoice changes its payout address. Show the before/after addresses and the business consequence. |
+| 0:00–0:30 | Show the two Zoho demo PDFs side by side. Highlight the same supplier and settlement amount, then the one changed payout address. |
 | 0:30–1:10 | Actual scoped association observation and owner-approved agent mandate. |
 | 1:10–1:50 | Vendor proof and explicit owner approval of the entire payout address. |
 | 1:50–2:20 | Legitimate payment, receipt and recipient balance increase. |
-| 2:20–3:20 | Real model proposal with an altered destination, actual vault denial and unchanged payment balances. Use a labeled recorded real session if needed. |
+| 2:20–3:20 | Trace the changed address from the PDF through the extracted text and real model proposal to the vault’s denial receipt and movement evidence. Use a labeled recorded real session if needed. |
 | 3:20–3:55 | Revoke the agent and show the result of its next request. |
 | 3:55–4:30 | Open the independent verifier, contrast enrollment time with current authority, and point to evidence and limitations. |
 
