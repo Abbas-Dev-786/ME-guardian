@@ -1,0 +1,12 @@
+{
+  "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "status": "associated",
+  "checkedAt": "2026-12-03T06:25:37.058Z",
+  "method": "getMeIdByAddress",
+  "network": "testnet",
+  "layer": "hub",
+  "evidenceDigest": "32319d217fec9d092ca13d7310a2435ec5343ae344f3146f7d30a3e0b4088a64",
+  "negativeCases": "fixture",
+  "fixtureCommand": "node --test tests/me-lookup.test.mjs",
+  "fixtureExitCode": 0
+}

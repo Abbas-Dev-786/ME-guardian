@@ -1,0 +1,11 @@
+{
+  "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "status": "unavailable",
+  "checkedAt": "2026-12-03T06:16:32.778Z",
+  "method": "getMeIdBySubAccount",
+  "network": "testnet",
+  "layer": "hub",
+  "negativeCases": "fixture",
+  "fixtureCommand": "node --test tests/me-lookup.test.mjs",
+  "fixtureExitCode": 0
+}

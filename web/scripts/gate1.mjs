@@ -1,0 +1,129 @@
+import { execFileSync } from "node:child_process"
+import { resolve } from "node:path"
+import { loadConfig } from "./lib/config.mjs"
+import {
+  GATE_IDS,
+  writeEvidenceArtifact,
+  writeGateRun,
+} from "./lib/evidence.mjs"
+
+async function main() {
+  const id = process.argv[2]
+  if (!GATE_IDS.includes(id) || process.argv.length !== 3) {
+    throw new Error("Provide one Gate 1 check ID")
+  }
+  const startedAtUtc = new Date().toISOString()
+  let profile = process.env.GUARDIAN_PROFILE || "unconfigured"
+  let observed = "Check is not implemented."
+  let config
+  try {
+    config = loadConfig()
+    profile = config.profile
+  } catch {
+    observed =
+      "Configuration is incomplete or invalid. Check the environment settings."
+  }
+  let revision = "unavailable"
+  try {
+    revision = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim()
+    if (
+      execFileSync("git", ["status", "--porcelain"], {
+        encoding: "utf8",
+      }).trim()
+    ) {
+      revision += "+dirty"
+    }
+  } catch {
+    // An unavailable revision remains explicit in the result.
+  }
+  const directory = resolve(
+    process.env.GUARDIAN_EVIDENCE_DIR || "evidence/gate1"
+  )
+  let outcome = { status: "NOT RUN", observed, artifactRefs: [] }
+  if (config && (id === "ID-01" || id === "ID-02")) {
+    try {
+      const { runIdentityCheck } = await import("./lib/identity-checks.mjs")
+      outcome = await runIdentityCheck(id, config, directory)
+    } catch {
+      outcome = {
+        status: "NOT RUN",
+        observed:
+          "A current linked wallet session, valid configuration, and passing fixture tests are required.",
+        artifactRefs: [],
+      }
+    }
+  }
+  if (config && id === "ASSET-01") {
+    try {
+      const { probeChain, probeContractCreation } =
+        await import("./lib/chain.mjs")
+      const proof = await probeChain(
+        config,
+        process.env.GUARDIAN_EXPECTED_OWNER
+      )
+      const ref = await writeEvidenceArtifact(
+        directory,
+        "rpc-chain.json",
+        proof
+      )
+      let creation
+      try {
+        creation = await probeContractCreation(config, proof.owner)
+      } catch {
+        creation = null
+      }
+      const refs = [ref]
+      if (creation) {
+        refs.push(
+          await writeEvidenceArtifact(directory, "creation-probe.json", {
+            environment: "eth_call simulation",
+            deployed: false,
+            results: creation,
+          })
+        )
+      }
+      outcome = {
+        status: "NOT RUN",
+        owner: proof.owner,
+        observed: creation
+          ? "Chain and simulated contract creation observed. Deployment and runtime verification remain incomplete."
+          : "Chain observed. Contract creation probe, deployment and runtime verification remain incomplete.",
+        artifactRefs: refs,
+        proof,
+      }
+    } catch {
+      outcome = {
+        status: "NOT RUN",
+        observed:
+          "Chain preflight failed or owner address is unavailable. Deployment remains incomplete.",
+        artifactRefs: [],
+      }
+    }
+  }
+  const exitCode = outcome.status === "PASS" ? 0 : 1
+  await writeGateRun(directory, {
+    id,
+    status: outcome.status,
+    profile,
+    owner: process.env.GATE_OWNER || outcome.owner || "unassigned",
+    operator: process.env.GATE_OPERATOR || outcome.owner || "unassigned",
+    revision,
+    startedAtUtc,
+    command: `node web/scripts/gate1.mjs ${id}`,
+    exitCode,
+    expected: "The check must satisfy its published Gate 1 criteria.",
+    observed: outcome.observed,
+    artifactRefs: outcome.artifactRefs,
+    proof: outcome.proof,
+    environment: profile === "live-me" ? "live-me" : "local",
+  })
+  console.log(`${id}: ${outcome.status}. ${outcome.observed}`)
+  if (exitCode !== 0) process.exitCode = exitCode
+}
+
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})

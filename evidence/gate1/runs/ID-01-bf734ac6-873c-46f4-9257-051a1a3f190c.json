@@ -1,0 +1,17 @@
+{
+  "id": "ID-01",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "startedAtUtc": "2026-12-02T15:23:23.833Z",
+  "command": "node web/scripts/gate1.mjs ID-01",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "A current linked wallet session, valid configuration, and passing fixture tests are required.",
+  "artifactRefs": [
+    "runs/ID-01-bf734ac6-873c-46f4-9257-051a1a3f190c.json"
+  ],
+  "environment": "live-me"
+}

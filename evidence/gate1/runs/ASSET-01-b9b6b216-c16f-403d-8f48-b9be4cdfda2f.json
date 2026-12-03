@@ -1,0 +1,37 @@
+{
+  "id": "ASSET-01",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "startedAtUtc": "2026-12-02T16:35:56.563Z",
+  "command": "node web/scripts/gate1.mjs ASSET-01",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Chain ID, block progress and owner balance observed. Deployment and runtime verification remain incomplete.",
+  "artifactRefs": [
+    "runs/3110adf3-fbcc-4c90-8d0d-90ec4d8e656c/rpc-chain.json",
+    "runs/ASSET-01-b9b6b216-c16f-403d-8f48-b9be4cdfda2f.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "endpoint": "https://beta-hub-8545.explorer-testnet.me/",
+    "genesis": {
+      "number": "1",
+      "hash": "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
+    },
+    "first": {
+      "number": "5635572",
+      "hash": "0xaec1a0f8a36104495f7e048c2b8b0ece593a48e7da3c85774eddff3d999947e5"
+    },
+    "latest": {
+      "number": "5635573",
+      "hash": "0x3a4290bad5547a69bf65da4c11882a2769dca652f69a34f071f33f21b639e19f"
+    },
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "ownerNativeBalanceBaseUnits": "2000000000000000000",
+    "observedAtUtc": "2026-12-02T16:35:59.755Z"
+  },
+  "environment": "live-me"
+}

@@ -1,0 +1,14 @@
+import { identityHandlers } from "@/server/identity/runtime.mjs"
+
+export const runtime = "nodejs"
+
+export async function POST(request) {
+  try {
+    return await identityHandlers().session(request)
+  } catch {
+    return Response.json(
+      { error: "Identity service unavailable" },
+      { status: 503 }
+    )
+  }
+}

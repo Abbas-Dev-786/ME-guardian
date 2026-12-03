@@ -1,0 +1,29 @@
+{
+  "id": "ID-02",
+  "status": "FAIL",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "startedAtUtc": "2026-12-03T05:36:27.187Z",
+  "command": "node web/scripts/gate1.mjs ID-02",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Live association result: missing.",
+  "artifactRefs": [
+    "runs/73179143-df99-439f-b98e-b00f64b3ecbd/me-id-lookup.redacted.json",
+    "runs/ID-02-da4a0a01-8dcb-422c-b374-99e7644772ac.json"
+  ],
+  "proof": {
+    "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "status": "missing",
+    "checkedAt": "2026-12-03T05:36:28.126Z",
+    "method": "getMeIdBySubAccount",
+    "network": "testnet",
+    "layer": "hub",
+    "negativeCases": "fixture",
+    "fixtureCommand": "node --test tests/me-lookup.test.mjs",
+    "fixtureExitCode": 0
+  },
+  "environment": "live-me"
+}

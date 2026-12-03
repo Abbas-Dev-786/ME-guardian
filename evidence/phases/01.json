@@ -1,0 +1,38 @@
+{
+  "phase": "01",
+  "status": "FAIL",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "completedAtUtc": null,
+  "updatedAtUtc": "2026-12-03T06:25:37Z",
+  "reviewer": "Pending independent review",
+  "checkIds": {
+    "ID-01": "PASS",
+    "ID-02": "PASS",
+    "ID-03": "NOT RUN",
+    "ID-04": "NOT RUN",
+    "ASSET-01": "NOT RUN",
+    "ASSET-02": "NOT RUN",
+    "ASSET-03": "NOT RUN",
+    "ASSET-04": "NOT RUN"
+  },
+  "artifactRefs": [
+    "gate1/status.json",
+    "gate1/runs/ID-01-af964e17-4f55-40f3-b3cf-34e49f43b9ea.json",
+    "gate1/runs/ID-02-da4a0a01-8dcb-422c-b374-99e7644772ac.json",
+    "gate1/runs/ID-02-11281108-7298-4619-ae89-7d626f4da133.json",
+    "gate1/runs/74f6bd35-3f5b-49a6-b5b8-fedd8a50f787/rpc-chain.json",
+    "gate1/runs/d59e7d82-cf9c-48ce-9263-7ad9160ecb6e/creation-probe.json",
+    "gate1/runs/ASSET-01-8572af15-67d3-4e15-a510-091837c7b7f8.json",
+    "gate1/runs/73179143-df99-439f-b98e-b00f64b3ecbd/me-id-record.redacted.json"
+  ],
+  "decision": "The primary account association passed under the revised identity rule. Do not advance to Phase 02 until the remaining Gate 1 checks pass and are reviewed.",
+  "blockers": [
+    "The three contracts have not been deployed to the ME testnet; ASSET-01 runtime verification is incomplete.",
+    "No HTTPS verifier host is configured; ID-04 cannot be exercised publicly.",
+    "ID-03 and ASSET-02 through ASSET-04 require deployed contracts and live evidence."
+  ],
+  "retestCriteria": [
+    "Deploy the contracts from the owner wallet, verify confirmed receipts and runtime bytecode, then complete ID-03 and ASSET-02 through ASSET-04 with receipt and balance evidence.",
+    "Configure the agreed HTTPS host, deploy the app, and verify the public read path from a separate wallet-free browser for ID-04."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "checkedAt": "2026-12-03T05:36:44.953Z",
+  "network": "testnet",
+  "layer": "hub",
+  "lookupMethod": "getMeIdByAddress",
+  "meIdRecord": "present",
+  "evmSubAccount": "absent",
+  "rawMeIdDataRetained": false
+}

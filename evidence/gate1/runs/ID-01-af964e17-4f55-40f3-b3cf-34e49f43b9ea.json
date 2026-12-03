@@ -1,0 +1,35 @@
+{
+  "id": "ID-01",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "startedAtUtc": "2026-12-02T15:56:07.567Z",
+  "command": "node web/scripts/gate1.mjs ID-01",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Wallet signature verified. Negative fixture tests passed.",
+  "artifactRefs": [
+    "runs/4cca67e2-cdf8-4c30-b4b2-bd26ed689a34/wallet-challenge.redacted.json",
+    "runs/ID-01-af964e17-4f55-40f3-b3cf-34e49f43b9ea.json"
+  ],
+  "proof": {
+    "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "verifiedAt": "2026-12-02T15:48:43.521Z",
+    "messageHash": "199633360e2de71f5661f9d706774374f389e5faad8be43d1ef62641d73d4e74",
+    "domain": "127.0.0.1:3000",
+    "chainId": 400,
+    "fixtureCases": [
+      "wrong signer",
+      "wrong domain",
+      "wrong chain",
+      "expiry",
+      "replay",
+      "concurrent replay"
+    ],
+    "fixtureCommand": "node --test tests/identity.test.mjs tests/identity-http.test.mjs tests/wallet-providers.test.mjs",
+    "fixtureExitCode": 0
+  },
+  "environment": "live-me"
+}

@@ -1,0 +1,38 @@
+{
+  "id": "ASSET-01",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "startedAtUtc": "2026-12-02T16:50:25.117Z",
+  "command": "node web/scripts/gate1.mjs ASSET-01",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Chain and simulated contract creation observed. Deployment and runtime verification remain incomplete.",
+  "artifactRefs": [
+    "runs/cff1e0cb-45a1-4759-8a28-b31d0ff6015f/rpc-chain.json",
+    "runs/d7ce4c3f-04ba-4185-a613-7f51a3542f00/creation-probe.json",
+    "runs/ASSET-01-f9a32b20-c006-45e4-a74d-32669991bd69.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "endpoint": "https://beta-hub-8545.explorer-testnet.me/",
+    "genesis": {
+      "number": "1",
+      "hash": "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
+    },
+    "first": {
+      "number": "5635749",
+      "hash": "0x8d6598cce31cb40f0b9e6aa4821a2a6f81c38eae128f82e7a945eaac914eca0e"
+    },
+    "latest": {
+      "number": "5635750",
+      "hash": "0x93c1b5eed71e657fb6725758506831f02cc57d9a1a359beb541a0ca9f6c17eb3"
+    },
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "ownerNativeBalanceBaseUnits": "2000000000000000000",
+    "observedAtUtc": "2026-12-02T16:50:29.321Z"
+  },
+  "environment": "live-me"
+}

@@ -1,0 +1,24 @@
+{
+  "scope": "Local Phase 01 setup verification; not a Gate 1 pass",
+  "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
+  "observedAtUtc": "2026-12-03T05:53:24Z",
+  "environment": "Windows, existing workspace; not a clean checkout",
+  "tools": {
+    "git": "2.56.0.windows.4",
+    "node": "24.21.0",
+    "npm": "11.19.0",
+    "forge": "1.10.1 (7c15a1dd0ca75f2b4d6d7961ac55aacbe5cf6378)",
+    "solidityTarget": "0.8.39 / paris",
+    "meSdk": "vendored meta-earth-js-sdk-1.0.0-a56f3e9.tgz"
+  },
+  "checks": [
+    { "command": "npm run check", "exitCode": 0, "observed": "Formatting, lint, typecheck and 23 Node tests passed." },
+    { "command": "npm run build", "exitCode": 0, "observed": "Next.js production build passed." },
+    { "command": "forge test --root contracts", "exitCode": 0, "observed": "16 tests passed outside the sandbox; the sandboxed invocation could not detect a home directory. Forge reported absolute paths in Solidity metadata." }
+  ],
+  "limitations": [
+    "No clean-checkout or CI verification was performed.",
+    "No live identity, contract deployment, custody or HTTPS verifier check was rerun.",
+    "Source changes were uncommitted, so the revision does not uniquely identify the tested files."
+  ]
+}

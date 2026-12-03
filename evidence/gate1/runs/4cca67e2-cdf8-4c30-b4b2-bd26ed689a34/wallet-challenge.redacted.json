@@ -1,0 +1,17 @@
+{
+  "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "verifiedAt": "2026-12-02T15:48:43.521Z",
+  "messageHash": "199633360e2de71f5661f9d706774374f389e5faad8be43d1ef62641d73d4e74",
+  "domain": "127.0.0.1:3000",
+  "chainId": 400,
+  "fixtureCases": [
+    "wrong signer",
+    "wrong domain",
+    "wrong chain",
+    "expiry",
+    "replay",
+    "concurrent replay"
+  ],
+  "fixtureCommand": "node --test tests/identity.test.mjs tests/identity-http.test.mjs tests/wallet-providers.test.mjs",
+  "fixtureExitCode": 0
+}
