@@ -4,10 +4,29 @@ import { DatabaseSync } from "node:sqlite"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { createIdentityHandlers } from "./http.mjs"
 import { lookupInWorker } from "./worker-client.mjs"
+import { createCloudflareIdentityHandlers } from "./cloudflare-http.mjs"
+import { lookupThroughIdentityService } from "./cloudflare-lookup.mjs"
 
 let handlers
 
-export function identityHandlers() {
+export async function identityHandlers() {
+  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare")
+    const { env } = await getCloudflareContext({ async: true })
+    if (!env.GUARDIAN_IDENTITY_DB)
+      throw new Error("Identity database unavailable")
+    const config = loadConfig()
+    return createCloudflareIdentityHandlers(env.GUARDIAN_IDENTITY_DB, {
+      origin: config.origin,
+      chainId: config.chainId,
+      network: config.identityNetwork,
+      layer: config.identityLayer,
+      associationLookup: env.GUARDIAN_ME_IDENTITY
+        ? (input) =>
+            lookupThroughIdentityService(env.GUARDIAN_ME_IDENTITY, input)
+        : undefined,
+    })
+  }
   if (handlers) return handlers
   const config = loadConfig()
   const cwd = process.cwd()

@@ -9,6 +9,9 @@ export default defineConfig([
   globalIgnores([
     "web/.next/**",
     "web/.open-next/**",
+    "web/.wrangler/**",
+    "web/cloudflare/.wrangler/**",
+    "web/cloudflare/.open-next/**",
     "web/next-env.d.ts",
     "contracts/lib/**",
     "contracts/out/**",

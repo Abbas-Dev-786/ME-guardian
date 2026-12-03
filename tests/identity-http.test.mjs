@@ -130,6 +130,7 @@ test("association requires a verified session and never returns private identity
     const sdk = {
       wallet: { convert0xToMeAddress: () => "me1test" },
       identity: {
+        getMeIdByAddress: async () => ({ hasMeId: false, info: null }),
         getMeIdBySubAccount: async () => ({
           hasMeId: true,
           info: {

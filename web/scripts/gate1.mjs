@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
+import { mkdir } from "node:fs/promises"
 import { loadConfig } from "./lib/config.mjs"
 import {
   GATE_IDS,
@@ -14,7 +15,7 @@ async function main() {
   }
   const startedAtUtc = new Date().toISOString()
   let profile = process.env.GUARDIAN_PROFILE || "unconfigured"
-  let observed = "Check is not implemented."
+  let observed = "Check requires the configured ME Hub testnet."
   let config
   try {
     config = loadConfig()
@@ -56,6 +57,7 @@ async function main() {
     }
   }
   if (config && id === "ASSET-01") {
+    const refs = []
     try {
       const { probeChain, probeContractCreation } =
         await import("./lib/chain.mjs")
@@ -63,18 +65,13 @@ async function main() {
         config,
         process.env.GUARDIAN_EXPECTED_OWNER
       )
-      const ref = await writeEvidenceArtifact(
-        directory,
-        "rpc-chain.json",
-        proof
-      )
+      refs.push(await writeEvidenceArtifact(directory, "rpc-chain.json", proof))
       let creation
       try {
         creation = await probeContractCreation(config, proof.owner)
       } catch {
         creation = null
       }
-      const refs = [ref]
       if (creation) {
         refs.push(
           await writeEvidenceArtifact(directory, "creation-probe.json", {
@@ -84,22 +81,48 @@ async function main() {
           })
         )
       }
+      const { liveContext, deployContracts, writeJson } =
+        await import("./lib/deploy.mjs")
+      const ctx = await liveContext(config)
+      let deployment
+      try {
+        deployment = await deployContracts(ctx)
+        await mkdir("deployments", { recursive: true })
+        await writeJson(resolve("deployments/live-me.json"), deployment)
+      } finally {
+        ctx.db.close()
+      }
+      refs.push(
+        await writeEvidenceArtifact(directory, "deployment.json", deployment)
+      )
       outcome = {
-        status: "NOT RUN",
+        status: "PASS",
         owner: proof.owner,
-        observed: creation
-          ? "Chain and simulated contract creation observed. Deployment and runtime verification remain incomplete."
-          : "Chain observed. Contract creation probe, deployment and runtime verification remain incomplete.",
+        observed:
+          "Three confirmed deployments match the local runtimes and constructor values. The passport registry link was written and read back.",
         artifactRefs: refs,
         proof,
       }
-    } catch {
+    } catch (error) {
+      console.error(error.shortMessage || error.message)
       outcome = {
         status: "NOT RUN",
-        observed:
-          "Chain preflight failed or owner address is unavailable. Deployment remains incomplete.",
-        artifactRefs: [],
+        observed: String(error.shortMessage || error.message)
+          .split("\n")[0]
+          .slice(0, 200),
+        artifactRefs: refs,
       }
+    }
+  }
+  if (config && !["ID-01", "ID-02", "ASSET-01"].includes(id)) {
+    try {
+      const { runLiveCheck } = await import("./lib/live-checks.mjs")
+      outcome = await runLiveCheck(id, config, directory)
+    } catch (error) {
+      const reason = String(error.shortMessage || error.message)
+        .split("\n")[0]
+        .slice(0, 200)
+      outcome = { status: "NOT RUN", observed: reason, artifactRefs: [] }
     }
   }
   const exitCode = outcome.status === "PASS" ? 0 : 1

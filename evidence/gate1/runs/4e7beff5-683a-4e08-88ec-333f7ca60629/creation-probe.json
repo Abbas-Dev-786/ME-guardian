@@ -1,0 +1,24 @@
+{
+  "environment": "eth_call simulation",
+  "deployed": false,
+  "results": [
+    {
+      "contract": "IdentityAttestationRegistry",
+      "runtimeBytes": 11511,
+      "simulatedRuntimeHash": "0xad2d942a3de934bdbce1ab8026d1be70a0230da010b8d08e39fe060a11f3d6ee",
+      "immutableFieldsExcludedFromComparison": true
+    },
+    {
+      "contract": "AgentPassportRegistry",
+      "runtimeBytes": 5974,
+      "simulatedRuntimeHash": "0x176fcf667064bae0c298a9bfc12dfe305595569ce05414f58cf718fb7a8df311",
+      "immutableFieldsExcludedFromComparison": true
+    },
+    {
+      "contract": "GuardianVault",
+      "runtimeBytes": 13533,
+      "simulatedRuntimeHash": "0xf1867c56b045bdaa0a7a5f1964ebe58cb8fce27b4b8f84a0a9c60df7d7582a39",
+      "immutableFieldsExcludedFromComparison": true
+    }
+  ]
+}

@@ -9,3 +9,6 @@ web/.next/
 contracts/out/
 contracts/cache/
 web/.open-next/
+web/.wrangler/
+web/cloudflare/.wrangler/
+web/cloudflare/.open-next/

@@ -10,7 +10,10 @@ function sdkFor(response, reciprocal = { hasMeId: false, info: null }) {
     wallet: { convert0xToMeAddress: () => meAddress },
     identity: {
       getMeIdBySubAccount: async () => response,
-      getMeIdByAddress: async () => reciprocal,
+      getMeIdByAddress: async (query) =>
+        query !== meAddress || !response.hasMeId
+          ? reciprocal
+          : { hasMeId: false },
     },
   };
 }
@@ -44,6 +47,11 @@ test("identity requires a complete exact association", async () => {
 test("a directly registered primary account must match the proven wallet", async () => {
   const missingSub = { hasMeId: false, info: null };
   const primary = { hasMeId: true, info: { address: meAddress } };
+  const direct = sdkFor(missingSub, primary);
+  direct.identity.getMeIdBySubAccount = () => {
+    throw new Error("Unrelated sub-account endpoint unavailable");
+  };
+  assert.equal((await lookup(direct)).status, "associated");
   const result = await lookup(sdkFor(missingSub, primary));
   assert.equal(result.status, "associated");
   assert.equal(result.method, "getMeIdByAddress");

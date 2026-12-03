@@ -44,7 +44,7 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    return await identityHandlers().challenge(request)
+    return await (await identityHandlers()).challenge(request)
   } catch {
     return Response.json(
       { error: "Identity service unavailable" },

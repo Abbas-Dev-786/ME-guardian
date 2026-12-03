@@ -3,24 +3,24 @@ import { getAddress } from "viem"
 
 // The caller supplies the initialized official SDK and a challenge-proven
 // address. Retain privateEvidence only in protected storage.
-export async function lookupMeAssociation({ sdk, address, network, layer }) {
+export async function lookupMeAssociation({
+  sdk,
+  address,
+  network,
+  layer,
+  onError,
+}) {
   const checkedAt = new Date().toISOString()
-  let method = "getMeIdBySubAccount"
+  let method = "getMeIdByAddress"
   try {
     const query = sdk.wallet
       .convert0xToMeAddress(getAddress(address))
       .toLowerCase()
-    const result = await sdk.identity.getMeIdBySubAccount(query, layer)
-    if (!result || typeof result.hasMeId !== "boolean") {
+    const primary = await sdk.identity.getMeIdByAddress(query, layer)
+    if (!primary || typeof primary.hasMeId !== "boolean") {
       return { status: "unavailable", checkedAt, method, network, layer }
     }
-    if (!result.hasMeId) {
-      method = "getMeIdByAddress"
-      const primary = await sdk.identity.getMeIdByAddress(query, layer)
-      if (!primary || typeof primary.hasMeId !== "boolean")
-        return { status: "unavailable", checkedAt, method, network, layer }
-      if (!primary.hasMeId)
-        return { status: "missing", checkedAt, method, network, layer }
+    if (primary.hasMeId) {
       if (!primary.info?.address)
         return { status: "incomplete", checkedAt, method, network, layer }
       if (primary.info.address.toLowerCase() !== query)
@@ -46,6 +46,12 @@ export async function lookupMeAssociation({ sdk, address, network, layer }) {
         privateEvidence,
       }
     }
+    method = "getMeIdBySubAccount"
+    const result = await sdk.identity.getMeIdBySubAccount(query, layer)
+    if (!result || typeof result.hasMeId !== "boolean")
+      return { status: "unavailable", checkedAt, method, network, layer }
+    if (!result.hasMeId)
+      return { status: "missing", checkedAt, method, network, layer }
     const info = result.info
     if (!info?.address)
       return { status: "incomplete", checkedAt, method, network, layer }
@@ -98,7 +104,8 @@ export async function lookupMeAssociation({ sdk, address, network, layer }) {
       evidenceDigest,
       privateEvidence,
     }
-  } catch {
+  } catch (error) {
+    onError?.(error)
     return { status: "unavailable", checkedAt, method, network, layer }
   }
 }

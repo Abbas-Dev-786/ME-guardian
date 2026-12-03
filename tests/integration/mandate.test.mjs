@@ -21,12 +21,13 @@ import {
   paymentIntentTypes,
 } from "../../web/shared/typed-data.mjs";
 import { readMandate } from "../../web/server/verification/mandate.mjs";
+import { exerciseGateRunner } from "./gate-runner.mjs";
 
 const account = (byte) => privateKeyToAccount(`0x${byte.repeat(64)}`);
 
 test(
   "local enrollment, vault decisions and public verifier agree",
-  { timeout: 60000 },
+  { timeout: 120000 },
   async () => {
     const port = await new Promise((resolve, reject) => {
       const server = createServer();
@@ -269,6 +270,7 @@ test(
         args: [1n, 2n],
       });
       assert.equal(used, true);
+      await exerciseGateRunner(client, artifacts, chain.id);
     } finally {
       node.kill();
     }

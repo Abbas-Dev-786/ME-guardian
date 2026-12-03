@@ -23,3 +23,13 @@ node --env-file-if-exists=.env web/scripts/gate1.mjs ID-02
 ```
 
 Do not share a recovery phrase, private key, identity documents, or verification codes.
+
+## Phase 1 transaction review
+
+From the repository root, start the owner page with `node web/scripts/owner-console.mjs`. Visit `http://127.0.0.1:3000/owner` in the browser with MetaMask, select the proven owner, and sign the ownership challenge. The CLI and this process must use the same local session database. Run `node web/scripts/run-custody-gate.mjs` in a second terminal to sequence the deployment, enrollment and custody checks. Use **Review in MetaMask** for each labeled transaction.
+
+Run each check from the repository root, using `node --env-file=.env web/scripts/gate1.mjs <ID>`. After ID-01 and ID-02, run ASSET-01, ID-03, ASSET-02, ASSET-03 and ASSET-04 in that order. ASSET-01 uses the compiled Foundry artifacts. If a broadcast is interrupted, rerun the same check. When the page has an outstanding wallet reservation, the recovery field accepts the original public transaction hash from MetaMask activity.
+
+The native exercise deposits 0.001 test MEC, pays 0.00025 test MEC to a synthetic payee, and recovers the remaining 0.00075 test MEC to the owner. The owner separately reviews the gas funding for a distinct relayer. The CLI keeps test signer material in the ignored local database. Keep that database private and retain it through recovery.
+
+After confirmed enrollment, build the Cloudflare app with OpenNext and run `node web/scripts/publish-verifier.mjs` from the root to publish the public manifest, selected agent ID and enrollment observation. For ID-04, set `GUARDIAN_VERIFIER_ORIGIN` to the published HTTPS origin. A reviewer opens `/verify` in a wallet-free browser and records their observation in `.guardian/verifier-review.json` with `url`, `reviewer`, `checkedAt` (UTC), `walletConnected: false`, `mandateState` and the `claimHash` from the mandate API. The CLI compares the rendered page and public API with a canonical chain read before recording a pass.

@@ -4,7 +4,13 @@ import identityAbi from "../../shared/abi/IdentityAttestationRegistry.json" with
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 
-export async function readMandate(client, deployment, agentId, observation) {
+export async function readMandate(
+  client,
+  deployment,
+  agentId,
+  observation,
+  blockNumber
+) {
   if (typeof agentId !== "bigint" || agentId <= 0n)
     throw new Error("Invalid mandate ID")
   if ((await client.getChainId()) !== deployment.chainId)
@@ -12,7 +18,9 @@ export async function readMandate(client, deployment, agentId, observation) {
   const identity = getAddress(deployment.identityRegistry)
   const passport = getAddress(deployment.passportRegistry)
   const vault = getAddress(deployment.vault)
-  const block = await client.getBlock({ blockTag: "latest" })
+  const block = await client.getBlock(
+    blockNumber === undefined ? { blockTag: "latest" } : { blockNumber }
+  )
   if (block.number === null || !block.hash) throw new Error("Block unavailable")
   const call = (address, abi, functionName, args = []) =>
     client.readContract({

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { GateTransaction } from "./gate-transaction"
 import {
   subscribeWalletProviders,
   verifyWalletNetwork,
@@ -182,6 +183,9 @@ export function WalletChallenge() {
       <p aria-live="polite" className="text-sm break-all">
         {message}
       </p>
+      {verifiedAddress && window.location.hostname === "127.0.0.1" && (
+        <GateTransaction wallet={wallet} address={verifiedAddress} />
+      )}
     </div>
   )
 }
