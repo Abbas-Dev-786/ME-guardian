@@ -1,0 +1,55 @@
+{
+  "funding": "Configured owner wallet on ME Hub testnet",
+  "movement": {
+    "asset": "ME Hub testnet native",
+    "decimals": 18,
+    "baseUnits": "1000000000000000",
+    "attribution": "isolated receipt block",
+    "feePayer": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "fee": "10000000000",
+    "hubFee": {
+      "fee": "10000000000",
+      "chargedUmec": "1",
+      "refundedUmec": "0",
+      "umecInWei": "10000000000",
+      "hubTransactions": 1,
+      "blockHash": "0x1a2f4690b063e70a336684f76354bdafd5793782abd8346a3c11058d973e6d1e",
+      "source": "https://beta-hub-26657.explorer-testnet.me/"
+    },
+    "before": {
+      "number": "5662578",
+      "hash": "0x9050f1db70cb1ba234afb77f4d9e3a700350fbc13b652c74cfd3ab37770adc9f"
+    },
+    "after": {
+      "number": "5662579",
+      "hash": "0x1a2f4690b063e70a336684f76354bdafd5793782abd8346a3c11058d973e6d1e",
+      "transactions": [
+        "0x87cc5e59043e5cb837b7e3220798b78e3b60ab89e9552238a5a134bebf92fa4f"
+      ]
+    },
+    "balances": [
+      {
+        "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "pre": "1999999930000000000",
+        "post": "1998999920000000000",
+        "delta": "-1000010000000000"
+      },
+      {
+        "address": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+        "pre": "0",
+        "post": "1000000000000000",
+        "delta": "1000000000000000"
+      }
+    ],
+    "receipt": {
+      "hash": "0x87cc5e59043e5cb837b7e3220798b78e3b60ab89e9552238a5a134bebf92fa4f",
+      "status": "success",
+      "blockNumber": "5662579",
+      "blockHash": "0x1a2f4690b063e70a336684f76354bdafd5793782abd8346a3c11058d973e6d1e",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x3e980589761dcb3c91c7c1bf1a4590d34457458d",
+      "gasUsed": "21318",
+      "effectiveGasPrice": "7"
+    }
+  }
+}

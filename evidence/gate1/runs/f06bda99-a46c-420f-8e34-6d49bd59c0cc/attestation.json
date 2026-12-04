@@ -1,0 +1,79 @@
+{
+  "agentId": "1",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "issuer": "0xF91Bd29be76dfB06CaE9bbc6E110E24dA043f360",
+  "claimHash": "0xd5c3b29d03429689dac182f828857d12b947ee16f17e75e51cbf394c6a82bf5d",
+  "observation": {
+    "status": "associated",
+    "checkedAt": "2026-12-04T05:26:36.798Z",
+    "method": "getMeIdByAddress",
+    "network": "testnet",
+    "layer": "hub",
+    "evidenceDigest": "0x9d273d40ef4de259e561b971f89cb7ac0ab8dcc9372ca1ab5840fe6ee0c8cb99",
+    "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+  },
+  "receipt": {
+    "hash": "0x92cb925cee2f89f28098fbcd90fdb427fab4e8d3076771835756c7b923e30fd6",
+    "status": "success",
+    "blockNumber": "5662575",
+    "blockHash": "0x2335ba704c69b2dca6eeb06f11b0b680536f53fe4b31fb518d733c4c3c00ebbd",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x2ca8483fcd80f0679a7b674bc226fcc0220974e0",
+    "gasUsed": "406861",
+    "effectiveGasPrice": "7"
+  },
+  "rotation": {
+    "hash": "0x8f5b4c302bf376f02a991a721a81289fb9fcf3df009cfb15c790e4fe94db3d6e",
+    "status": "success",
+    "blockNumber": "5662542",
+    "blockHash": "0x3bb9259e6473cd13b87aaf663b7f8a5c7a3eebd6b998d67ceda6ae300321e7b5",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x2a17d55f10fd19c4bff866555e6eb1453f1205b6",
+    "gasUsed": "47857",
+    "effectiveGasPrice": "7"
+  },
+  "revocation": {
+    "hash": "0x098a801b4ac45604b22b54d3d8ca710db59989b4740422b8d4a399793084fdd5",
+    "status": "success",
+    "blockNumber": "5662563",
+    "blockHash": "0xb3dbfa532a972c1349602bdc5a5006e293ec97d1952d7668d14138ac4f5e593c",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x2a17d55f10fd19c4bff866555e6eb1453f1205b6",
+    "gasUsed": "49964",
+    "effectiveGasPrice": "7"
+  },
+  "negativeProbes": {
+    "invalidSigner": {
+      "method": "eth_call",
+      "blockNumber": "5662575",
+      "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "to": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+      "calldataHash": "0xdbd56c1211ac634ac932396a5201c0a1a55e74c5224acea384890d44c8cac9d0",
+      "revert": "InvalidClaim"
+    },
+    "replay": {
+      "method": "eth_call",
+      "blockNumber": "5662575",
+      "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "to": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+      "calldataHash": "0x39a4d668313cb0dedb371514b7d1ad3cf6c39aa0c5826a729ff2665bad1da7ae",
+      "revert": "InvalidClaim"
+    },
+    "expired": {
+      "method": "eth_call",
+      "blockNumber": "5662575",
+      "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "to": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+      "calldataHash": "0xaa0be4234141fbbed59e8b4212bc14786cb6d2094b9daa51e6eb66201545b156",
+      "revert": "InvalidClaim"
+    },
+    "revoked": {
+      "method": "eth_call",
+      "blockNumber": "5662575",
+      "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "to": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+      "calldataHash": "0x592322e1849497dbfd909a288eb269153c44068334427b84f5ef03ecd4fdeee9",
+      "revert": "InvalidClaim"
+    }
+  }
+}

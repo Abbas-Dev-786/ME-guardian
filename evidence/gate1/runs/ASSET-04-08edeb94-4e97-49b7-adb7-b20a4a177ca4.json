@@ -1,0 +1,17 @@
+{
+  "id": "ASSET-04",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:40:13.157Z",
+  "command": "node web/scripts/gate1.mjs ASSET-04",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "HTTP request failed.",
+  "artifactRefs": [
+    "runs/ASSET-04-08edeb94-4e97-49b7-adb7-b20a4a177ca4.json"
+  ],
+  "environment": "live-me"
+}

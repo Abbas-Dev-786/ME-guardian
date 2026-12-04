@@ -1,0 +1,39 @@
+{
+  "id": "ASSET-01",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:26:02.774Z",
+  "command": "node web/scripts/gate1.mjs ASSET-01",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Three confirmed deployments match the local runtimes and constructor values. The passport registry link was written and read back.",
+  "artifactRefs": [
+    "runs/a6037b54-01b9-47af-922e-3df50de99b5c/rpc-chain.json",
+    "runs/c8e3f0b8-cb9a-40f9-8a7f-743c3b66693e/creation-probe.json",
+    "runs/2cbff558-ee96-4cde-8b92-8e2704b90f2d/deployment.json",
+    "runs/ASSET-01-74631fa7-4325-4902-8697-a91c23b3ca84.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "endpoint": "https://beta-hub-8545.explorer-testnet.me/",
+    "genesis": {
+      "number": "1",
+      "hash": "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
+    },
+    "first": {
+      "number": "5662536",
+      "hash": "0xd512226187926b989dc91139f3f9b3912bf9e6e6724c7257921c93735059c569"
+    },
+    "latest": {
+      "number": "5662537",
+      "hash": "0x6a95a7d8e3cb1808b3e9ff41c66abb2c634845efa7c0748bd45b27a8838c79c5"
+    },
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "ownerNativeBalanceBaseUnits": "1999999960000000000",
+    "observedAtUtc": "2026-12-04T05:26:07.957Z"
+  },
+  "environment": "live-me"
+}

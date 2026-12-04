@@ -1,0 +1,19 @@
+{
+  "chainId": 400,
+  "endpoint": "https://beta-hub-8545.explorer-testnet.me/",
+  "genesis": {
+    "number": "1",
+    "hash": "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
+  },
+  "first": {
+    "number": "5662536",
+    "hash": "0xd512226187926b989dc91139f3f9b3912bf9e6e6724c7257921c93735059c569"
+  },
+  "latest": {
+    "number": "5662537",
+    "hash": "0x6a95a7d8e3cb1808b3e9ff41c66abb2c634845efa7c0748bd45b27a8838c79c5"
+  },
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "ownerNativeBalanceBaseUnits": "1999999960000000000",
+  "observedAtUtc": "2026-12-04T05:26:07.957Z"
+}

@@ -66,7 +66,36 @@
   },
   "ID-03": {
     "id": "ID-03",
-    "status": "NOT RUN"
+    "status": "PASS",
+    "profile": "live-me",
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+    "startedAtUtc": "2026-12-04T05:26:13.695Z",
+    "command": "node web/scripts/gate1.mjs ID-03",
+    "exitCode": 0,
+    "expected": "The check must satisfy its published Gate 1 criteria.",
+    "observed": "Confirmed enrollment and all four on-chain rejection probes.",
+    "artifactRefs": [
+      "runs/f06bda99-a46c-420f-8e34-6d49bd59c0cc/attestation.json",
+      "runs/ID-03-933dfb0b-8d14-4470-b436-ce3ae78e1cab.json"
+    ],
+    "proof": {
+      "chainId": 400,
+      "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+      "agentId": "1",
+      "observation": {
+        "status": "associated",
+        "checkedAt": "2026-12-04T05:26:36.798Z",
+        "method": "getMeIdByAddress",
+        "network": "testnet",
+        "layer": "hub",
+        "evidenceDigest": "0x9d273d40ef4de259e561b971f89cb7ac0ab8dcc9372ca1ab5840fe6ee0c8cb99",
+        "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+      },
+      "claimHash": "0xd5c3b29d03429689dac182f828857d12b947ee16f17e75e51cbf394c6a82bf5d"
+    },
+    "environment": "live-me"
   },
   "ID-04": {
     "id": "ID-04",
@@ -74,20 +103,21 @@
   },
   "ASSET-01": {
     "id": "ASSET-01",
-    "status": "NOT RUN",
+    "status": "PASS",
     "profile": "live-me",
     "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
     "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
-    "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
-    "startedAtUtc": "2026-12-03T05:40:42.574Z",
+    "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+    "startedAtUtc": "2026-12-04T05:26:02.774Z",
     "command": "node web/scripts/gate1.mjs ASSET-01",
-    "exitCode": 1,
+    "exitCode": 0,
     "expected": "The check must satisfy its published Gate 1 criteria.",
-    "observed": "Chain and simulated contract creation observed. Deployment and runtime verification remain incomplete.",
+    "observed": "Three confirmed deployments match the local runtimes and constructor values. The passport registry link was written and read back.",
     "artifactRefs": [
-      "runs/74f6bd35-3f5b-49a6-b5b8-fedd8a50f787/rpc-chain.json",
-      "runs/d59e7d82-cf9c-48ce-9263-7ad9160ecb6e/creation-probe.json",
-      "runs/ASSET-01-8572af15-67d3-4e15-a510-091837c7b7f8.json"
+      "runs/a6037b54-01b9-47af-922e-3df50de99b5c/rpc-chain.json",
+      "runs/c8e3f0b8-cb9a-40f9-8a7f-743c3b66693e/creation-probe.json",
+      "runs/2cbff558-ee96-4cde-8b92-8e2704b90f2d/deployment.json",
+      "runs/ASSET-01-74631fa7-4325-4902-8697-a91c23b3ca84.json"
     ],
     "proof": {
       "chainId": 400,
@@ -97,29 +127,85 @@
         "hash": "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
       },
       "first": {
-        "number": "5645149",
-        "hash": "0x8f77999e7ab2dc35115dda73ec94304966c30fcac6e250f5522e51207895aa12"
+        "number": "5662536",
+        "hash": "0xd512226187926b989dc91139f3f9b3912bf9e6e6724c7257921c93735059c569"
       },
       "latest": {
-        "number": "5645150",
-        "hash": "0xb4b49cf9e4b12971cfe05c23dd925c02ca2e06fe04c61d5363a6d9a883e1ad02"
+        "number": "5662537",
+        "hash": "0x6a95a7d8e3cb1808b3e9ff41c66abb2c634845efa7c0748bd45b27a8838c79c5"
       },
       "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
-      "ownerNativeBalanceBaseUnits": "2000000000000000000",
-      "observedAtUtc": "2026-12-03T05:40:47.548Z"
+      "ownerNativeBalanceBaseUnits": "1999999960000000000",
+      "observedAtUtc": "2026-12-04T05:26:07.957Z"
     },
     "environment": "live-me"
   },
   "ASSET-02": {
     "id": "ASSET-02",
-    "status": "NOT RUN"
+    "status": "PASS",
+    "profile": "live-me",
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+    "startedAtUtc": "2026-12-04T05:29:18.768Z",
+    "command": "node web/scripts/gate1.mjs ASSET-02",
+    "exitCode": 0,
+    "expected": "The check must satisfy its published Gate 1 criteria.",
+    "observed": "Confirmed native deposit with reconciled owner and vault balances.",
+    "artifactRefs": [
+      "runs/c029d954-dd73-4577-aa6f-02eac2becbbd/deposit.json",
+      "runs/ASSET-02-6d16a627-2325-4299-a849-512d76da2c13.json"
+    ],
+    "proof": {
+      "chainId": 400,
+      "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D"
+    },
+    "environment": "live-me"
   },
   "ASSET-03": {
     "id": "ASSET-03",
-    "status": "NOT RUN"
+    "status": "PASS",
+    "profile": "live-me",
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+    "startedAtUtc": "2026-12-04T05:37:45.716Z",
+    "command": "node web/scripts/gate1.mjs ASSET-03",
+    "exitCode": 0,
+    "expected": "The check must satisfy its published Gate 1 criteria.",
+    "observed": "Confirmed signed payout with exact vault debit and payee credit.",
+    "artifactRefs": [
+      "runs/112f6ef5-faa5-481d-90fd-0902e51cd47d/payout.json",
+      "runs/ASSET-03-cfdb4d87-d1f5-4f81-af1a-bc880eded314.json"
+    ],
+    "proof": {
+      "chainId": 400,
+      "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+      "agentId": "1"
+    },
+    "environment": "live-me"
   },
   "ASSET-04": {
     "id": "ASSET-04",
-    "status": "NOT RUN"
+    "status": "PASS",
+    "profile": "live-me",
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+    "startedAtUtc": "2026-12-04T05:42:04.082Z",
+    "command": "node web/scripts/gate1.mjs ASSET-04",
+    "exitCode": 0,
+    "expected": "The check must satisfy its published Gate 1 criteria.",
+    "observed": "Confirmed frozen denial, consumed nonce, unauthorized recovery rejection and owner recovery.",
+    "artifactRefs": [
+      "runs/a9ad0f42-d839-40c9-a81e-21801465da23/recovery.json",
+      "runs/ASSET-04-a92c0359-b4c2-4770-a577-f2d75374e4e8.json"
+    ],
+    "proof": {
+      "chainId": 400,
+      "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+      "agentId": "1"
+    },
+    "environment": "live-me"
   }
 }

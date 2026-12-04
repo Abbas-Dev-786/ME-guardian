@@ -1,0 +1,86 @@
+{
+  "agentId": "1",
+  "policy": {
+    "hash": "0x55e3979235f161d4bf92d3da6fc0f5331ff3f45db22e7b8cf4942026ac2cac73",
+    "status": "success",
+    "blockNumber": "5662621",
+    "blockHash": "0xbb692177975f47579ca01798a5d25edc9b835d78a914dd5a4b699192a5bc81f0",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x3e980589761dcb3c91c7c1bf1a4590d34457458d",
+    "gasUsed": "74074",
+    "effectiveGasPrice": "7"
+  },
+  "approval": {
+    "hash": "0x489ed3d566c717ba6ce0ab20fdd722c991a1422866a501a7760dfd39099f6980",
+    "status": "success",
+    "blockNumber": "5662644",
+    "blockHash": "0xcd10bd7144418975bf74234f2fd3f9e6f1c3d7334677350581426ed673eca39e",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x3e980589761dcb3c91c7c1bf1a4590d34457458d",
+    "gasUsed": "73679",
+    "effectiveGasPrice": "7"
+  },
+  "relayerFunding": {
+    "hash": "0x0f1fd964ee092209b599ae7edc2a1a4d50b8d2a779d91a5dafb9f47c32b01857",
+    "status": "success",
+    "blockNumber": "5662653",
+    "blockHash": "0x9bc9c33f881dae0641ac2d9bf77de81bd66d80b89d3a9082fd13ab8da8700a58",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x24c6fb2e8b184281d0c637b6e2107baef9b082de",
+    "gasUsed": "21000",
+    "effectiveGasPrice": "7"
+  },
+  "intentDigest": "0x851fb0cbb3d8ee0f3477423889a40d9c14cf2ca0262371000b1a06328a92576f",
+  "movement": {
+    "asset": "ME Hub testnet native",
+    "decimals": 18,
+    "baseUnits": "250000000000000",
+    "attribution": "isolated receipt block",
+    "feePayer": "0x24c6fb2e8b184281d0c637b6e2107baef9b082de",
+    "fee": "10000000000",
+    "hubFee": {
+      "fee": "10000000000",
+      "chargedUmec": "1",
+      "refundedUmec": "0",
+      "umecInWei": "10000000000",
+      "hubTransactions": 1,
+      "blockHash": "0x465a480fe0f19c6b04711c94b0ac39b58005e6c3680961e2189272bf5440a838",
+      "source": "https://beta-hub-26657.explorer-testnet.me/"
+    },
+    "before": {
+      "number": "5662654",
+      "hash": "0xb0f16bcb04b85702e51c484448a63c7d4b4ef2ee82cf5ee6fc26534b4cc851d8"
+    },
+    "after": {
+      "number": "5662655",
+      "hash": "0x465a480fe0f19c6b04711c94b0ac39b58005e6c3680961e2189272bf5440a838",
+      "transactions": [
+        "0x70cbf92d604a7cdd0bda839abf1dce7271bdaad655a1fb4fd2150dd5d2ad36f8"
+      ]
+    },
+    "balances": [
+      {
+        "address": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+        "pre": "1000000000000000",
+        "post": "750000000000000",
+        "delta": "-250000000000000"
+      },
+      {
+        "address": "0x3396a2FC438d2c3C47fF3fC4c8D029Ac7869ad70",
+        "pre": "0",
+        "post": "250000000000000",
+        "delta": "250000000000000"
+      }
+    ],
+    "receipt": {
+      "hash": "0x70cbf92d604a7cdd0bda839abf1dce7271bdaad655a1fb4fd2150dd5d2ad36f8",
+      "status": "success",
+      "blockNumber": "5662655",
+      "blockHash": "0x465a480fe0f19c6b04711c94b0ac39b58005e6c3680961e2189272bf5440a838",
+      "from": "0x24c6fb2e8b184281d0c637b6e2107baef9b082de",
+      "to": "0x3e980589761dcb3c91c7c1bf1a4590d34457458d",
+      "gasUsed": "170798",
+      "effectiveGasPrice": null
+    }
+  }
+}

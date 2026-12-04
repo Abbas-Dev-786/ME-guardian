@@ -1,0 +1,23 @@
+{
+  "id": "ASSET-03",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:37:45.716Z",
+  "command": "node web/scripts/gate1.mjs ASSET-03",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Confirmed signed payout with exact vault debit and payee credit.",
+  "artifactRefs": [
+    "runs/112f6ef5-faa5-481d-90fd-0902e51cd47d/payout.json",
+    "runs/ASSET-03-cfdb4d87-d1f5-4f81-af1a-bc880eded314.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+    "agentId": "1"
+  },
+  "environment": "live-me"
+}

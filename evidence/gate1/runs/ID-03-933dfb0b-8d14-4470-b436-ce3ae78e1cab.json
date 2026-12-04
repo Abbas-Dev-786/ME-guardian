@@ -1,0 +1,33 @@
+{
+  "id": "ID-03",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:26:13.695Z",
+  "command": "node web/scripts/gate1.mjs ID-03",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Confirmed enrollment and all four on-chain rejection probes.",
+  "artifactRefs": [
+    "runs/f06bda99-a46c-420f-8e34-6d49bd59c0cc/attestation.json",
+    "runs/ID-03-933dfb0b-8d14-4470-b436-ce3ae78e1cab.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+    "agentId": "1",
+    "observation": {
+      "status": "associated",
+      "checkedAt": "2026-12-04T05:26:36.798Z",
+      "method": "getMeIdByAddress",
+      "network": "testnet",
+      "layer": "hub",
+      "evidenceDigest": "0x9d273d40ef4de259e561b971f89cb7ac0ab8dcc9372ca1ab5840fe6ee0c8cb99",
+      "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+    },
+    "claimHash": "0xd5c3b29d03429689dac182f828857d12b947ee16f17e75e51cbf394c6a82bf5d"
+  },
+  "environment": "live-me"
+}

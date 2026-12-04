@@ -1,0 +1,22 @@
+{
+  "id": "ASSET-02",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:29:18.768Z",
+  "command": "node web/scripts/gate1.mjs ASSET-02",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Confirmed native deposit with reconciled owner and vault balances.",
+  "artifactRefs": [
+    "runs/c029d954-dd73-4577-aa6f-02eac2becbbd/deposit.json",
+    "runs/ASSET-02-6d16a627-2325-4299-a849-512d76da2c13.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D"
+  },
+  "environment": "live-me"
+}

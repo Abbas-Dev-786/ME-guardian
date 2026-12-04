@@ -79,7 +79,7 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
       throw new Error("Trace does not establish exact movement")
     attribution = "canonical receipt and committed call trace"
   }
-  if (receipt.effectiveGasPrice == null)
+  if (!hubFee && receipt.effectiveGasPrice == null)
     throw new Error("Gas price unavailable")
   const fee = hubFee?.fee ?? receipt.gasUsed * receipt.effectiveGasPrice
   const balances = await Promise.all(

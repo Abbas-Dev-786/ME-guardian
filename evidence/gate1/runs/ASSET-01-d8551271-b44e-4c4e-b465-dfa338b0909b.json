@@ -1,0 +1,19 @@
+{
+  "id": "ASSET-01",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:24:46.526Z",
+  "command": "node web/scripts/gate1.mjs ASSET-01",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "HTTP request failed.",
+  "artifactRefs": [
+    "runs/6682fa0d-13bd-4433-9f58-a82c760c665d/rpc-chain.json",
+    "runs/512ae12c-01ec-43d4-9f36-d4bb151b5319/creation-probe.json",
+    "runs/ASSET-01-d8551271-b44e-4c4e-b465-dfa338b0909b.json"
+  ],
+  "environment": "live-me"
+}

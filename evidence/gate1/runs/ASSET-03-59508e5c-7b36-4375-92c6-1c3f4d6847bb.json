@@ -1,0 +1,17 @@
+{
+  "id": "ASSET-03",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "5ef453ae3175c1451750862d0637f0a60b1914b7+dirty",
+  "startedAtUtc": "2026-12-04T05:34:06.074Z",
+  "command": "node web/scripts/gate1.mjs ASSET-03",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "fetch failed",
+  "artifactRefs": [
+    "runs/ASSET-03-59508e5c-7b36-4375-92c6-1c3f4d6847bb.json"
+  ],
+  "environment": "live-me"
+}

@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-12-04T05:27:07.791Z",
+  "environment": "Cloudflare remote Worker preview",
+  "evm": {
+    "url": "https://beta-hub-8545.explorer-testnet.me/",
+    "method": "eth_chainId",
+    "timeoutMs": 15000,
+    "result": "timeout"
+  },
+  "hub": {
+    "url": "https://beta-hub-1317.explorer-testnet.me/cosmos/base/tendermint/v1beta1/node_info",
+    "status": 403,
+    "ray": "a648654f09353750-DEL",
+    "bodyTitle": "403 Forbidden"
+  },
+  "conclusion": "Official URLs confirmed by user. Upstream access from Cloudflare remains unavailable."
+}
