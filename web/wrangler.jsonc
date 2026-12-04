@@ -3,7 +3,9 @@
   "name": "guardian-verifier",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-03",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "GUARDIAN_RUNTIME": "cloudflare",
     "GUARDIAN_PROFILE": "live-me",
@@ -22,8 +24,20 @@
       "migrations_dir": "migrations"
     }
   ],
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  },
+  "placement": {
+    "mode": "smart"
+  },
   "services": [
-    { "binding": "GUARDIAN_ME_IDENTITY", "service": "guardian-identity-service" }
+    {
+      "binding": "GUARDIAN_ME_IDENTITY",
+      "service": "guardian-identity-service"
+    }
   ],
   "assets": {
     "directory": ".open-next/assets",
