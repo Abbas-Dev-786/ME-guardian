@@ -7,18 +7,30 @@ export async function GET() {
   try {
     const config = loadConfig()
     await checkChain(config)
-    const rpc = await fetch(config.rpcUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "eth_getBlockByNumber",
-        params: ["latest", false],
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
-    })
+    let rpc
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        rpc = await fetch(config.rpcUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "User-Agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "eth_getBlockByNumber",
+            params: ["latest", false],
+          }),
+          cache: "no-store",
+          signal: AbortSignal.timeout(20000),
+        })
+        if (rpc.ok) break
+      } catch {
+        if (attempt === 2) throw new Error("RPC unavailable")
+      }
+    }
     if (!rpc.ok) throw new Error("RPC unavailable")
     const { result } = await rpc.json()
     if (

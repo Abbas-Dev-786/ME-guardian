@@ -3,7 +3,7 @@
   "status": "FAIL",
   "revision": "755744e0e517f368436096c85463346a946a51a2+dirty",
   "completedAtUtc": null,
-  "updatedAtUtc": "2026-12-04T05:43:36.886Z",
+  "updatedAtUtc": "2026-12-04T06:06:03.830Z",
   "reviewer": "Pending independent review",
   "checkIds": {
     "ID-01": "PASS",
@@ -43,7 +43,7 @@
   ],
   "decision": "The primary account association passed under the revised identity rule. Do not advance to Phase 02 until the remaining Gate 1 checks pass and are reviewed.",
   "blockers": [
-    "ID-04 remains blocked: Cloudflare remote preview timed out on the confirmed EVM JSON-RPC endpoint and received HTTP 403 from the confirmed Hub REST endpoint. See cloudflare-connectivity.json for the request ray ID."
+    "ID-04 remains not run because Cloudflare-to-ME EVM RPC reads are intermittent. REST ME ID lookup succeeded from a remote Worker with explicit JSON and User-Agent headers."
   ],
   "retestCriteria": [
     "Use an ME endpoint that accepts Cloudflare Worker requests, then publish the confirmed deployment and observation and verify the public mandate from a wallet-free browser."

@@ -36,14 +36,18 @@ export function loadConfig(env = process.env) {
 export async function checkChain(config, fetchImpl = fetch) {
   const response = await fetchImpl(config.rpcUrl, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+    },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "eth_chainId",
       params: [],
     }),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(20000),
   })
   if (!response.ok) throw new Error("RPC request failed")
   const result = await response.json()

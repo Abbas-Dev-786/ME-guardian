@@ -28,7 +28,10 @@ const identityWorker = {
           const url = new URL(hub.href.replace(/\/$/, "") + path)
           url.search = new URLSearchParams(params).toString()
           const response = await fetch(url, {
-            headers: { accept: "application/json" },
+            headers: {
+              accept: "application/json",
+              "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+            },
             signal: AbortSignal.timeout(9000),
             redirect: "manual",
           })

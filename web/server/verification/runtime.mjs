@@ -31,7 +31,16 @@ export async function verifiedMandate(agentId) {
     if (error.code !== "ENOENT") throw error
   }
   const client = createPublicClient({
-    transport: http(config.rpcUrl, { timeout: 10000, retryCount: 0 }),
+    transport: http(config.rpcUrl, {
+      timeout: 20000,
+      retryCount: 2,
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
+    }),
   })
   return readMandate(client, deployment, agentId, observation)
 }

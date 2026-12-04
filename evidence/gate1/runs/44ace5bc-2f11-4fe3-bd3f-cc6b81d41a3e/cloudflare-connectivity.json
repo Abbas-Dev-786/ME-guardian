@@ -13,5 +13,39 @@
     "ray": "a648654f09353750-DEL",
     "bodyTitle": "403 Forbidden"
   },
-  "conclusion": "Official URLs confirmed by user. Upstream access from Cloudflare remains unavailable."
+  "conclusion": "ME Hub REST accepted an explicit User-Agent in the remote preview, and the EVM endpoint succeeded once. The deployed public Worker still experiences intermittent EVM RPC failures, so ID-04 remains not run.",
+  "retestedAt": "2026-12-04T06:06:03.828Z",
+  "retests": [
+    {
+      "environment": "Cloudflare remote Worker preview",
+      "url": "https://beta-hub-1317.explorer-testnet.me/metaearth/did/did?address=me1gygt9qlldvd7x8zglj4cfar4ztkh4d25ghw68c",
+      "headers": [
+        "Accept: application/json",
+        "User-Agent: Mozilla/5.0 GuardianVerifier/1.0"
+      ],
+      "status": 200,
+      "ray": "a6488fd7c80a38b4-DEL",
+      "result": "Valid ME ID JSON returned for the configured primary ME ID."
+    },
+    {
+      "environment": "Cloudflare remote Worker preview",
+      "url": "https://beta-hub-8545.explorer-testnet.me/",
+      "method": "eth_chainId",
+      "headers": [
+        "Accept: application/json",
+        "Content-Type: application/json",
+        "User-Agent: Mozilla/5.0 GuardianVerifier/1.0"
+      ],
+      "status": 200,
+      "result": "0x190"
+    },
+    {
+      "environment": "Deployed public Worker",
+      "routes": [
+        "/api/owner/challenges",
+        "/api/verify/mandates/1"
+      ],
+      "result": "Intermittent RPC read failures persist. Challenges and live mandate were not consistently available."
+    }
+  ]
 }
