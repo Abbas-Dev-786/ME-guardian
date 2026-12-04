@@ -1,0 +1,12 @@
+{
+  "phase": "02",
+  "status": "PASS",
+  "revision": "dc576019e6592f50e40ff872d708fc7d1ec8fdfd",
+  "completedAtUtc": "2026-12-04T16:06:18.394Z",
+  "artifactRefs": [
+    "web/shared/abi/build.json",
+    "evidence/runs/phase02-closeout/abi-first.json",
+    "evidence/runs/phase02-closeout/abi-second.json"
+  ],
+  "observed": "Two forced compiler rebuilds reproduce identical ABI and bytecode build hashes."
+}

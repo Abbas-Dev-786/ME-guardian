@@ -1,0 +1,71 @@
+
+> check
+> npm run format:check && npm run lint && npm run typecheck && npm test
+
+
+> format:check
+> prettier --check "{web,tests}/**/*.{js,jsx,mjs,ts,tsx,mts,css}"
+
+Checking formatting...
+All matched files use Prettier code style!
+
+> lint
+> eslint . --max-warnings 0
+
+
+> typecheck
+> tsc --noEmit && npm run typecheck --workspace @guardian/web
+
+
+> @guardian/web@0.0.1 typecheck
+> next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> test
+> node --test tests/*.test.mjs
+
+✔ chain probe checks chain ID, advancing blocks and the exact owner balance (5.7739ms)
+✔ runtime comparison ignores only declared immutable bytes (0.8953ms)
+✔ a challenge is consumed once and cannot be consumed at expiry (2.8194ms)
+✔ Cloudflare challenges require the owner signature and reject concurrent replay (75.7141ms)
+✔ Cloudflare owner session enforces origin, signature, replay and private evidence (148.1776ms)
+✔ private identity service results are validated and failures are rejected (43.9745ms)
+✔ gate evidence redacts secrets and preserves prior runs (71.0915ms)
+✔ a transaction can be reserved once and reconciled after a lost response (4.0909ms)
+✔ asset balance selects native and token reads at the requested block (2.6569ms)
+✔ config rejects absent chain and origin paths (1.3312ms)
+✔ unknown gate check is rejected before connecting to the network (123.6491ms)
+✔ chain check rejects mismatched or malformed RPC responses (2.7085ms)
+✔ HTTP challenges enforce origin and issue only one wallet session (89.6416ms)
+✔ challenge endpoint limits requests and bounds request size (25.5057ms)
+✔ association requires a verified session and never returns private identity fields (14.4634ms)
+✔ challenge requires the intended signer and is consumed exactly once (32.684ms)
+✔ expiry is exclusive (3.2322ms)
+✔ a signature from a different domain or altered message fails (16.6822ms)
+✔ shows historical identity separately from current authority (4.1427ms)
+✔ withholds identity label without matching observation and rejects wrong deployment (0.8106ms)
+✔ rejects wrong chain and a reorganized source block (0.5546ms)
+✔ Hub fee uses charged bank units and requires canonical transaction attribution (1.528ms)
+✔ identity requires a complete exact association (3.879ms)
+✔ a directly registered primary account must match the proven wallet (0.681ms)
+✔ identity checks reciprocal association and reports outages (0.6839ms)
+✔ compiled ME SDK converts and recovers an EVM address (1.5826ms)
+✔ address conversion CLI exits successfully and rejects malformed input (1260.6066ms)
+✔ changed builds get separate queues while restarting a build preserves its queue (2.7912ms)
+✔ fresh enrollment obtains issuer identity without a preexisting issuance (0.7341ms)
+✔ live smoke rejects obsolete builds and altered deployed runtime (1.2496ms)
+✔ published policy reason codes are complete, ordered, and unique (1.1838ms)
+✔ typed-data digests match the fixed Solidity vectors (4.169ms)
+✔ public deployment configuration requires matching chain and valid addresses (2.0562ms)
+✔ discovers and distinguishes MetaMask from the default Coinbase wallet (1.8795ms)
+✔ chain ID collisions cannot pass a different block checkpoint (1.4551ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2649.1587

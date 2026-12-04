@@ -1,0 +1,42 @@
+{
+  "phase": "02",
+  "status": "PASS",
+  "revision": "dc576019e6592f50e40ff872d708fc7d1ec8fdfd",
+  "completedAtUtc": "2026-12-04T16:06:18.394Z",
+  "environment": "local",
+  "exitCode": 0,
+  "observed": "66 contract tests pass. Seeded invariant campaign: 32 runs, 1024 calls, zero reverts. npm check: formatting, lint, types and 35 tests pass. Production web build passes. Two forced compiler rebuilds and exports produce identical hashes.",
+  "commands": [
+    "forge fmt --root contracts --check",
+    "forge lint --root contracts --deny warnings",
+    "forge build --root contracts --force (twice)",
+    "node web/scripts/export-abi.mjs (after each rebuild)",
+    "forge test --root contracts --fuzz-seed 0x1234 -vv",
+    "npm.cmd run check",
+    "npm.cmd run build"
+  ],
+  "sourceSha256": {
+    "contracts/src/AgentPassportRegistry.sol": "554cc69bba07d8305e4e32f51727b0feb28982b29dce80f7ced233c21494335c",
+    "contracts/src/Counter.sol": "4b5eaa107784609cabdbd23e34e479cc957ee69bd4c4de2881625b884e6bbacc",
+    "contracts/src/GuardianVault.sol": "7b734ba8c0dfc99ce2b7aa91c2395954aae70a2e7a9981ab2fb1b4343d753705",
+    "contracts/src/IdentityAttestationRegistry.sol": "4b935b35103ea678bbbccfeac780615b23a892047c0e1dc3ca9c14334b364b00",
+    "contracts/src/PolicyChecks.sol": "f69a3d006cb134fdb8c9f582863eaae8860dfcb03487b3f407b75054ef1f0047"
+  },
+  "artifactRefs": [
+    "evidence/runs/phase02-closeout/abi-first.json",
+    "evidence/runs/phase02-closeout/abi-second.json",
+    "evidence/runs/phase02-closeout/build-first.txt",
+    "evidence/runs/phase02-closeout/build-second.txt",
+    "evidence/runs/phase02-closeout/forge-fmt.txt",
+    "evidence/runs/phase02-closeout/forge-lint.txt",
+    "evidence/runs/phase02-closeout/forge-tests.txt",
+    "evidence/runs/phase02-closeout/npm-check.txt",
+    "evidence/runs/phase02-closeout/web-build.txt"
+  ],
+  "invariantScope": "Varied caller, amount, UTC time, policy, freeze, payee activation, issuer rotation/quarantine, mandate revocation, recovery, invalid signatures and consumed-request replay. Re-enrollment and stale-domain/version cases are deterministic unit tests.",
+  "limitations": [
+    "Compiler rebuild reproducibility checked in this workspace; clean-checkout rehearsal belongs to Phase 06.",
+    "Pinned OpenZeppelin emits future-keyword compiler warnings; metadata contains absolute dependency paths.",
+    "Historical live receipts predate the corrected bytecode."
+  ]
+}

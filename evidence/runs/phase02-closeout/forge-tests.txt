@@ -1,0 +1,158 @@
+Compiling 1 files with Solc 0.8.39
+Solc 0.8.39 finished in 1.62s
+Compiler run successful with warnings:
+Warning (6335): "error" will be promoted to keyword in the future and will not be allowed as an identifier anymore.
+  --> ../node_modules/@openzeppelin/contracts/utils/cryptography/ECDSA.sol:92:29:
+   |
+92 |         (address recovered, RecoverError error, bytes32 errorArg) = tryRecover(hash, signature);
+   |                             ^^^^^^^^^^^^^^^^^^
+
+Warning (6335): "error" will be promoted to keyword in the future and will not be allowed as an identifier anymore.
+   --> ../node_modules/@openzeppelin/contracts/utils/cryptography/ECDSA.sol:119:29:
+    |
+119 |         (address recovered, RecoverError error, bytes32 errorArg) = tryRecover(hash, r, vs);
+    |                             ^^^^^^^^^^^^^^^^^^
+
+Warning (6335): "error" will be promoted to keyword in the future and will not be allowed as an identifier anymore.
+   --> ../node_modules/@openzeppelin/contracts/utils/cryptography/ECDSA.sol:161:29:
+    |
+161 |         (address recovered, RecoverError error, bytes32 errorArg) = tryRecover(hash, v, r, s);
+    |                             ^^^^^^^^^^^^^^^^^^
+
+Warning (6335): "error" will be promoted to keyword in the future and will not be allowed as an identifier anymore.
+   --> ../node_modules/@openzeppelin/contracts/utils/cryptography/ECDSA.sol:169:26:
+    |
+169 |     function _throwError(RecoverError error, bytes32 errorArg) private pure {
+    |                          ^^^^^^^^^^^^^^^^^^
+
+forge : Warning: Solidity metadata contains absolute filesystem paths that may reveal information about your local 
+system when published. Review the metadata before sharing or verifying these artifacts.
+At line:2 char:1
++ forge test --root contracts --fuzz-seed 0x1234 -vv *> evidence/runs/p ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Warning: Solidi...hese artifacts.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Ran 2 tests for test/TypedDataParity.t.sol:TypedDataParityTest
+[PASS] test_claimDigestMatchesViem() (gas: 2697251)
+[PASS] test_paymentDigestMatchesViem() (gas: 7263435)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.24ms (1.50ms CPU time)
+
+Ran 11 tests for test/IdentityAttestationRegistry.t.sol:IdentityAttestationRegistryTest
+[PASS] test_badSignerAndOwnerRejected() (gas: 127463)
+[PASS] test_claimHistoryRemainsReadableAfterExpiry() (gas: 253744)
+[PASS] test_claimTimestampBoundsAreExclusiveAndOrdered() (gas: 173731)
+[PASS] test_expiredAndRevokedClaimsRejected() (gas: 186620)
+[PASS] test_longLivedClaimAndQuarantinedEpochRejected() (gas: 170175)
+[PASS] test_onlyAdminCanRotateOrQuarantineAndOnlyCurrentSignerCanRevoke() (gas: 142241)
+[PASS] test_onlyPassportMayConsumeClaim() (gas: 51831)
+[PASS] test_passportRegistryLinkMustBeValidAndIsOneTime() (gas: 2901097)
+[PASS] test_registryHasNoNativeRecoveryOrTransferPath() (gas: 36687)
+[PASS] test_retiredEpochCannotEnroll() (gas: 91519)
+[PASS] test_validClaimAndReplay() (gas: 296227)
+Suite result: ok. 11 passed; 0 failed; 0 skipped; finished in 3.69ms (4.75ms CPU time)
+
+Ran 6 tests for test/Gate1.t.sol:Gate1Test
+[PASS] test_failedNativeTransferRollsBackNonceAndSpend() (gas: 367338)
+[PASS] test_freezeAndUnfreezeInvalidateOldIntent() (gas: 224983)
+[PASS] test_paymentFreezeAndRecovery() (gas: 519178)
+[PASS] test_tokenDepositPaymentAndRecovery() (gas: 5177893)
+[PASS] test_wrongRecipientDeniedAndNonceConsumed() (gas: 240579)
+[PASS] test_wrongSignerRevertsWithoutConsumingNonce() (gas: 113829)
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 8.47ms (3.31ms CPU time)
+
+Ran 2 tests for test/Counter.t.sol:CounterTest
+[PASS] testFuzz_SetNumber(uint256) (runs: 256, μ: 52486, ~: 52602)
+[PASS] test_Increment() (gas: 51864)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 8.83ms (7.79ms CPU time)
+
+Ran 11 tests for test/AgentPassportRegistry.t.sol:AgentPassportRegistryTest
+[PASS] test_claimRevokedAfterEnrollmentDoesNotRevokeExistingMandate() (gas: 776463)
+[PASS] test_enrollmentBindsOwnerVaultClaimAndPolicyVersion() (gas: 505400)
+[PASS] test_enrollmentRejectsFrozenWrongVaultAndExpiredMandate() (gas: 3400318)
+[PASS] test_expiredClaimAndRetiredIssuerEpochCannotEnroll() (gas: 614551)
+[PASS] test_freshClaimAfterExpiredProofCreatesANewMandate() (gas: 967124)
+[PASS] test_nonOwnerCannotEnroll() (gas: 102655)
+[PASS] test_ownerMayRevokeDuringFreeze() (gas: 540930)
+[PASS] test_quarantineBlocksExistingMandateWithAuthenticatedDenial() (gas: 671408)
+[PASS] test_replacementRequiresSameOwnerVaultAndActivePredecessor() (gas: 686644)
+[PASS] test_replacementRevokesPriorAndAllocatesFreshId() (gas: 974733)
+[PASS] test_routineIssuerRotationRejectsOldClaimButExistingMandateStillPays() (gas: 1004077)
+Suite result: ok. 11 passed; 0 failed; 0 skipped; finished in 9.08ms (7.95ms CPU time)
+
+Ran 32 tests for test/GuardianVault.t.sol:GuardianVaultTest
+[PASS] test_agentCannotApproveOrRevokeAndFrozenApprovalFails() (gas: 146309)
+[PASS] test_agentSignerCannotMasqueradeAsDifferentSigner() (gas: 110898)
+[PASS] test_capExceededConsumesNonceWithoutMovingFundsOrSpend() (gas: 184854)
+[PASS] test_dailyCapExceededConsumesNonceWithoutMovingFundsOrSpend() (gas: 383102)
+[PASS] test_deadlineIsExclusiveAndStalePolicyIsAuthenticatedDenial() (gas: 389203)
+[PASS] test_deniedIntentThroughTwoRelayersCommitsOnlyOnce() (gas: 250968)
+[PASS] test_duplicateNonceRevertsAndTwoRelayersCannotExecuteTwice() (gas: 274874)
+[PASS] test_eventContextCapturesDecisionTimePayee() (gas: 232966)
+[PASS] test_eventContextPreservesPolicyAndPayeeBeforeOwnerCallback() (gas: 608259)
+[PASS] test_exactCapsSpendAndPolicyEditsPreserveDailySpend() (gas: 643551)
+[PASS] test_exactDailyCapAllows100Then50AndDeniesOneMore() (gas: 538841)
+[PASS] test_expiredEnrollmentProofDoesNotExpireActiveMandate() (gas: 259952)
+[PASS] test_expiredMandateDenial() (gas: 197842)
+[PASS] test_failedNativeTransferRollsBackNonceSpendAndEvents() (gas: 375003)
+[PASS] test_frozenRevokedExpiredAndQuarantinedMandatesDenyInOrder() (gas: 449681)
+[PASS] test_insufficientBalanceIsAuthenticatedDenial() (gas: 549407)
+[PASS] test_missingAndRevokedPayeeContextRetainsExactSnapshot() (gas: 412958)
+[PASS] test_nativeRecipientCallbackCannotReenterPayment() (gas: 1565882)
+[PASS] test_nativeRouteRejectsZeroAndTokenDeposits() (gas: 89853)
+[PASS] test_ownerOnlyControlsFreezeGatesAndPayeeVersionLifecycle() (gas: 304108)
+[PASS] test_payeeVersionAndRecipientAreBoundToStoredDestination() (gas: 340595)
+[PASS] test_poisonedInvoiceAddressCannotCrossPayeeId() (gas: 453452)
+[PASS] test_quarantineDenialUsesAuthenticatedRequest() (gas: 224221)
+[PASS] test_recoveryIsOwnerOnlyAndIndependentOfRegistryAvailability() (gas: 134865)
+[PASS] test_restoreCapsAndReplaceSignerPreserveSpendAndInvalidateOldPolicy() (gas: 1086380)
+[PASS] test_sameSignerReplacementCannotReviveOldIntent() (gas: 907367)
+[PASS] test_signatureCannotCrossChainOrVaultDomain() (gas: 3524171)
+[PASS] test_tokenDepositPaymentAndRecoveryUseOnlyConfiguredToken() (gas: 5530350)
+[PASS] test_twoRequestsCompeteForTheRemainingDailyBudgetAtomically() (gas: 387656)
+[PASS] test_utcDayBoundaryStartsANewDailyBudget() (gas: 410097)
+[PASS] test_wrongAssetUnknownPayeeAndZeroAmountReasons() (gas: 510685)
+[PASS] test_zeroPayeeIdAddressAndProofDigestAreRejected() (gas: 90128)
+Suite result: ok. 32 passed; 0 failed; 0 skipped; finished in 8.63ms (18.36ms CPU time)
+
+Ran 2 tests for test/invariant/GuardianVaultInvariant.t.sol:GuardianVaultInvariantTest
+[PASS]
+GuardianVaultInvariantTest invariants:
+[PASS] invariant_agentOutflowNeverExceedsInitialCustody
+[PASS] invariant_currentDaySpendMatchesObservedSuccessfulPayments
+[PASS] invariant_nativeBalancesConserveAllConfiguredOutflow
+ GuardianVaultInvariantTest invariants (runs: 32, calls: 1024, reverts: 0)
+
+╭----------------------+------------------------+-------+---------+----------╮
+| Contract             | Selector               | Calls | Reverts | Discards |
++============================================================================+
+| GuardianVaultHandler | advanceTime            | 65    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | changePayee            | 91    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | changePolicy           | 103   | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | quarantineIssuer       | 92    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | recover                | 85    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | replayConsumedRequest  | 89    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | revokeMandate          | 80    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | rotateIssuer           | 89    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | submitInvalidSignature | 89    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | submitPoisoned         | 74    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | submitValid            | 87    | 0       | 0        |
+|----------------------+------------------------+-------+---------+----------|
+| GuardianVaultHandler | toggleFreeze           | 80    | 0       | 0        |
+╰----------------------+------------------------+-------+---------+----------╯
+
+[PASS] test_handlerExercisesAllowedAndDeniedPaths() (gas: 555568)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 175.47ms (170.06ms CPU time)
+
+Ran 7 test suites in 179.64ms (215.42ms CPU time): 66 tests passed, 0 failed, 0 skipped (66 total tests)
