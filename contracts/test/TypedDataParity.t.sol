@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {IdentityAttestationRegistry} from "../src/IdentityAttestationRegistry.sol";
+import {AgentPassportRegistry} from "../src/AgentPassportRegistry.sol";
 import {GuardianVault} from "../src/GuardianVault.sol";
 
 contract TypedDataParityTest is Test {
@@ -34,7 +35,9 @@ contract TypedDataParityTest is Test {
 
     function test_paymentDigestMatchesViem() public {
         vm.chainId(400);
-        GuardianVault instance = new GuardianVault(address(this), address(1), address(0));
+        IdentityAttestationRegistry identity = new IdentityAttestationRegistry(address(this));
+        AgentPassportRegistry passport = new AgentPassportRegistry(address(identity));
+        GuardianVault instance = new GuardianVault(address(this), address(passport), address(0));
         vm.etch(TARGET, address(instance).code);
         GuardianVault.PaymentIntent memory value = GuardianVault.PaymentIntent({
             agentId: 1,

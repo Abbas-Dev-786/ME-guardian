@@ -4,6 +4,10 @@ pragma solidity ^0.8.24;
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 
+interface IPassportRegistryIdentity {
+    function identityRegistry() external view returns (address);
+}
+
 /// @notice Records Guardian's enrollment-time identity observations.
 contract IdentityAttestationRegistry is EIP712 {
     struct Claim {
@@ -56,7 +60,10 @@ contract IdentityAttestationRegistry is EIP712 {
 
     /// @notice Set the sole passport registry permitted to consume claims.
     function setPassportRegistry(address registry) external onlyAdmin {
-        if (passportRegistry != address(0) || registry == address(0)) revert InvalidConfiguration();
+        if (
+            passportRegistry != address(0) || registry == address(0) || registry.code.length == 0
+                || IPassportRegistryIdentity(registry).identityRegistry() != address(this)
+        ) revert InvalidConfiguration();
         passportRegistry = registry;
     }
 

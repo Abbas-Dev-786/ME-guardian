@@ -1,0 +1,38 @@
+{
+  "source": "contracts/src",
+  "contracts": {
+    "IdentityAttestationRegistry": {
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "sourceHash": "0x5f4399018a9383551e4ceb6a7cce6fe54b57d94d05c7160fb640c908c93bc266",
+      "creationBytecodeHash": "0x66e7ffde77b5852020c69ea7e11aeb314ac4244777e988bed0c3e936a8c4c559",
+      "runtimeTemplateHash": "0x767ab29a5bd3daf6750c0f4a75bc6ebf8742d8dd19b80a12ecdf043338d9aaec"
+    },
+    "AgentPassportRegistry": {
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "sourceHash": "0x83ac91d88256d30ec5b6ccd0c71651d97ed1e5971d295a1d268c63907d64c646",
+      "creationBytecodeHash": "0x9934c4d9b1c32bf90433eb5e6bf7568109aae12a7eb6c276ffd0f8e6f836c953",
+      "runtimeTemplateHash": "0xecfcc0e980832ad6429d8b01f3ef044bafa8fc5ed692665a213f4d23d58fd3c5"
+    },
+    "GuardianVault": {
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "sourceHash": "0x4d7f88de5578328dae0370744ded84001b4aae556393bb69c8d1925dc7be896a",
+      "creationBytecodeHash": "0x9f495bc93488b209e1934f68a3713ef11fb0599ddb0e65366ba530e2498231fc",
+      "runtimeTemplateHash": "0xf1884489a8d59be340dc8e72bc47775952eff7135ea919a67de092cbe77d2d0b"
+    }
+  }
+}

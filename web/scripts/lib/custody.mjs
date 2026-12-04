@@ -1,4 +1,10 @@
-import { keccak256, stringToHex, toHex, zeroAddress } from "viem"
+import {
+  keccak256,
+  parseEventLogs,
+  stringToHex,
+  toHex,
+  zeroAddress,
+} from "viem"
 import {
   paymentIntentTypes,
   paymentIntentDigest,
@@ -47,37 +53,85 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
   let attribution = "isolated receipt block"
   const hubFee =
     ctx.config.profile === "live-me" ? await readHubFee(receipt) : null
+  let transactionMovementVerified = true
   if (
     after.transactions.length !== 1 ||
     (hubFee && hubFee.hubTransactions !== 1)
   ) {
-    const frame = await client.request({
-      method: "debug_traceTransaction",
-      params: [receipt.transactionHash, { tracer: "callTracer" }],
-    })
-    if (
-      !frame ||
-      frame.error ||
-      frame.type !== "CALL" ||
-      frame.from?.toLowerCase() !== receipt.from.toLowerCase() ||
-      frame.to?.toLowerCase() !== receipt.to.toLowerCase()
-    )
-      throw new Error("Committed call trace unavailable")
-    const related = transfers(frame).filter((t) =>
-      [t.from, t.to].some((a) =>
-        [from.toLowerCase(), to.toLowerCase()].includes(a)
+    let frame
+    let traceUnavailable = false
+    try {
+      frame = await client.request({
+        method: "debug_traceTransaction",
+        params: [receipt.transactionHash, { tracer: "callTracer" }],
+      })
+    } catch (error) {
+      if (error.code !== -32601) throw error
+      traceUnavailable = true
+    }
+    if (traceUnavailable && amount === 0n) {
+      const transaction = await client.getTransaction({
+        hash: receipt.transactionHash,
+      })
+      if (
+        transaction.to?.toLowerCase() !== from.toLowerCase() ||
+        transaction.value !== 0n
       )
-    )
-    if (
-      amount === 0n
-        ? related.length !== 0
-        : related.length !== 1 ||
-          related[0].from !== from.toLowerCase() ||
-          related[0].to !== to.toLowerCase() ||
-          related[0].amount !== amount
-    )
-      throw new Error("Trace does not establish exact movement")
-    attribution = "canonical receipt and committed call trace"
+        throw new Error(
+          "Untraced zero-movement transaction is not a vault call"
+        )
+      if (receipt.status === "reverted") {
+        if (receipt.logs.length !== 0)
+          throw new Error("Reverted zero-movement receipt contains logs")
+        attribution =
+          "canonical reverted vault call; EVM rollback proves no movement (ME Hub trace RPC unavailable)"
+      } else {
+        const vaultLogs = receipt.logs.filter(
+          (log) => log.address.toLowerCase() === from.toLowerCase()
+        )
+        const denied = parseEventLogs({
+          abi: ctx.artifacts.vault.abi,
+          logs: vaultLogs,
+          eventName: "PaymentDenied",
+        })
+        const executed = parseEventLogs({
+          abi: ctx.artifacts.vault.abi,
+          logs: vaultLogs,
+          eventName: "PaymentExecuted",
+        })
+        if (denied.length !== 1 || executed.length !== 0)
+          throw new Error(
+            "Untraced zero-movement receipt is not a payment denial"
+          )
+        attribution =
+          "canonical PaymentDenied receipt; no transfer path executed (ME Hub trace RPC unavailable)"
+      }
+      transactionMovementVerified = false
+    } else {
+      if (
+        !frame ||
+        frame.error ||
+        frame.type !== "CALL" ||
+        frame.from?.toLowerCase() !== receipt.from.toLowerCase() ||
+        frame.to?.toLowerCase() !== receipt.to.toLowerCase()
+      )
+        throw new Error("Committed call trace unavailable")
+      const related = transfers(frame).filter((t) =>
+        [t.from, t.to].some((a) =>
+          [from.toLowerCase(), to.toLowerCase()].includes(a)
+        )
+      )
+      if (
+        amount === 0n
+          ? related.length !== 0
+          : related.length !== 1 ||
+            related[0].from !== from.toLowerCase() ||
+            related[0].to !== to.toLowerCase() ||
+            related[0].amount !== amount
+      )
+        throw new Error("Trace does not establish exact movement")
+      attribution = "canonical receipt and committed call trace"
+    }
   }
   if (!hubFee && receipt.effectiveGasPrice == null)
     throw new Error("Gas price unavailable")
@@ -94,8 +148,9 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
   const gasFor = (a) =>
     a.toLowerCase() === receipt.from.toLowerCase() ? fee : 0n
   if (
-    balances[0].delta !== -amount - gasFor(from) ||
-    balances[1].delta !== amount - gasFor(to)
+    (transactionMovementVerified &&
+      balances[0].delta !== -amount - gasFor(from)) ||
+    (transactionMovementVerified && balances[1].delta !== amount - gasFor(to))
   )
     throw new Error("Native base-unit balance deltas do not reconcile with gas")
   if ((await client.getBlock({ blockNumber: number })).hash !== after.hash)
@@ -108,6 +163,9 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
     feePayer: receipt.from,
     fee,
     hubFee,
+    balanceDeltaScope: transactionMovementVerified
+      ? "receipt transaction"
+      : "canonical block aggregate; transaction no-movement path verified by receipt",
     before: { number: before.number, hash: before.hash },
     after: { number, hash: after.hash, transactions: after.transactions },
     balances,
@@ -115,7 +173,7 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
   }
 }
 
-async function relay(ctx, state, relayer, label, to, data) {
+export async function relay(ctx, state, relayer, label, to, data) {
   let saved = state.get(label)
   if (!saved) {
     const gas = await ctx.client.estimateGas({
@@ -163,11 +221,11 @@ async function relay(ctx, state, relayer, label, to, data) {
   return confirmed(ctx, saved.hash, saved.transaction)
 }
 
-export async function custody(id, ctx, d, state) {
+export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
   const { owner, client } = ctx
   const { vault } = d
   const write = (label, fn, args, value = 0n) =>
-    ownerTransaction(ctx, label, {
+    ownerTransaction(ctx, labelPrefix + label, {
       to: vault,
       data: calldata(ctx, "vault", fn, args),
       value,
@@ -189,12 +247,17 @@ export async function custody(id, ctx, d, state) {
   const agent = state.role("agent"),
     relayer = state.role("relayer"),
     recipient = state.role("payee").address
+  const savedRelay = state.get(labelPrefix + id + ":relay")
+  const relayReceipt = savedRelay
+    ? await confirmed(ctx, savedRelay.hash, savedRelay.transaction)
+    : null
   const mandate = await read(
     ctx,
     "passportRegistry",
     d.passportRegistry,
     "getMandate",
-    [agentId]
+    [agentId],
+    relayReceipt?.blockNumber
   )
   if (
     mandate.owner !== owner ||
@@ -227,10 +290,14 @@ export async function custody(id, ctx, d, state) {
     )
     if (budget <= 0n || budget > 10n ** 17n)
       throw new Error("Relayer funding exceeds the 0.1 test MEC ceiling")
-    funding = await ownerTransaction(ctx, "Fund testnet payout relayer gas", {
-      to: relayer.address,
-      value: budget,
-    })
+    funding = await ownerTransaction(
+      ctx,
+      labelPrefix + "Fund testnet payout relayer gas",
+      {
+        to: relayer.address,
+        value: budget,
+      }
+    )
   } else freeze = await write("Freeze Guardian vault", "setFrozen", [true])
   let intent = state.get("intent:" + id)
   if (!intent) {
@@ -287,7 +354,7 @@ export async function custody(id, ctx, d, state) {
     ctx,
     state,
     relayer,
-    id + ":relay",
+    labelPrefix + id + ":relay",
     vault,
     calldata(ctx, "vault", "requestPayment", [intent, signature])
   )

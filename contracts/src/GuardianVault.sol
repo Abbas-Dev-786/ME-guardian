@@ -7,6 +7,7 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {AgentPassportRegistry} from "./AgentPassportRegistry.sol";
+import {PolicyChecks} from "./PolicyChecks.sol";
 
 /// @notice Holds one asset and enforces owner-authorized agent payments.
 contract GuardianVault is EIP712, ReentrancyGuard {
@@ -69,7 +70,10 @@ contract GuardianVault is EIP712, ReentrancyGuard {
     event OwnerRecovered(address asset, address recipient, uint256 amount);
 
     constructor(address initialOwner, address registry, address asset) EIP712("GuardianVault", "1") {
-        if (initialOwner == address(0) || registry == address(0)) revert InvalidInput();
+        if (
+            initialOwner == address(0) || registry == address(0) || registry.code.length == 0
+                || (asset != address(0) && asset.code.length == 0)
+        ) revert InvalidInput();
         owner = initialOwner;
         passportRegistry = registry;
         supportedAsset = asset;
@@ -114,7 +118,9 @@ contract GuardianVault is EIP712, ReentrancyGuard {
     /// @notice Approve an exact payee destination.
     function approvePayee(bytes32 payeeId, address payout, bytes32 proofDigest) external onlyOwner {
         ApprovedPayee storage payee = approvedPayees[payeeId];
-        if (frozen || payeeId == bytes32(0) || payout == address(0) || payee.active) revert InvalidInput();
+        if (frozen || payeeId == bytes32(0) || payout == address(0) || proofDigest == bytes32(0) || payee.active) {
+            revert InvalidInput();
+        }
         payee.version++;
         payee.payoutAddress = payout;
         payee.proofDigest = proofDigest;
@@ -148,6 +154,9 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         ) revert InvalidRequest();
 
         ApprovedPayee memory payee = approvedPayees[intent.payeeId];
+        // Owner contracts may change policy during the recipient callback.
+        // Historical context must describe the policy that authorized this decision.
+        uint64 decisionPolicyVersion = policyVersion;
         uint16 reason = _denialReason(intent, mandate, payee, registry);
         usedNonces[intent.agentId][intent.nonce] = true;
         if (reason != 0) {
@@ -158,7 +167,7 @@ contract GuardianVault is EIP712, ReentrancyGuard {
             emit PaymentExecuted(digest, intent.payeeId, payee.payoutAddress, intent.amount);
         }
         emit PaymentDecisionContext(
-            digest, intent.payeeId, payee.payoutAddress, payee.version, payee.active, policyVersion
+            digest, intent.payeeId, payee.payoutAddress, payee.version, payee.active, decisionPolicyVersion
         );
     }
 
@@ -168,24 +177,28 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         ApprovedPayee memory payee,
         AgentPassportRegistry registry
     ) internal view returns (uint16) {
-        if (frozen) return 1;
-        if (mandate.revoked) return 2;
-        if (block.timestamp >= mandate.expiresAt) return 3;
-        if (registry.identityRegistry().isEpochQuarantined(mandate.issuerId, mandate.epoch)) return 4;
-        if (block.timestamp >= intent.deadline) return 5;
-        if (intent.policyVersion != policyVersion) return 6;
-        if (intent.asset != supportedAsset) return 7;
-        if (!payee.active) return 8;
-        if (intent.payeeVersion != payee.version) return 9;
-        if (intent.proposedRecipient != payee.payoutAddress) return 10;
-        if (intent.amount == 0) return 11;
-        if (intent.amount > perTxCap) return 12;
-        uint256 today = spent[block.timestamp / 1 days];
-        if (today > dailyCap || intent.amount > dailyCap - today) return 13;
-        uint256 balance =
-            supportedAsset == address(0) ? address(this).balance : IERC20(supportedAsset).balanceOf(address(this));
-        if (intent.amount > balance) return 14;
-        return 0;
+        uint256 balance = supportedAsset == address(0)
+            ? address(this).balance
+            : IERC20(supportedAsset).balanceOf(address(this));
+        return PolicyChecks.firstFailure(
+            PolicyChecks.Input({
+                frozen: frozen,
+                mandateRevoked: mandate.revoked,
+                mandateExpired: block.timestamp >= mandate.expiresAt,
+                epochQuarantined: registry.identityRegistry().isEpochQuarantined(mandate.issuerId, mandate.epoch),
+                intentExpired: block.timestamp >= intent.deadline,
+                stalePolicy: intent.policyVersion != policyVersion,
+                unsupportedAsset: intent.asset != supportedAsset,
+                payeeActive: payee.active,
+                payeeVersionMatches: intent.payeeVersion == payee.version,
+                recipientMatches: intent.proposedRecipient == payee.payoutAddress,
+                amount: intent.amount,
+                perTxCap: perTxCap,
+                spentToday: spent[block.timestamp / 1 days],
+                dailyCap: dailyCap,
+                vaultBalance: balance
+            })
+        );
     }
 
     /// @notice Recover configured assets to an owner-selected address.

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "codes": [
+    { "code": 0, "name": "ALLOWED", "meaning": "All hard payment checks passed." },
+    { "code": 1, "name": "VAULT_FROZEN", "meaning": "The vault is frozen." },
+    { "code": 2, "name": "MANDATE_REVOKED", "meaning": "The agent mandate was revoked." },
+    { "code": 3, "name": "MANDATE_EXPIRED", "meaning": "The agent mandate has expired." },
+    { "code": 4, "name": "ISSUER_EPOCH_QUARANTINED", "meaning": "The mandate's issuer epoch is quarantined." },
+    { "code": 5, "name": "INTENT_EXPIRED", "meaning": "The signed payment intent deadline has passed." },
+    { "code": 6, "name": "STALE_POLICY_VERSION", "meaning": "The signed policy version is no longer current." },
+    { "code": 7, "name": "UNSUPPORTED_ASSET", "meaning": "The intent asset differs from the vault's configured asset." },
+    { "code": 8, "name": "PAYEE_INACTIVE", "meaning": "The payee is unknown or inactive." },
+    { "code": 9, "name": "PAYEE_VERSION_MISMATCH", "meaning": "The signed payee version is not current." },
+    { "code": 10, "name": "RECIPIENT_MISMATCH", "meaning": "The proposed recipient differs from the stored payout address." },
+    { "code": 11, "name": "ZERO_AMOUNT", "meaning": "The payment amount is zero." },
+    { "code": 12, "name": "PER_TRANSACTION_CAP", "meaning": "The amount exceeds the per-transaction cap." },
+    { "code": 13, "name": "DAILY_CAP", "meaning": "The amount exceeds the remaining UTC-day budget." },
+    { "code": 14, "name": "INSUFFICIENT_BALANCE", "meaning": "The vault lacks enough of its configured asset." }
+  ]
+}

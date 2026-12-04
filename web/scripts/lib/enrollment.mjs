@@ -4,6 +4,7 @@ import {
   keccak256,
   parseEventLogs,
   stringToHex,
+  zeroAddress,
 } from "viem"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { lookupInWorker } from "../../server/identity/worker-client.mjs"
@@ -45,11 +46,25 @@ export function gateState(ctx, vault) {
       )
     return get(name)
   }
+  const replace = (name, value) => {
+    ctx.db
+      .prepare(
+        "INSERT INTO gate_private_state VALUES (?,?,?) ON CONFLICT(vault,name) DO UPDATE SET value=excluded.value"
+      )
+      .run(
+        vault,
+        name,
+        JSON.stringify(value, (_, v) =>
+          typeof v === "bigint" ? v.toString() : v
+        )
+      )
+    return get(name)
+  }
   const role = (name) =>
     privateKeyToAccount(
       get("role:" + name) || put("role:" + name, generatePrivateKey())
     )
-  return { get, put, role }
+  return { get, put, replace, role }
 }
 export function eventArgs(ctx, contract, address, receipt, eventName) {
   const logs = parseEventLogs({
@@ -105,29 +120,51 @@ export async function expectRevert(
   }
   throw new Error("Expected rejection from " + method)
 }
-export async function enroll(ctx, deployment, state) {
+export async function enroll(
+  ctx,
+  deployment,
+  state,
+  { labelPrefix = "" } = {}
+) {
   const { owner, db, config, client } = ctx
   const { identityRegistry, passportRegistry, vault } = deployment
   const issuer = state.role("issuer"),
     agent = state.role("agent")
-  const rotation = await ownerTransaction(ctx, "Authorize testnet attester", {
-    to: identityRegistry,
-    data: calldata(ctx, "identityRegistry", "rotateIssuer", [
-      issuerId,
-      issuer.address,
-    ]),
-  })
+  let rotation = null
+  const [currentSigner] = await read(
+    ctx,
+    "identityRegistry",
+    identityRegistry,
+    "issuers",
+    [issuerId]
+  )
+  if (currentSigner === zeroAddress) {
+    rotation = await ownerTransaction(
+      ctx,
+      labelPrefix + "Authorize testnet attester",
+      {
+        to: identityRegistry,
+        data: calldata(ctx, "identityRegistry", "rotateIssuer", [
+          issuerId,
+          issuer.address,
+        ]),
+      }
+    )
+  } else if (currentSigner !== issuer.address) {
+    throw new Error("Configured attester differs from the deployed issuer")
+  }
   const [signer, epoch] = await read(
     ctx,
     "identityRegistry",
     identityRegistry,
     "issuers",
     [issuerId],
-    rotation.blockNumber
+    rotation?.blockNumber
   )
   if (signer !== issuer.address || signer === owner)
     throw new Error("Issuer binding differs")
   let issuance = state.get("issuance")
+  if (issuance && BigInt(issuance.claim.epoch) !== epoch) issuance = null
   if (!issuance) {
     const session = readVerifiedSession(db, owner, config)
     const result = await lookupInWorker(process.cwd(), {
@@ -164,7 +201,7 @@ export async function enroll(ctx, deployment, state) {
       evidenceDigest: observation.evidenceDigest,
     }
     state.put("identity-evidence:" + result.evidenceDigest, privateEvidence)
-    issuance = state.put("issuance", {
+    issuance = state.replace("issuance", {
       claim,
       observation,
       mandateExpiry: issuedAt + 7n * 86400n,
@@ -196,7 +233,7 @@ export async function enroll(ctx, deployment, state) {
   const revokedHash = claimDigest(config.chainId, identityRegistry, revoked)
   const revocation = await ownerTransaction(
     ctx,
-    "Revoke test claim for enrollment check",
+    labelPrefix + "Revoke test claim for enrollment check",
     {
       to: identityRegistry,
       data: calldata(ctx, "identityRegistry", "revokeClaim", [
@@ -207,10 +244,14 @@ export async function enroll(ctx, deployment, state) {
     }
   )
   const args = enrollmentArgs(claim, good)
-  const receipt = await ownerTransaction(ctx, "Enroll Guardian test agent", {
-    to: passportRegistry,
-    data: calldata(ctx, "passportRegistry", "enroll", args),
-  })
+  const receipt = await ownerTransaction(
+    ctx,
+    labelPrefix + "Enroll Guardian test agent",
+    {
+      to: passportRegistry,
+      data: calldata(ctx, "passportRegistry", "enroll", args),
+    }
+  )
   const { agentId } = eventArgs(
     ctx,
     "passportRegistry",
@@ -267,7 +308,7 @@ export async function enroll(ctx, deployment, state) {
     expired: await probe(expired, await sign(expired)),
     revoked: await probe(revoked, await sign(revoked)),
   }
-  state.put("agentId", agentId)
+  state.replace("agentId", agentId)
   return {
     agentId,
     owner,
@@ -275,7 +316,7 @@ export async function enroll(ctx, deployment, state) {
     claimHash: mandate.claimHash,
     observation,
     receipt: summary(receipt),
-    rotation: summary(rotation),
+    rotation: rotation ? summary(rotation) : null,
     revocation: summary(revocation),
     negativeProbes: negatives,
   }
