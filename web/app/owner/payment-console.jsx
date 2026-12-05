@@ -4,7 +4,14 @@ import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { exactBaseUnits } from "@/shared/asset-amount.mjs"
-import { ArrowUpRight, Check, CircleAlert, FileText, LockKeyhole, ShieldCheck } from "lucide-react"
+import {
+  ArrowUpRight,
+  Check,
+  CircleAlert,
+  FileText,
+  LockKeyhole,
+  ShieldCheck,
+} from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +69,7 @@ export function PaymentConsole({ address }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [chainConfig, setChainConfig] = useState(null)
   const [payeeRecord, setPayeeRecord] = useState(null)
+  const [draftLoaded, setDraftLoaded] = useState(false)
   const storageKey = chainConfig
     ? `guardian.payment-operation.v2.${chainConfig.chainId}.${chainConfig.vault.toLowerCase()}.${address.toLowerCase()}`
     : null
@@ -72,32 +80,34 @@ export function PaymentConsole({ address }) {
       approvedRecipient.toLowerCase() !== proposedRecipient.toLowerCase(),
     [approvedRecipient, proposedRecipient]
   )
-  const lockedForRecovery = ["submission-unknown", "dropped"].includes(operation?.status)
+  const lockedForRecovery = Boolean(operation)
+  const operationFinal = operation && finalStates.has(operation.status)
 
   useEffect(() => {
     if (!storageKey) return
     const timer = setTimeout(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || "null")
-      if (saved?.operationId && saved?.payload) {
-        setPayeeId(saved.payload.payeeId || "")
-        setProposedRecipient(saved.payload.proposedRecipient || "")
-        setAmount(saved.payload.amount || "")
-        setPurpose(saved.payload.purpose || "Synthetic invoice payment")
-        setOperation({
-          operationId: saved.operationId,
-          payload: saved.payload,
-          status: saved.status || "queued",
-          transactionHash: saved.transactionHash || null,
-          requestHash: saved.requestHash || null,
-          decision: saved.decision || null,
-          reasonCode: saved.reasonCode ?? null,
-          movementSource: saved.movementSource || null,
-        })
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || "null")
+        if (saved?.operationId && saved?.payload) {
+          setPayeeId(saved.payload.payeeId || "")
+          setProposedRecipient(saved.payload.proposedRecipient || "")
+          setAmount(saved.payload.amount || "")
+          setPurpose(saved.payload.purpose || "Synthetic invoice payment")
+          setOperation({
+            operationId: saved.operationId,
+            payload: saved.payload,
+            status: saved.status || "queued",
+            transactionHash: saved.transactionHash || null,
+            requestHash: saved.requestHash || null,
+            decision: saved.decision || null,
+            reasonCode: saved.reasonCode ?? null,
+            movementSource: saved.movementSource || null,
+          })
+        }
+      } catch {
+        localStorage.removeItem(storageKey)
       }
-    } catch {
-      localStorage.removeItem(storageKey)
-    }
+      setDraftLoaded(true)
     }, 0)
     return () => clearTimeout(timer)
   }, [storageKey])
@@ -112,9 +122,12 @@ export function PaymentConsole({ address }) {
     }
     let cancelled = false
     const timer = setTimeout(() => {
-      fetch(`/api/owner/payment-config?payeeId=${encodeURIComponent(payeeId.trim())}`, {
-        cache: "no-store",
-      })
+      fetch(
+        `/api/owner/payment-config?payeeId=${encodeURIComponent(payeeId.trim())}`,
+        {
+          cache: "no-store",
+        }
+      )
         .then(async (response) => {
           if (!response.ok) throw new Error("Payee read unavailable")
           return response.json()
@@ -122,14 +135,19 @@ export function PaymentConsole({ address }) {
         .then((result) => {
           if (cancelled) return
           setPayeeRecord(result.payee)
-          setApprovedRecipient(result.payee?.active ? result.payee.payoutAddress : "")
-          setProposedRecipient((current) =>
-            !current || current.toLowerCase() === approvedRecipient.toLowerCase()
-              ? result.payee?.active
-                ? result.payee.payoutAddress
-                : ""
-              : current
+          setApprovedRecipient(
+            result.payee?.active ? result.payee.payoutAddress : ""
           )
+          if (!lockedForRecovery) {
+            setProposedRecipient((current) =>
+              !current ||
+              current.toLowerCase() === approvedRecipient.toLowerCase()
+                ? result.payee?.active
+                  ? result.payee.payoutAddress
+                  : ""
+                : current
+            )
+          }
         })
         .catch(() => {
           if (!cancelled) {
@@ -142,7 +160,7 @@ export function PaymentConsole({ address }) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [payeeId, approvedRecipient])
+  }, [payeeId, approvedRecipient, lockedForRecovery])
 
   useEffect(() => {
     let cancelled = false
@@ -153,11 +171,16 @@ export function PaymentConsole({ address }) {
       })
       .then((result) => {
         if (result.owner.toLowerCase() !== address.toLowerCase())
-          throw new Error("The connected wallet is not the current vault owner.")
+          throw new Error(
+            "The connected wallet is not the current vault owner."
+          )
         if (!cancelled) setChainConfig(result)
       })
       .catch(() => {
-        if (!cancelled) setError("Payment configuration is unavailable. Reconnect the owner wallet and refresh.")
+        if (!cancelled)
+          setError(
+            "Payment configuration is unavailable. Reconnect the owner wallet and refresh."
+          )
       })
     return () => {
       cancelled = true
@@ -165,7 +188,12 @@ export function PaymentConsole({ address }) {
   }, [address])
 
   useEffect(() => {
-    if (!storageKey || !operation?.operationId || finalStates.has(operation.status)) return
+    if (
+      !storageKey ||
+      !operation?.operationId ||
+      finalStates.has(operation.status)
+    )
+      return
     let cancelled = false
     let timer
     async function refresh() {
@@ -213,35 +241,115 @@ export function PaymentConsole({ address }) {
       purpose: purpose.trim(),
     }
     try {
-      if (!storageKey || !chainConfig) throw new Error("Payment configuration is unavailable.")
+      if (!storageKey || !chainConfig || !draftLoaded)
+        throw new Error("Payment configuration is unavailable.")
+      if (operationFinal)
+        throw new Error(
+          "Start a new payment before submitting another request."
+        )
       if (exactBaseUnits(payload.amount, Number(chainConfig.decimals)) <= 0n)
         throw new Error("Enter an amount greater than zero.")
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null")
+      if (
+        operation &&
+        (!saved?.operationId ||
+          saved.operationId !== operation.operationId ||
+          !saved.payload ||
+          payloadKey(saved.payload) !== payloadKey(payload))
+      ) {
+        throw new Error(
+          "The saved operation changed. Refresh and reconcile it before continuing."
+        )
+      }
+      if (!operation && saved?.operationId && !finalStates.has(saved.status)) {
+        throw new Error(
+          "A pending operation already exists. Refresh to resume it."
+        )
+      }
       const reuse =
         saved?.operationId &&
         saved?.payload &&
         payloadKey(saved.payload) === payloadKey(payload) &&
         !finalStates.has(saved.status)
+      if (operation && !reuse)
+        throw new Error(
+          "The saved operation has changed. Refresh its status before continuing."
+        )
       const operationId = reuse ? saved.operationId : crypto.randomUUID()
-      const initial = {
-        operationId,
-        payload,
-        status: "queued",
-        transactionHash: null,
-        requestHash: null,
-        decision: null,
-        reasonCode: null,
-        movementSource: null,
+      const initial = reuse
+        ? saved
+        : {
+            operationId,
+            payload,
+            status: "queued",
+            transactionHash: null,
+            requestHash: null,
+            decision: null,
+            reasonCode: null,
+            movementSource: null,
+          }
+      if (!reuse) {
+        setOperation(initial)
+        localStorage.setItem(storageKey, JSON.stringify(initial))
       }
-      setOperation(initial)
-      localStorage.setItem(storageKey, JSON.stringify(initial))
-      const response = await fetch("/api/owner/payment-operations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ operationId, ...payload }),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || "Payment request failed.")
+      let response
+      try {
+        response = await fetch("/api/owner/payment-operations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ operationId, ...payload }),
+        })
+      } catch (error) {
+        // A disconnected request may still reach the server. Keep the original ID.
+        const uncertain = { ...initial, rejectedWithoutRecordCheck: false }
+        setOperation(uncertain)
+        localStorage.setItem(storageKey, JSON.stringify(uncertain))
+        throw error
+      }
+      let result
+      try {
+        result = await response.json()
+      } catch (error) {
+        const uncertain = { ...initial, rejectedWithoutRecordCheck: false }
+        setOperation(uncertain)
+        localStorage.setItem(storageKey, JSON.stringify(uncertain))
+        throw error
+      }
+      if (!response.ok) {
+        // A prior timed-out attempt could still be processing, even if a later
+        // status lookup says 404. Only release an ID after a definite rejection.
+        if (
+          [400, 401, 403, 409, 429].includes(response.status) &&
+          (!reuse || initial.rejectedWithoutRecordCheck === true)
+        ) {
+          const rejected = { ...initial, rejectedWithoutRecordCheck: true }
+          setOperation(rejected)
+          localStorage.setItem(storageKey, JSON.stringify(rejected))
+          try {
+            const statusResponse = await fetch(
+              `/api/owner/payment-operations?operationId=${encodeURIComponent(operationId)}`,
+              { cache: "no-store" }
+            )
+            if (statusResponse.status === 404) {
+              const failed = {
+                ...rejected,
+                status: "failed",
+                statusDetail:
+                  "The request was rejected and no operation was recorded.",
+              }
+              setOperation(failed)
+              localStorage.setItem(storageKey, JSON.stringify(failed))
+            }
+          } catch {
+            // Retry with the same ID if the record check is unavailable.
+          }
+        } else {
+          const uncertain = { ...initial, rejectedWithoutRecordCheck: false }
+          setOperation(uncertain)
+          localStorage.setItem(storageKey, JSON.stringify(uncertain))
+        }
+        throw new Error(result.error || "Payment request failed.")
+      }
       const next = { ...initial, ...result, payload }
       setOperation(next)
       localStorage.setItem(storageKey, JSON.stringify(next))
@@ -260,6 +368,30 @@ export function PaymentConsole({ address }) {
     setProposedRecipient("0x000000000000000000000000000000000000dEaD")
   }
 
+  function startNewPayment() {
+    if (!operationFinal || !storageKey) return
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "null")
+      if (
+        !saved ||
+        saved.operationId !== operation.operationId ||
+        !finalStates.has(saved.status)
+      )
+        throw new Error(
+          "The saved operation has changed. Refresh its status before continuing."
+        )
+      localStorage.removeItem(storageKey)
+      setOperation(null)
+      setError("")
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Could not start a new payment."
+      )
+    }
+  }
+
   const statusCopy = {
     queued: "Request queued",
     processing: "Checking live vault policy",
@@ -271,17 +403,25 @@ export function PaymentConsole({ address }) {
     reverted: "Transaction reverted; no decision event",
     orphaned: "Receipt was reorganized out of the canonical chain",
     replaced: "Relayer nonce was used by a different transaction",
-    dropped: "Transaction is absent from the configured RPC pool; resume this same operation",
+    dropped:
+      "Transaction is absent from the configured RPC pool; resume this same operation",
     ambiguous: "Conflicting transaction evidence needs operator review",
     unavailable: "Decision evidence unavailable",
     failed: "Payment operation failed",
-    "submission-unknown": "Submission status is uncertain; do not retry this operation with a new ID yet",
+    "submission-unknown":
+      "Submission status is uncertain; do not retry this operation with a new ID yet",
   }
   const movementCopy = {
-    "payment-denied-no-transfer": "Movement evidence: confirmed denial; no transfer.",
-    "token-transfer-log": "Movement evidence: exact token Transfer log matched this transaction.",
-    "native-call-trace": "Movement evidence: native payout matched a transaction call trace.",
-    "unverified-native-block-movement": "Movement evidence: unverified. The RPC did not provide a usable native transaction trace.",
+    "payment-denied-no-transfer":
+      "Movement evidence: confirmed denial; no transfer.",
+    "token-transfer-log":
+      "Movement evidence: exact token Transfer log matched this transaction.",
+    "unverified-token-movement":
+      "Movement evidence: unverified. The receipt does not contain one matching token transfer.",
+    "native-call-trace":
+      "Movement evidence: native payout matched a transaction call trace.",
+    "unverified-native-block-movement":
+      "Movement evidence: unverified. The RPC did not provide a usable native transaction trace.",
   }
 
   return (
@@ -292,8 +432,13 @@ export function PaymentConsole({ address }) {
             <FileText className="size-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-xl font-semibold tracking-[-0.025em] text-[#1c3026] sm:text-2xl">Create a payment</h2>
-            <p className="mt-1.5 max-w-lg text-sm leading-6 text-[#67786c]">Enter a synthetic invoice and review the destination before sending it to your vault.</p>
+            <h2 className="text-xl font-semibold tracking-[-0.025em] text-[#1c3026] sm:text-2xl">
+              Create a payment
+            </h2>
+            <p className="mt-1.5 max-w-lg text-sm leading-6 text-[#67786c]">
+              Enter a synthetic invoice and review the destination before
+              sending it to your vault.
+            </p>
           </div>
         </div>
         <div className="inline-flex items-center gap-2 rounded-full border border-[#dce8df] bg-[#f4f8f2] px-3 py-1.5 text-xs font-medium text-[#386449]">
@@ -303,236 +448,301 @@ export function PaymentConsole({ address }) {
       </div>
 
       <div className="px-5 py-6 sm:px-8 sm:py-7">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          try {
-            if (!chainConfig) throw new Error("Payment configuration is unavailable.")
-            if (exactBaseUnits(amount.trim(), Number(chainConfig.decimals)) <= 0n)
-              throw new Error("Enter an amount greater than zero.")
-            setError("")
-            setConfirmOpen(true)
-          } catch (error) {
-            setError(error.message)
-          }
-        }}
-        className="space-y-5"
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-            Approved payee ID
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            try {
+              if (!chainConfig)
+                throw new Error("Payment configuration is unavailable.")
+              if (
+                exactBaseUnits(amount.trim(), Number(chainConfig.decimals)) <=
+                0n
+              )
+                throw new Error("Enter an amount greater than zero.")
+              setError("")
+              setConfirmOpen(true)
+            } catch (error) {
+              setError(error.message)
+            }
+          }}
+          className="space-y-5"
+        >
+          <div className="grid gap-5 sm:grid-cols-2">
+            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
+              Approved payee ID
+              <Input
+                value={payeeId}
+                onChange={(event) => setPayeeId(event.target.value)}
+                disabled={lockedForRecovery}
+                placeholder="0x… (32-byte payee ID)"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                required={!lockedForRecovery}
+              />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
+              Owner-approved payout address
+              <Input
+                value={approvedRecipient}
+                readOnly
+                disabled={lockedForRecovery}
+                placeholder="Enter a payee ID to read its current vault record"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-11 rounded-lg border-[#d9e3d9] bg-[#f4f7f1] px-3 font-mono text-xs text-[#3d5b49] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                required
+              />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
+              Proposed recipient
+              <Input
+                value={proposedRecipient}
+                onChange={(event) => setProposedRecipient(event.target.value)}
+                disabled={lockedForRecovery}
+                placeholder="Must match the approved destination"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                required
+              />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
+              Amount
+              <Input
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                disabled={lockedForRecovery}
+                inputMode="decimal"
+                placeholder="0.001"
+                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                required
+              />
+            </label>
+          </div>
+          {payeeRecord && (
+            <p
+              className={
+                payeeRecord.active
+                  ? "flex items-center gap-1.5 text-xs font-medium text-[#386449]"
+                  : "flex items-center gap-1.5 text-xs font-medium text-[#9a5d28]"
+              }
+            >
+              {payeeRecord.active ? (
+                <Check className="size-3.5" aria-hidden="true" />
+              ) : (
+                <CircleAlert className="size-3.5" aria-hidden="true" />
+              )}
+              {payeeRecord.active
+                ? `Active on-chain payee · version ${payeeRecord.version}`
+                : `This payee is inactive on-chain · recorded version ${payeeRecord.version}`}
+            </p>
+          )}
+          <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
+            Synthetic invoice purpose
             <Input
-              value={payeeId}
-              onChange={(event) => setPayeeId(event.target.value)}
+              value={purpose}
+              onChange={(event) => setPurpose(event.target.value)}
               disabled={lockedForRecovery}
-              placeholder="0x… (32-byte payee ID)"
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+              maxLength={240}
+              className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 text-sm text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
               required
             />
           </label>
-          <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-            Owner-approved payout address
-            <Input
-              value={approvedRecipient}
-              readOnly
-              disabled={lockedForRecovery}
-              placeholder="Enter a payee ID to read its current vault record"
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 rounded-lg border-[#d9e3d9] bg-[#f4f7f1] px-3 font-mono text-xs text-[#3d5b49] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-              required
-            />
-          </label>
-          <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-            Proposed recipient
-            <Input
-              value={proposedRecipient}
-              onChange={(event) => setProposedRecipient(event.target.value)}
-              disabled={lockedForRecovery}
-              placeholder="Must match the approved destination"
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-              required
-            />
-          </label>
-          <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-            Amount
-            <Input
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              disabled={lockedForRecovery}
-              inputMode="decimal"
-              placeholder="0.001"
-              className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-              required
-            />
-          </label>
-        </div>
-        {payeeRecord && (
-          <p className={payeeRecord.active ? "flex items-center gap-1.5 text-xs font-medium text-[#386449]" : "flex items-center gap-1.5 text-xs font-medium text-[#9a5d28]"}>
-            {payeeRecord.active ? <Check className="size-3.5" aria-hidden="true" /> : <CircleAlert className="size-3.5" aria-hidden="true" />}
-            {payeeRecord.active
-              ? `Active on-chain payee · version ${payeeRecord.version}`
-              : `This payee is inactive on-chain · recorded version ${payeeRecord.version}`}
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-[#e7ede6] pt-5">
+            <Button
+              type="submit"
+              disabled={busy || !draftLoaded || Boolean(operationFinal)}
+              className="h-11 rounded-lg bg-[#1e4936] px-5 text-sm text-white hover:bg-[#153a2a]"
+            >
+              {busy
+                ? "Submitting…"
+                : lockedForRecovery
+                  ? "Resume same operation"
+                  : "Submit payment request"}
+            </Button>
+            {operationFinal && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-lg border-[#d7e2d7] px-4 text-sm"
+                onClick={startNewPayment}
+                disabled={busy}
+              >
+                Start a new payment
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-lg border-[#d7e2d7] bg-white px-4 text-sm text-[#294b38] hover:bg-[#f1f7ef]"
+              onClick={() => setProposedRecipient(approvedRecipient)}
+              disabled={busy || !approvedRecipient || lockedForRecovery}
+            >
+              Use approved destination
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 rounded-lg px-3 text-sm text-[#67786c] hover:bg-[#f2f5ef] hover:text-[#264836]"
+              onClick={setChangedRecipient}
+              disabled={busy || !approvedRecipient || lockedForRecovery}
+            >
+              Try altered-recipient denial
+            </Button>
+            {recipientChanged && (
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[#9c4937]">
+                <CircleAlert className="size-3.5" aria-hidden="true" />
+                Proposed address differs from the owner-approved destination.
+              </span>
+            )}
+          </div>
+        </form>
+
+        <p className="mt-5 flex items-start gap-2.5 text-xs leading-5 text-[#718176]">
+          <LockKeyhole
+            className="mt-0.5 size-3.5 shrink-0 text-[#7d9987]"
+            aria-hidden="true"
+          />
+          The vault checks its current policy before funds move. A confirmed
+          transaction does not always mean a payment was made.
+        </p>
+
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-lg border border-[#f0d8d0] bg-[#fff5f1] p-4 text-sm text-[#8c4939]"
+          >
+            {error}
           </p>
         )}
-        <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
-          Synthetic invoice purpose
-          <Input
-            value={purpose}
-            onChange={(event) => setPurpose(event.target.value)}
-            disabled={lockedForRecovery}
-            maxLength={240}
-            className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 text-sm text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-            required
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-[#e7ede6] pt-5">
-          <Button
-            type="submit"
-            disabled={busy}
-            className="h-11 rounded-lg bg-[#1e4936] px-5 text-sm text-white hover:bg-[#153a2a]"
-          >
-            {busy
-              ? "Submitting…"
-              : lockedForRecovery
-                ? "Resume same operation"
-                : "Submit payment request"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 rounded-lg border-[#d7e2d7] bg-white px-4 text-sm text-[#294b38] hover:bg-[#f1f7ef]"
-            onClick={() => setProposedRecipient(approvedRecipient)}
-            disabled={busy || !approvedRecipient || lockedForRecovery}
-          >
-            Use approved destination
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11 rounded-lg px-3 text-sm text-[#67786c] hover:bg-[#f2f5ef] hover:text-[#264836]"
-            onClick={setChangedRecipient}
-            disabled={busy || !approvedRecipient || lockedForRecovery}
-          >
-            Try altered-recipient denial
-          </Button>
-          {recipientChanged && (
-            <span className="flex items-center gap-1.5 text-xs font-medium text-[#9c4937]">
-              <CircleAlert className="size-3.5" aria-hidden="true" />
-              Proposed address differs from the owner-approved destination.
-            </span>
-          )}
-        </div>
-      </form>
-
-      <p className="mt-5 flex items-start gap-2.5 text-xs leading-5 text-[#718176]">
-        <LockKeyhole className="mt-0.5 size-3.5 shrink-0 text-[#7d9987]" aria-hidden="true" />
-        The vault checks its current policy before funds move. A confirmed transaction does not always mean a payment was made.
-      </p>
-
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg border border-[#f0d8d0] bg-[#fff5f1] p-4 text-sm text-[#8c4939]">
-          {error}
-        </p>
-      )}
-      {operation && (
-        <div className="mt-6 space-y-3 rounded-xl border border-[#dce8dc] bg-[#f4f8f1] p-5">
-          <p className="text-xs font-medium text-[#6d8473]">Payment activity</p>
-          <p className="text-base font-semibold text-[#254632]" aria-live="polite">
-            {statusCopy[operation.status] || operation.status}
-          </p>
-          <p className="break-all font-mono text-xs text-[#66737D]">
-            Operation {operation.operationId}
-          </p>
-          {operation.reasonCode !== null && operation.reasonCode !== undefined && (
-            <p className="text-sm">
-              {reasonMeanings[operation.reasonCode] ||
-                `Decision reason code ${operation.reasonCode}`}
+        {operation && (
+          <div className="mt-6 space-y-3 rounded-xl border border-[#dce8dc] bg-[#f4f8f1] p-5">
+            <p className="text-xs font-medium text-[#6d8473]">
+              Payment activity
             </p>
-          )}
-          {operation.decisionPayeeVersion !== undefined && (
-            <p className="text-sm">Signed payee version {operation.signedPayeeVersion} · version at decision {operation.decisionPayeeVersion}</p>
-          )}
-          {operation.transactionHash && (
-            <p className="break-all font-mono text-xs">
-              Transaction: {operation.transactionHash}{" "}
-              <a
-                className="inline-flex items-center gap-1 font-sans font-medium text-[#35674b] underline underline-offset-2"
-                href={`/verify/decisions/${operation.transactionHash}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open public evidence
-                <ArrowUpRight className="size-3" aria-hidden="true" />
-              </a>
+            <p
+              className="text-base font-semibold text-[#254632]"
+              aria-live="polite"
+            >
+              {statusCopy[operation.status] || operation.status}
             </p>
-          )}
-          {operation.replacementHash && (
-            <p className="break-all font-mono text-xs text-[#8C302B]">
-              Replacement transaction: {operation.replacementHash}
-              {operation.status === "replaced" && " (different call; this payment was not confirmed)"}
+            <p className="font-mono text-xs break-all text-[#66737D]">
+              Operation {operation.operationId}
             </p>
-          )}
-          {operation.statusDetail && <p className="text-xs leading-5 text-[#66737D]">{operation.statusDetail}</p>}
-          {operation.requestHash && (
-            <p className="break-all font-mono text-xs">
-              Signed request: {operation.requestHash}
-            </p>
-          )}
-          {operation.movementSource && (
-            <p className="text-sm">
-              {movementCopy[operation.movementSource] || operation.movementSource}
-            </p>
-          )}
-          {operation.status === "confirmed-denied" && (
-            <p className="text-sm text-[#8C302B]">
-              The chain confirmed the denial. This request did not transfer funds.
-            </p>
-          )}
-          {operation.status === "submission-unknown" && (
-            <p className="text-sm font-medium text-[#8C302B]">
-              Stop here and reconcile this operation with the transaction sender before attempting another payment.
-            </p>
-          )}
-        </div>
-      )}
+            {operation.reasonCode !== null &&
+              operation.reasonCode !== undefined && (
+                <p className="text-sm">
+                  {reasonMeanings[operation.reasonCode] ||
+                    `Decision reason code ${operation.reasonCode}`}
+                </p>
+              )}
+            {operation.decisionPayeeVersion !== undefined && (
+              <p className="text-sm">
+                Signed payee version {operation.signedPayeeVersion} · version at
+                decision {operation.decisionPayeeVersion}
+              </p>
+            )}
+            {operation.transactionHash && (
+              <p className="font-mono text-xs break-all">
+                Transaction: {operation.transactionHash}{" "}
+                <a
+                  className="inline-flex items-center gap-1 font-sans font-medium text-[#35674b] underline underline-offset-2"
+                  href={`/verify/decisions/${operation.transactionHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open public evidence
+                  <ArrowUpRight className="size-3" aria-hidden="true" />
+                </a>
+              </p>
+            )}
+            {operation.replacementHash && (
+              <p className="font-mono text-xs break-all text-[#8C302B]">
+                Replacement transaction: {operation.replacementHash}
+                {operation.status === "replaced" &&
+                  " (different call; this payment was not confirmed)"}
+              </p>
+            )}
+            {operation.statusDetail && (
+              <p className="text-xs leading-5 text-[#66737D]">
+                {operation.statusDetail}
+              </p>
+            )}
+            {operation.requestHash && (
+              <p className="font-mono text-xs break-all">
+                Signed request: {operation.requestHash}
+              </p>
+            )}
+            {operation.movementSource && (
+              <p className="text-sm">
+                {movementCopy[operation.movementSource] ||
+                  operation.movementSource}
+              </p>
+            )}
+            {operation.status === "confirmed-denied" && (
+              <p className="text-sm text-[#8C302B]">
+                The chain confirmed the denial. This request did not transfer
+                funds.
+              </p>
+            )}
+            {operation.status === "submission-unknown" && (
+              <p className="text-sm font-medium text-[#8C302B]">
+                Stop here and reconcile this operation with the transaction
+                sender before attempting another payment.
+              </p>
+            )}
+          </div>
+        )}
       </div>
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-[#dce5de] bg-[#fffefa] p-6 shadow-[0_24px_80px_-24px_rgba(18,50,34,0.3)] sm:max-w-lg sm:p-7">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-xl font-semibold tracking-[-0.025em] text-[#1c3026]">Review this payment request</AlertDialogTitle>
+            <AlertDialogTitle className="text-xl font-semibold tracking-[-0.025em] text-[#1c3026]">
+              Review this payment request
+            </AlertDialogTitle>
             <AlertDialogDescription className="text-sm leading-6 text-[#67786c]">
-              If allowed, the vault can transfer this exact amount to the proposed address. The contract evaluates its current policy when the request is mined.
+              If allowed, the vault can transfer this exact amount to the
+              proposed address. The contract evaluates its current policy when
+              the request is mined.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <dl className="grid gap-4 rounded-xl border border-[#e3ebe0] bg-[#f5f8f2] p-4 text-sm">
             <div className="flex justify-between gap-4">
               <dt className="text-[#66737D]">Chain</dt>
-              <dd className="font-mono">{chainConfig?.chainId ?? "Loading…"}</dd>
+              <dd className="font-mono">
+                {chainConfig?.chainId ?? "Loading…"}
+              </dd>
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Payee ID</dt>
-              <dd className="break-all font-mono text-xs">{payeeId}</dd>
+              <dd className="font-mono text-xs break-all">{payeeId}</dd>
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Vault</dt>
-              <dd className="break-all font-mono text-xs">{chainConfig?.vault || "Loading…"}</dd>
+              <dd className="font-mono text-xs break-all">
+                {chainConfig?.vault || "Loading…"}
+              </dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-[#66737D]">Asset</dt>
-              <dd className="min-w-0 break-all text-right font-mono text-xs">{chainConfig ? `${chainConfig.symbol} · ${chainConfig.asset}` : "Loading…"}</dd>
+              <dd className="min-w-0 text-right font-mono text-xs break-all">
+                {chainConfig
+                  ? `${chainConfig.symbol} · ${chainConfig.asset}`
+                  : "Loading…"}
+              </dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-[#66737D]">Amount</dt>
-              <dd className="font-mono">{amount} {chainConfig?.symbol || ""}</dd>
+              <dd className="font-mono">
+                {amount} {chainConfig?.symbol || ""}
+              </dd>
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Proposed recipient</dt>
-              <dd className="break-all font-mono text-xs">{proposedRecipient}</dd>
+              <dd className="font-mono text-xs break-all">
+                {proposedRecipient}
+              </dd>
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Purpose</dt>
@@ -540,18 +750,33 @@ export function PaymentConsole({ address }) {
             </div>
             {recipientChanged && (
               <div className="rounded-lg border border-[#f0d8d0] bg-[#fff5f1] p-3 text-xs leading-5 text-[#8c4939]">
-                This address does not match the owner-approved destination. The vault should deny this request; it will still be submitted as a real transaction and use relayer gas.
+                This address does not match the owner-approved destination. The
+                vault should deny this request; it will still be submitted as a
+                real transaction and use relayer gas.
               </div>
             )}
           </dl>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy} className="h-10 rounded-lg border-[#d7e2d7] px-4 text-[#294b38]">Review again</AlertDialogCancel>
+            <AlertDialogCancel
+              disabled={busy}
+              className="h-10 rounded-lg border-[#d7e2d7] px-4 text-[#294b38]"
+            >
+              Review again
+            </AlertDialogCancel>
             <AlertDialogAction
               disabled={busy || !chainConfig}
               onClick={submit}
-              className={recipientChanged ? "h-10 rounded-lg bg-[#a34d38] px-4 text-white hover:bg-[#873d2c]" : "h-10 rounded-lg bg-[#1e4936] px-4 text-white hover:bg-[#153a2a]"}
+              className={
+                recipientChanged
+                  ? "h-10 rounded-lg bg-[#a34d38] px-4 text-white hover:bg-[#873d2c]"
+                  : "h-10 rounded-lg bg-[#1e4936] px-4 text-white hover:bg-[#153a2a]"
+              }
             >
-              {busy ? "Submitting…" : lockedForRecovery ? "Resume same operation" : "Confirm and submit"}
+              {busy
+                ? "Submitting…"
+                : lockedForRecovery
+                  ? "Resume same operation"
+                  : "Confirm and submit"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

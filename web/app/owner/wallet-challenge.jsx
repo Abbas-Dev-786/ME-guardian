@@ -161,45 +161,142 @@ export function WalletChallenge() {
         <CardContent className="p-5 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="flex items-start gap-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#eaf1eb] text-[#315f4e]"><Wallet className="size-5" /></span>
-              <div><h2 className="text-lg font-semibold tracking-tight">Owner wallet</h2><p className="mt-1 max-w-lg text-sm leading-6 text-[#73857a]">Connect the vault owner’s wallet to manage your workspace.</p></div>
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#eaf1eb] text-[#315f4e]">
+                <Wallet className="size-5" />
+              </span>
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">
+                  Owner wallet
+                </h2>
+                <p className="mt-1 max-w-lg text-sm leading-6 text-[#73857a]">
+                  Connect the vault owner’s wallet to manage your workspace.
+                </p>
+              </div>
             </div>
-            {verifiedAddress && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf4ed] px-3 py-1.5 text-xs font-semibold text-[#397556]"><CheckCircle2 className="size-3.5" /> Connected</span>}
+            {verifiedAddress && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf4ed] px-3 py-1.5 text-xs font-semibold text-[#397556]">
+                <CheckCircle2 className="size-3.5" /> Connected
+              </span>
+            )}
           </div>
           <div className="mt-6 flex flex-wrap items-end gap-3">
             <div className="min-w-0 flex-1 basis-56">
-              <label htmlFor="wallet" className="mb-2 block text-xs font-semibold text-[#61776c]">Wallet provider</label>
+              <label
+                htmlFor="wallet"
+                className="mb-2 block text-xs font-semibold text-[#61776c]"
+              >
+                Wallet provider
+              </label>
               <div className="relative">
-                <select id="wallet" className="h-11 w-full appearance-none rounded-xl border border-[#dce5dd] bg-[#fbfcfa] px-4 pr-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#7eac91]" value={selectedId} disabled={busy} onChange={(event) => {
-                  version.current += 1
-                  setSelectedId(event.target.value)
-                  setVerifiedAddress("")
-                  setAssociation(null)
-                  setMessage("")
-                }}>
+                <select
+                  id="wallet"
+                  className="h-11 w-full appearance-none rounded-xl border border-[#dce5dd] bg-[#fbfcfa] px-4 pr-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#7eac91]"
+                  value={selectedId}
+                  disabled={busy}
+                  onChange={(event) => {
+                    version.current += 1
+                    setSelectedId(event.target.value)
+                    setVerifiedAddress("")
+                    setAssociation(null)
+                    setMessage("")
+                  }}
+                >
                   <option value="">Choose a wallet</option>
-                  {wallets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  {wallets.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
                 </select>
-                <ArrowDown className="pointer-events-none absolute right-4 top-3.5 size-4 text-[#8a9b91]" />
+                <ArrowDown className="pointer-events-none absolute top-3.5 right-4 size-4 text-[#8a9b91]" />
               </div>
             </div>
-            <Button className="h-11 rounded-xl px-5 text-sm" type="button" onClick={connect} disabled={busy || !selectedId}>{busy ? "Waiting for wallet…" : verifiedAddress ? "Reconnect wallet" : "Connect and sign"}</Button>
-            {verifiedAddress && <Button className="h-11 rounded-xl px-5 text-sm" type="button" variant="outline" onClick={checkAssociation} disabled={busy}><Fingerprint className="size-4" /> Check ME ID</Button>}
+            <Button
+              className="h-11 rounded-xl px-5 text-sm"
+              type="button"
+              onClick={connect}
+              disabled={busy || !selectedId}
+            >
+              {busy
+                ? "Waiting for wallet…"
+                : verifiedAddress
+                  ? "Reconnect wallet"
+                  : "Connect and sign"}
+            </Button>
+            {verifiedAddress && (
+              <Button
+                className="h-11 rounded-xl px-5 text-sm"
+                type="button"
+                variant="outline"
+                onClick={checkAssociation}
+                disabled={busy}
+              >
+                <Fingerprint className="size-4" /> Check ME ID
+              </Button>
+            )}
           </div>
-          {wallets.length === 0 && <p className="mt-3 text-sm text-[#8a6f49]">No compatible browser wallet was found. Unlock your extension and refresh.</p>}
-          {message && <p aria-live="polite" className="mt-4 break-all rounded-xl bg-[#f3f7f2] px-4 py-3 text-sm text-[#506e5e]">{message}</p>}
+          {wallets.length === 0 && (
+            <p className="mt-3 text-sm text-[#8a6f49]">
+              No compatible browser wallet was found. Unlock your extension and
+              refresh.
+            </p>
+          )}
+          {message && (
+            <p
+              aria-live="polite"
+              className="mt-4 rounded-xl bg-[#f3f7f2] px-4 py-3 text-sm break-all text-[#506e5e]"
+            >
+              {message}
+            </p>
+          )}
         </CardContent>
       </Card>
-      {verifiedAddress && <>
-        <nav aria-label="Workspace sections" className="flex gap-2 overflow-x-auto pb-1 text-sm font-medium text-[#60796b]">
-          {[["payments", "Payments"], ["vault", "Vault & controls"], ["suppliers", "Suppliers"], ...(association?.status === "associated" ? [["agent", "Agent"]] : [])].map(([id, label]) => <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-full border border-[#dce5dd] bg-white px-4 py-2 hover:border-[#91b39d] hover:text-[#214c40]">{label}</a>)}
-        </nav>
-        {window.location.hostname === "127.0.0.1" && <GateTransaction wallet={wallet} address={verifiedAddress} />}
-        <div id="payments" className="scroll-mt-6"><PaymentConsole key={verifiedAddress} address={verifiedAddress} /></div>
-        <div id="vault" className="scroll-mt-6"><VaultControls wallet={wallet} address={verifiedAddress} /></div>
-        <div id="suppliers" className="scroll-mt-6"><PayeeConsole wallet={wallet} address={verifiedAddress} /></div>
-        {association?.status === "associated" && <div id="agent" className="scroll-mt-6"><EnrollmentConsole wallet={wallet} address={verifiedAddress} observation={association} /></div>}
-      </>}
+      {verifiedAddress && (
+        <>
+          <nav
+            aria-label="Workspace sections"
+            className="flex gap-2 overflow-x-auto pb-1 text-sm font-medium text-[#60796b]"
+          >
+            {[
+              ["payments", "Payments"],
+              ["vault", "Vault & controls"],
+              ["suppliers", "Suppliers"],
+              ...(association?.status === "associated"
+                ? [["agent", "Agent"]]
+                : []),
+            ].map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="rounded-full border border-[#dce5dd] bg-white px-4 py-2 whitespace-nowrap hover:border-[#91b39d] hover:text-[#214c40]"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          {window.location.hostname === "127.0.0.1" && (
+            <GateTransaction wallet={wallet} address={verifiedAddress} />
+          )}
+          <div id="payments" className="scroll-mt-6">
+            <PaymentConsole key={verifiedAddress} address={verifiedAddress} />
+          </div>
+          <div id="vault" className="scroll-mt-6">
+            <VaultControls wallet={wallet} address={verifiedAddress} />
+          </div>
+          <div id="suppliers" className="scroll-mt-6">
+            <PayeeConsole wallet={wallet} address={verifiedAddress} />
+          </div>
+          {association?.status === "associated" && (
+            <div id="agent" className="scroll-mt-6">
+              <EnrollmentConsole
+                wallet={wallet}
+                address={verifiedAddress}
+                observation={association}
+              />
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }

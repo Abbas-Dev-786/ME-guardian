@@ -23,10 +23,35 @@ export function ReceiptLookup() {
 
   return (
     <form onSubmit={submit} className="mt-5 space-y-3">
-      <label htmlFor="transaction-hash" className="sr-only">Transaction hash</label>
-      <Input id="transaction-hash" value={hash} onChange={(event) => setHash(event.target.value)} placeholder="0x transaction hash" autoComplete="off" spellCheck={false} aria-describedby={error ? "transaction-hash-error" : undefined} aria-invalid={Boolean(error)} className="h-11 rounded-lg border-[#667e69] bg-[#f9fbf7] text-sm text-[#20352b] placeholder:text-[#7b8d7e]" />
-      {error && <p id="transaction-hash-error" role="alert" className="text-xs text-[#ffcfbd]">{error}</p>}
-      <Button type="submit" className="h-11 w-full rounded-lg bg-[#d8e9cf] font-medium text-[#254532] hover:bg-[#c3ddb9]">View payment decision</Button>
+      <label htmlFor="transaction-hash" className="sr-only">
+        Transaction hash
+      </label>
+      <Input
+        id="transaction-hash"
+        value={hash}
+        onChange={(event) => setHash(event.target.value)}
+        placeholder="0x transaction hash"
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={error ? "transaction-hash-error" : undefined}
+        aria-invalid={Boolean(error)}
+        className="h-11 rounded-lg border-[#667e69] bg-[#f9fbf7] text-sm text-[#20352b] placeholder:text-[#7b8d7e]"
+      />
+      {error && (
+        <p
+          id="transaction-hash-error"
+          role="alert"
+          className="text-xs text-[#ffcfbd]"
+        >
+          {error}
+        </p>
+      )}
+      <Button
+        type="submit"
+        className="h-11 w-full rounded-lg bg-[#d8e9cf] font-medium text-[#254532] hover:bg-[#c3ddb9]"
+      >
+        View payment decision
+      </Button>
     </form>
   )
 }

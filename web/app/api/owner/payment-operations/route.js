@@ -21,7 +21,10 @@ import { signPaymentIntent } from "@/server/payments/signer.mjs"
 import { relayPaymentIntent } from "@/server/payments/relayer.mjs"
 import { getActiveAgentId } from "@/server/owner-settings.mjs"
 import { openPaymentDatabase } from "@/server/payments/storage.mjs"
-import { recoverByRequestHash, reconcileRelayerNonce } from "@/server/payments/reconcile-submission.mjs"
+import {
+  recoverByRequestHash,
+  reconcileRelayerNonce,
+} from "@/server/payments/reconcile-submission.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -115,13 +118,24 @@ function sessionAddress(request, db, config, { write = false } = {}) {
 }
 
 async function requireCurrentOwner(root, config, owner) {
-  const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON ||
-    await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "deployments", `${config.profile}.json`), "utf8"))
+  const manifest =
+    process.env.GUARDIAN_DEPLOYMENT_JSON ||
+    (await import("node:fs/promises").then(({ readFile }) =>
+      readFile(join(root, "deployments", `${config.profile}.json`), "utf8")
+    ))
   const deployment = deploymentFromEnvironment(manifest, config.chainId)
-  const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }) })
-  if (await client.getChainId() !== config.chainId) throw new Error("Configured RPC chain mismatch")
-  const currentOwner = await client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "owner" })
-  if (getAddress(currentOwner) !== owner) throw new Error("Owner session required")
+  const client = createPublicClient({
+    transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+  })
+  if ((await client.getChainId()) !== config.chainId)
+    throw new Error("Configured RPC chain mismatch")
+  const currentOwner = await client.readContract({
+    address: deployment.vault,
+    abi: vaultAbi,
+    functionName: "owner",
+  })
+  if (getAddress(currentOwner) !== owner)
+    throw new Error("Owner session required")
 }
 
 function operationView(row) {
@@ -182,29 +196,59 @@ export async function POST(request) {
       if (existing) {
         if (existing.payload_hash !== payloadHash) {
           db.exec("ROLLBACK")
-          return json({ error: "Operation ID was used with different input." }, 409)
+          return json(
+            { error: "Operation ID was used with different input." },
+            409
+          )
         }
-        if (["confirmed-executed", "confirmed-denied", "reverted", "replaced", "failed"].includes(existing.status)) {
+        if (
+          [
+            "confirmed-executed",
+            "confirmed-denied",
+            "reverted",
+            "replaced",
+            "failed",
+          ].includes(existing.status)
+        ) {
           db.exec("COMMIT")
           return json(operationView(existing))
         }
-        if (existing.tx_hash && !["submission-unknown", "dropped", "orphaned"].includes(existing.status)) {
+        if (
+          existing.tx_hash &&
+          !["submission-unknown", "dropped", "orphaned"].includes(
+            existing.status
+          )
+        ) {
           db.exec("COMMIT")
           return json(operationView(existing))
         }
-        if (["processing", "signing-requested", "relaying"].includes(existing.status)) {
+        if (
+          ["processing", "signing-requested", "relaying"].includes(
+            existing.status
+          )
+        ) {
           const leaseExpired = now - existing.updated_at > 120_000
           if (!leaseExpired) {
             db.exec("COMMIT")
             return json(operationView(existing), 202)
           }
           if (existing.intent_json && existing.signature) {
-            db.prepare("UPDATE payment_operations SET status='signed',updated_at=? WHERE operation_id=? AND owner_address=?").run(now, proposal.operationId, owner.toLowerCase())
+            db.prepare(
+              "UPDATE payment_operations SET status='signed',updated_at=? WHERE operation_id=? AND owner_address=?"
+            ).run(now, proposal.operationId, owner.toLowerCase())
             resumeOperation = { ...existing, status: "signed" }
           } else {
-            db.prepare("UPDATE payment_operations SET status='queued',updated_at=? WHERE operation_id=? AND owner_address=?").run(now, proposal.operationId, owner.toLowerCase())
+            db.prepare(
+              "UPDATE payment_operations SET status='queued',updated_at=? WHERE operation_id=? AND owner_address=?"
+            ).run(now, proposal.operationId, owner.toLowerCase())
           }
-        } else if (["signed", "submission-unknown", "dropped", "orphaned"].includes(existing.status) && existing.intent_json && existing.signature) {
+        } else if (
+          ["signed", "submission-unknown", "dropped", "orphaned"].includes(
+            existing.status
+          ) &&
+          existing.intent_json &&
+          existing.signature
+        ) {
           resumeOperation = existing
         } else if (existing.status !== "queued") {
           db.exec("COMMIT")
@@ -212,9 +256,17 @@ export async function POST(request) {
         }
         db.exec("COMMIT")
       } else {
-        const dailyLimit = Number(process.env.GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY || 10)
-        if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100)
-          throw new Error("Payment operation rate limit configuration is invalid")
+        const dailyLimit = Number(
+          process.env.GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY || 10
+        )
+        if (
+          !Number.isSafeInteger(dailyLimit) ||
+          dailyLimit < 1 ||
+          dailyLimit > 100
+        )
+          throw new Error(
+            "Payment operation rate limit configuration is invalid"
+          )
         const utcStart = new Date(now)
         utcStart.setUTCHours(0, 0, 0, 0)
         const dailyCount = db
@@ -224,7 +276,10 @@ export async function POST(request) {
           .get(owner.toLowerCase(), utcStart.getTime())
         if (Number(dailyCount.total) >= dailyLimit) {
           db.exec("ROLLBACK")
-          return json({ error: "The daily payment operation limit has been reached." }, 429)
+          return json(
+            { error: "The daily payment operation limit has been reached." },
+            429
+          )
         }
         db.prepare(
           "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at) VALUES (?,?,?,'queued',?,?)"
@@ -232,30 +287,67 @@ export async function POST(request) {
         db.exec("COMMIT")
       }
     } catch (error) {
-      try { db.exec("ROLLBACK") } catch {}
+      try {
+        db.exec("ROLLBACK")
+      } catch {}
       throw error
     }
 
     if (resumeOperation) {
-      const claimed = db.prepare(
-        "UPDATE payment_operations SET status='relaying',updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('signed','submission-unknown','dropped','orphaned')"
-      ).run(Date.now(), proposal.operationId, owner.toLowerCase())
+      const claimed = db
+        .prepare(
+          "UPDATE payment_operations SET status='relaying',updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('signed','submission-unknown','dropped','orphaned')"
+        )
+        .run(Date.now(), proposal.operationId, owner.toLowerCase())
       if (Number(claimed.changes) !== 1) {
-        const current = db.prepare("SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?").get(proposal.operationId, owner.toLowerCase())
+        const current = db
+          .prepare(
+            "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+          )
+          .get(proposal.operationId, owner.toLowerCase())
         return json(operationView(current), 202)
       }
       const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON
         ? process.env.GUARDIAN_DEPLOYMENT_JSON
-        : await import("node:fs/promises").then(({ readFile }) => readFile(join(opened.root, "deployments", `${config.profile}.json`), "utf8"))
+        : await import("node:fs/promises").then(({ readFile }) =>
+            readFile(
+              join(opened.root, "deployments", `${config.profile}.json`),
+              "utf8"
+            )
+          )
       const deployment = deploymentFromEnvironment(manifest, config.chainId)
-      const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }) })
-      if ((await client.getChainId()) !== config.chainId) throw new Error("Configured RPC chain mismatch")
-      const currentOwner = await client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "owner" })
-      if (getAddress(currentOwner) !== owner) throw new Error("Session is not the current vault owner")
-      const relayed = await relayPaymentIntent({ operationId: proposal.operationId, owner })
-      db.prepare("UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=?")
-        .run(relayed.status, relayed.transactionHash || null, relayed.nonce || null, Date.now(), proposal.operationId, owner.toLowerCase())
-      return json({ operationId: proposal.operationId, status: relayed.status, transactionHash: relayed.transactionHash || null, requestHash: resumeOperation.request_hash })
+      const client = createPublicClient({
+        transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      })
+      if ((await client.getChainId()) !== config.chainId)
+        throw new Error("Configured RPC chain mismatch")
+      const currentOwner = await client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName: "owner",
+      })
+      if (getAddress(currentOwner) !== owner)
+        throw new Error("Session is not the current vault owner")
+      const relayed = await relayPaymentIntent({
+        operationId: proposal.operationId,
+        owner,
+      })
+      db.prepare(
+        "UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=?"
+      ).run(
+        relayed.status,
+        relayed.transactionHash || null,
+        relayed.nonce || null,
+        Date.now(),
+        proposal.operationId,
+        owner.toLowerCase()
+      )
+      return json({
+        operationId: proposal.operationId,
+        status: relayed.status,
+        transactionHash: relayed.transactionHash || null,
+        requestHash: resumeOperation.request_hash,
+      })
     }
 
     const claimed = db
@@ -286,18 +378,34 @@ export async function POST(request) {
     })
     if ((await client.getChainId()) !== config.chainId)
       throw new Error("Configured RPC chain mismatch")
-    const [vaultOwner, passportAddress, asset, frozen, policyVersion, block] =
-      await Promise.all([
-        client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "owner" }),
-        client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "passportRegistry" }),
-        client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "supportedAsset" }),
-        client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "frozen" }),
-        client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "policyVersion" }),
-        client.getBlock({ blockTag: "latest" }),
-      ])
-    if (getAddress(vaultOwner) !== owner) throw new Error("Session is not the current vault owner")
+    const block = await client.getBlock({ blockTag: "latest" })
+    if (block.number === null || !block.hash)
+      throw new Error("Chain snapshot unavailable")
+    const readVault = (functionName) =>
+      client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName,
+        blockNumber: block.number,
+      })
+    const [vaultOwner, passportAddress, asset, frozen, policyVersion] =
+      await Promise.all(
+        [
+          "owner",
+          "passportRegistry",
+          "supportedAsset",
+          "frozen",
+          "policyVersion",
+        ].map(readVault)
+      )
+    if (getAddress(vaultOwner) !== owner)
+      throw new Error("Session is not the current vault owner")
     if (frozen) throw new Error("Vault is frozen")
-    const configuredAgentId = getActiveAgentId(db, owner, process.env.GUARDIAN_AGENT_ID)
+    const configuredAgentId = getActiveAgentId(
+      db,
+      owner,
+      process.env.GUARDIAN_AGENT_ID
+    )
     const maxAmount = process.env.GUARDIAN_PAYMENT_MAX_BASE_UNITS
     if (!configuredAgentId || !/^\d+$/.test(configuredAgentId))
       throw new Error("Payment agent is not configured")
@@ -309,14 +417,19 @@ export async function POST(request) {
       abi: passportAbi,
       functionName: "getMandate",
       args: [agentId],
+      blockNumber: block.number,
     })
-    if (getAddress(mandate.owner) !== owner || getAddress(mandate.vault) !== deployment.vault)
+    if (
+      getAddress(mandate.owner) !== owner ||
+      getAddress(mandate.vault) !== deployment.vault
+    )
       throw new Error("Agent mandate does not belong to this owner and vault")
     const payee = await client.readContract({
       address: deployment.vault,
       abi: vaultAbi,
       functionName: "approvedPayees",
       args: [proposal.payeeId],
+      blockNumber: block.number,
     })
     const decimals =
       asset.toLowerCase() === zeroAddress.toLowerCase()
@@ -324,13 +437,24 @@ export async function POST(request) {
         : Number(
             await client.readContract({
               address: getAddress(asset),
-              abi: [{ type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] }],
+              abi: [
+                {
+                  type: "function",
+                  name: "decimals",
+                  stateMutability: "view",
+                  inputs: [],
+                  outputs: [{ type: "uint8" }],
+                },
+              ],
               functionName: "decimals",
+              blockNumber: block.number,
             })
           )
     const amount = exactBaseUnits(proposal.amount, decimals)
     if (amount <= 0n || amount > BigInt(maxAmount))
-      throw new Error("Amount must be within the configured per-operation maximum")
+      throw new Error(
+        "Amount must be within the configured per-operation maximum"
+      )
     if (block.timestamp === null) throw new Error("Chain time unavailable")
     const nonce = BigInt(`0x${randomBytes(32).toString("hex")}`)
     const intent = {
@@ -346,20 +470,58 @@ export async function POST(request) {
       policyVersion: BigInt(policyVersion),
       purposeHash: keccak256(stringToHex(proposal.purpose)),
     }
-    const requestHash = paymentIntentDigest(config.chainId, deployment.vault, intent)
+    const requestHash = paymentIntentDigest(
+      config.chainId,
+      deployment.vault,
+      intent
+    )
+    if (
+      (await client.getBlock({ blockNumber: block.number })).hash !== block.hash
+    )
+      throw new Error("Chain reorganized during payment preparation")
     db.prepare(
       "UPDATE payment_operations SET status='signing-requested',request_hash=?,prepared_block=?,prepared_block_hash=?,intent_json=?,payload_json=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='processing'"
-    ).run(requestHash, Number(block.number), block.hash, serializeIntent(intent), JSON.stringify(proposal), Date.now(), proposal.operationId, owner.toLowerCase())
+    ).run(
+      requestHash,
+      Number(block.number),
+      block.hash,
+      serializeIntent(intent),
+      JSON.stringify(proposal),
+      Date.now(),
+      proposal.operationId,
+      owner.toLowerCase()
+    )
     await signPaymentIntent({ operationId: proposal.operationId, owner })
-    const signed = db.prepare("SELECT status,signature FROM payment_operations WHERE operation_id=? AND owner_address=?")
+    const signed = db
+      .prepare(
+        "SELECT status,signature FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
       .get(proposal.operationId, owner.toLowerCase())
-    if (!signed?.signature || signed.status !== "signed") throw new Error("Signer service did not persist the signed operation")
-    db.prepare("UPDATE payment_operations SET status='relaying',updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed'")
-      .run(Date.now(), proposal.operationId, owner.toLowerCase())
-    const relayed = await relayPaymentIntent({ operationId: proposal.operationId, owner })
-    db.prepare("UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=?")
-      .run(relayed.status, relayed.transactionHash || null, relayed.nonce || null, Date.now(), proposal.operationId, owner.toLowerCase())
-    return json({ operationId: proposal.operationId, status: relayed.status, transactionHash: relayed.transactionHash || null, requestHash })
+    if (!signed?.signature || signed.status !== "signed")
+      throw new Error("Signer service did not persist the signed operation")
+    db.prepare(
+      "UPDATE payment_operations SET status='relaying',updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed'"
+    ).run(Date.now(), proposal.operationId, owner.toLowerCase())
+    const relayed = await relayPaymentIntent({
+      operationId: proposal.operationId,
+      owner,
+    })
+    db.prepare(
+      "UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=?"
+    ).run(
+      relayed.status,
+      relayed.transactionHash || null,
+      relayed.nonce || null,
+      Date.now(),
+      proposal.operationId,
+      owner.toLowerCase()
+    )
+    return json({
+      operationId: proposal.operationId,
+      status: relayed.status,
+      transactionHash: relayed.transactionHash || null,
+      requestHash,
+    })
   } catch (error) {
     if (db && operationIdForFailure && ownerForFailure) {
       try {
@@ -371,18 +533,28 @@ export async function POST(request) {
     return json(
       {
         error:
-          error?.message === "Session required" || error?.message === "Owner session required"
+          error?.message === "Session required" ||
+          error?.message === "Owner session required"
             ? "Connect the configured vault owner wallet to continue."
             : "Payment request could not be completed. Check the owner console configuration and operation status before creating another request.",
       },
-      error?.message === "Session required" || error?.message === "Owner session required" ? 401 : 400
+      error?.message === "Session required" ||
+        error?.message === "Owner session required"
+        ? 401
+        : 400
     )
   } finally {
     db?.close()
   }
 }
 
-async function hasNativePayoutTrace(rpcUrl, transactionHash, vault, recipient, amount) {
+async function hasNativePayoutTrace(
+  rpcUrl,
+  transactionHash,
+  vault,
+  recipient,
+  amount
+) {
   try {
     const response = await fetch(rpcUrl, {
       method: "POST",
@@ -429,18 +601,25 @@ export async function GET(request) {
     if (!operationId || !/^[0-9a-f-]{36}$/i.test(operationId))
       return json({ error: "Invalid operation ID" }, 400)
     let row = db
-      .prepare("SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?")
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
       .get(operationId.toLowerCase(), owner.toLowerCase())
     if (!row) return json({ error: "Operation not found" }, 404)
     if (row.request_hash) {
       const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON
         ? process.env.GUARDIAN_DEPLOYMENT_JSON
         : await import("node:fs/promises").then(({ readFile }) =>
-            readFile(join(opened.root, "deployments", `${config.profile}.json`), "utf8")
+            readFile(
+              join(opened.root, "deployments", `${config.profile}.json`),
+              "utf8"
+            )
           )
       const deployment = deploymentFromEnvironment(manifest, config.chainId)
-      const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 10000, retryCount: 1 }) })
-      if (await client.getChainId() !== config.chainId)
+      const client = createPublicClient({
+        transport: http(config.rpcUrl, { timeout: 10000, retryCount: 1 }),
+      })
+      if ((await client.getChainId()) !== config.chainId)
         return json({ error: "Configured RPC chain mismatch" }, 503)
       const currentOwner = await client.readContract({
         address: deployment.vault,
@@ -448,118 +627,232 @@ export async function GET(request) {
         functionName: "owner",
       })
       if (getAddress(currentOwner) !== owner)
-        return json({ error: "Current vault owner authorization required" }, 403)
-      row = await recoverByRequestHash({ db, row, client, deployment, chainId: config.chainId })
-      row = await reconcileRelayerNonce({ db, row, client, deployment, chainId: config.chainId })
-      if (row.tx_hash && !["replaced", "dropped", "ambiguous"].includes(row.status)) try {
-        const receipt = await client.getTransactionReceipt({ hash: row.tx_hash })
-        const canonical = await client.getBlock({ blockNumber: receipt.blockNumber })
-        const latest = await client.getBlockNumber()
-        if (canonical.hash !== receipt.blockHash) {
-          db.prepare("UPDATE payment_operations SET status='orphaned',updated_at=? WHERE operation_id=? AND owner_address=?").run(Date.now(), row.operation_id, owner.toLowerCase())
-        } else if (latest - receipt.blockNumber + 1n < BigInt(config.confirmations)) {
-          db.prepare("UPDATE payment_operations SET status='confirming',updated_at=? WHERE operation_id=? AND owner_address=?").run(Date.now(), row.operation_id, owner.toLowerCase())
-        } else if (receipt.status === "reverted") {
-          db.prepare("UPDATE payment_operations SET status='reverted',updated_at=? WHERE operation_id=? AND owner_address=?").run(Date.now(), row.operation_id, owner.toLowerCase())
-        } else {
-          const transaction = await client.getTransaction({ hash: row.tx_hash })
-          const decodedCall = decodeFunctionData({ abi: vaultAbi, data: transaction.input })
-          if (
-            transaction.to?.toLowerCase() !== deployment.vault.toLowerCase() ||
-            decodedCall.functionName !== "requestPayment"
-          )
-            throw new Error("Payment transaction binding mismatch")
-          const intent = decodedCall.args[0]
-          const digest = paymentIntentDigest(config.chainId, deployment.vault, intent)
-          if (digest.toLowerCase() !== row.request_hash.toLowerCase())
-            throw new Error("Payment request digest mismatch")
-          const decoded = receipt.logs
-            .filter((log) => log.address.toLowerCase() === deployment.vault.toLowerCase())
-            .flatMap((log) => {
-              try {
-                const parsed = decodeEventLog({ abi: vaultAbi, data: log.data, topics: log.topics })
-                return parsed.args.requestHash?.toLowerCase() === row.request_hash.toLowerCase() ? [{ name: parsed.eventName, args: parsed.args }] : []
-              } catch { return [] }
-            })
-          const decisions = decoded.filter((event) => ["PaymentExecuted", "PaymentDenied"].includes(event.name))
-          const contexts = decoded.filter((event) => event.name === "PaymentDecisionContext")
-          if (decisions.length !== 1 || contexts.length !== 1) {
-            db.prepare("UPDATE payment_operations SET status='unavailable',updated_at=? WHERE operation_id=? AND owner_address=?").run(Date.now(), row.operation_id, owner.toLowerCase())
-          } else {
-            const decision = decisions[0]
-            const context = contexts[0]
-            decisionVersions = { signedPayeeVersion: intent.payeeVersion.toString(), decisionPayeeVersion: context.args.payeeVersion.toString() }
-            if (
-              context.args.payeeId.toLowerCase() !== intent.payeeId.toLowerCase() ||
-              (decision.name === "PaymentDenied" &&
-                BigInt(decision.args.agentId) !== BigInt(intent.agentId)) ||
-              (decision.name === "PaymentExecuted" &&
-                (BigInt(context.args.payeeVersion) !== BigInt(intent.payeeVersion) ||
-                  decision.args.payeeId.toLowerCase() !== intent.payeeId.toLowerCase() ||
-                  decision.args.payout.toLowerCase() !== intent.proposedRecipient.toLowerCase() ||
-                  context.args.payeeActive !== true ||
-                  BigInt(decision.args.amount) !== BigInt(intent.amount)))
-            )
-              throw new Error("Payment decision context does not match the signed intent")
-            const status = decision.name === "PaymentExecuted" ? "confirmed-executed" : "confirmed-denied"
-            let movementSource = "payment-denied-no-transfer"
-            if (decision.name === "PaymentExecuted") {
-              if (intent.asset.toLowerCase() === zeroAddress.toLowerCase()) {
-                movementSource = await hasNativePayoutTrace(
-                  config.rpcUrl,
-                  row.tx_hash,
-                  deployment.vault,
-                  decision.args.payout,
-                  decision.args.amount
-                )
-                  ? "native-call-trace"
-                  : "unverified-native-block-movement"
-              } else {
-                const transferAbi = [{
-                  type: "event",
-                  name: "Transfer",
-                  anonymous: false,
-                  inputs: [
-                    { name: "from", type: "address", indexed: true },
-                    { name: "to", type: "address", indexed: true },
-                    { name: "value", type: "uint256", indexed: false },
-                  ],
-                }]
-                const transferEvents = receipt.logs.filter((log) => {
-                  if (log.address.toLowerCase() !== intent.asset.toLowerCase()) return false
-                  try {
-                    const event = decodeEventLog({ abi: transferAbi, data: log.data, topics: log.topics })
-                    return event.args.from.toLowerCase() === deployment.vault.toLowerCase() &&
-                      event.args.to.toLowerCase() === decision.args.payout.toLowerCase() &&
-                      BigInt(event.args.value) === BigInt(decision.args.amount)
-                  } catch { return false }
-                })
-                if (transferEvents.length !== 1)
-                  throw new Error("Expected exact token transfer evidence was not found")
-                movementSource = "token-transfer-log"
-              }
-            }
-            db.prepare("UPDATE payment_operations SET status=?,decision=?,reason_code=?,movement_source=?,updated_at=? WHERE operation_id=? AND owner_address=?").run(status, decision.name, decision.args.reasonCode === undefined ? null : Number(decision.args.reasonCode), movementSource, Date.now(), row.operation_id, owner.toLowerCase())
-          }
-        }
-      } catch (error) {
-        if (
-          !["TransactionNotFoundError", "TransactionReceiptNotFoundError"].includes(
-            error?.name
-          )
+        return json(
+          { error: "Current vault owner authorization required" },
+          403
         )
-          throw error
-      }
+      row = await recoverByRequestHash({
+        db,
+        row,
+        client,
+        deployment,
+        chainId: config.chainId,
+      })
+      row = await reconcileRelayerNonce({
+        db,
+        row,
+        client,
+        deployment,
+        chainId: config.chainId,
+      })
+      if (
+        row.tx_hash &&
+        !["replaced", "dropped", "ambiguous"].includes(row.status)
+      )
+        try {
+          const receipt = await client.getTransactionReceipt({
+            hash: row.tx_hash,
+          })
+          const canonical = await client.getBlock({
+            blockNumber: receipt.blockNumber,
+          })
+          const latest = await client.getBlockNumber()
+          if (canonical.hash !== receipt.blockHash) {
+            db.prepare(
+              "UPDATE payment_operations SET status='orphaned',updated_at=? WHERE operation_id=? AND owner_address=?"
+            ).run(Date.now(), row.operation_id, owner.toLowerCase())
+          } else if (
+            latest - receipt.blockNumber + 1n <
+            BigInt(config.confirmations)
+          ) {
+            db.prepare(
+              "UPDATE payment_operations SET status='confirming',updated_at=? WHERE operation_id=? AND owner_address=?"
+            ).run(Date.now(), row.operation_id, owner.toLowerCase())
+          } else if (receipt.status === "reverted") {
+            db.prepare(
+              "UPDATE payment_operations SET status='reverted',updated_at=? WHERE operation_id=? AND owner_address=?"
+            ).run(Date.now(), row.operation_id, owner.toLowerCase())
+          } else {
+            const transaction = await client.getTransaction({
+              hash: row.tx_hash,
+            })
+            const decodedCall = decodeFunctionData({
+              abi: vaultAbi,
+              data: transaction.input,
+            })
+            if (
+              transaction.to?.toLowerCase() !==
+                deployment.vault.toLowerCase() ||
+              decodedCall.functionName !== "requestPayment"
+            )
+              throw new Error("Payment transaction binding mismatch")
+            const intent = decodedCall.args[0]
+            const digest = paymentIntentDigest(
+              config.chainId,
+              deployment.vault,
+              intent
+            )
+            if (digest.toLowerCase() !== row.request_hash.toLowerCase())
+              throw new Error("Payment request digest mismatch")
+            const decoded = receipt.logs
+              .filter(
+                (log) =>
+                  log.address.toLowerCase() === deployment.vault.toLowerCase()
+              )
+              .flatMap((log) => {
+                try {
+                  const parsed = decodeEventLog({
+                    abi: vaultAbi,
+                    data: log.data,
+                    topics: log.topics,
+                  })
+                  return parsed.args.requestHash?.toLowerCase() ===
+                    row.request_hash.toLowerCase()
+                    ? [{ name: parsed.eventName, args: parsed.args }]
+                    : []
+                } catch {
+                  return []
+                }
+              })
+            const decisions = decoded.filter((event) =>
+              ["PaymentExecuted", "PaymentDenied"].includes(event.name)
+            )
+            const contexts = decoded.filter(
+              (event) => event.name === "PaymentDecisionContext"
+            )
+            if (decisions.length !== 1 || contexts.length !== 1) {
+              db.prepare(
+                "UPDATE payment_operations SET status='unavailable',updated_at=? WHERE operation_id=? AND owner_address=?"
+              ).run(Date.now(), row.operation_id, owner.toLowerCase())
+            } else {
+              const decision = decisions[0]
+              const context = contexts[0]
+              decisionVersions = {
+                signedPayeeVersion: intent.payeeVersion.toString(),
+                decisionPayeeVersion: context.args.payeeVersion.toString(),
+              }
+              if (
+                context.args.payeeId.toLowerCase() !==
+                  intent.payeeId.toLowerCase() ||
+                (decision.name === "PaymentDenied" &&
+                  BigInt(decision.args.agentId) !== BigInt(intent.agentId)) ||
+                (decision.name === "PaymentExecuted" &&
+                  (BigInt(context.args.payeeVersion) !==
+                    BigInt(intent.payeeVersion) ||
+                    decision.args.payeeId.toLowerCase() !==
+                      intent.payeeId.toLowerCase() ||
+                    decision.args.payout.toLowerCase() !==
+                      intent.proposedRecipient.toLowerCase() ||
+                    context.args.payeeActive !== true ||
+                    BigInt(decision.args.amount) !== BigInt(intent.amount)))
+              )
+                throw new Error(
+                  "Payment decision context does not match the signed intent"
+                )
+              const status =
+                decision.name === "PaymentExecuted"
+                  ? "confirmed-executed"
+                  : "confirmed-denied"
+              let movementSource = "payment-denied-no-transfer"
+              if (decision.name === "PaymentExecuted") {
+                if (intent.asset.toLowerCase() === zeroAddress.toLowerCase()) {
+                  movementSource = (await hasNativePayoutTrace(
+                    config.rpcUrl,
+                    row.tx_hash,
+                    deployment.vault,
+                    decision.args.payout,
+                    decision.args.amount
+                  ))
+                    ? "native-call-trace"
+                    : "unverified-native-block-movement"
+                } else {
+                  const transferAbi = [
+                    {
+                      type: "event",
+                      name: "Transfer",
+                      anonymous: false,
+                      inputs: [
+                        { name: "from", type: "address", indexed: true },
+                        { name: "to", type: "address", indexed: true },
+                        { name: "value", type: "uint256", indexed: false },
+                      ],
+                    },
+                  ]
+                  const transferEvents = receipt.logs.filter((log) => {
+                    if (
+                      log.address.toLowerCase() !== intent.asset.toLowerCase()
+                    )
+                      return false
+                    try {
+                      const event = decodeEventLog({
+                        abi: transferAbi,
+                        data: log.data,
+                        topics: log.topics,
+                      })
+                      return (
+                        event.args.from.toLowerCase() ===
+                          deployment.vault.toLowerCase() &&
+                        event.args.to.toLowerCase() ===
+                          decision.args.payout.toLowerCase() &&
+                        BigInt(event.args.value) ===
+                          BigInt(decision.args.amount)
+                      )
+                    } catch {
+                      return false
+                    }
+                  })
+                  movementSource =
+                    transferEvents.length === 1
+                      ? "token-transfer-log"
+                      : "unverified-token-movement"
+                }
+              }
+              db.prepare(
+                "UPDATE payment_operations SET status=?,decision=?,reason_code=?,movement_source=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+              ).run(
+                status,
+                decision.name,
+                decision.args.reasonCode === undefined
+                  ? null
+                  : Number(decision.args.reasonCode),
+                movementSource,
+                Date.now(),
+                row.operation_id,
+                owner.toLowerCase()
+              )
+            }
+          }
+        } catch (error) {
+          if (
+            ![
+              "TransactionNotFoundError",
+              "TransactionReceiptNotFoundError",
+            ].includes(error?.name)
+          )
+            throw error
+        }
     }
-    const updated = db.prepare("SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?").get(operationId.toLowerCase(), owner.toLowerCase())
+    const updated = db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId.toLowerCase(), owner.toLowerCase())
     return json({ ...operationView(updated), ...decisionVersions })
   } catch (error) {
-    const status = error?.message === "Session required" || error?.message === "Owner session required"
-      ? 401
-      : error?.message === "Origin rejected"
-        ? 403
-        : 400
-    return json({ error: error instanceof Error ? error.message : "Payment status unavailable" }, status)
+    const status =
+      error?.message === "Session required" ||
+      error?.message === "Owner session required"
+        ? 401
+        : error?.message === "Origin rejected"
+          ? 403
+          : 400
+    return json(
+      {
+        error:
+          error instanceof Error ? error.message : "Payment status unavailable",
+      },
+      status
+    )
   } finally {
     db?.close()
   }

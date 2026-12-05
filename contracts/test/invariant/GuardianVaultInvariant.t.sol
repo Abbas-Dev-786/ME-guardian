@@ -135,8 +135,9 @@ contract GuardianVaultHandler is Test {
             vault.revokePayee(PAYEE_ID);
         }
         if (seed % 2 == 0) {
+            (, uint64 version,,) = vault.approvedPayees(PAYEE_ID);
             vm.prank(owner);
-            vault.approvePayee(PAYEE_ID, PAYOUT, keccak256(abi.encode(seed, payout)));
+            vault.approvePayee(PAYEE_ID, PAYOUT, keccak256(abi.encode(seed, payout)), version, block.timestamp + 1 days);
         }
     }
 
@@ -295,7 +296,7 @@ contract GuardianVaultInvariantTest is Test {
         vm.deal(owner, 20_000);
         vm.startPrank(owner);
         vault.setSpendingCaps(100, 500);
-        vault.approvePayee(PAYEE_ID, INVARIANT_PAYOUT, keccak256("invariant proof"));
+        vault.approvePayee(PAYEE_ID, INVARIANT_PAYOUT, keccak256("invariant proof"), 0, block.timestamp + 1 days);
         vault.depositNative{value: 10_000}();
         vm.stopPrank();
 

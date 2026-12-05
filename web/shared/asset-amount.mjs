@@ -6,7 +6,9 @@ export function exactBaseUnits(text, decimals) {
   const [whole, fraction = ""] = text.split(".")
   if (/[1-9]/.test(fraction.slice(decimals)))
     throw new Error(`This asset supports at most ${decimals} decimal places.`)
-  const units = BigInt(whole + fraction.slice(0, decimals).padEnd(decimals, "0"))
+  const units = BigInt(
+    whole + fraction.slice(0, decimals).padEnd(decimals, "0")
+  )
   if (units >= 1n << 256n) throw new Error("Amount exceeds the asset limit.")
   return units
 }

@@ -33,31 +33,53 @@ function send(response, status, value) {
 }
 
 export function startWorker({ role, port, token, handler }) {
-  if (!Number.isInteger(port) || port < 1024 || port > 65535 || !token || token.length < 32)
+  if (
+    !Number.isInteger(port) ||
+    port < 1024 ||
+    port > 65535 ||
+    !token ||
+    token.length < 32
+  )
     throw new Error(`${role} worker configuration is invalid`)
-  const server = createServer({ requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 }, async (request, response) => {
-    const remote = request.socket.remoteAddress
-    if (remote !== "127.0.0.1" && remote !== "::1" && remote !== "::ffff:127.0.0.1")
-      return send(response, 403, { error: "Loopback access only" })
-    if (request.method === "GET" && request.url === "/health")
-      return send(response, 200, { ready: true, role })
-    const expectedPath = `/${role}`
-    if (request.method !== "POST" || request.url !== expectedPath)
-      return send(response, 404, { error: "Not found" })
-    if (!equalSecret(token, request.headers.authorization?.replace(/^Bearer\s+/i, "")))
-      return send(response, 401, { error: "Unauthorized" })
-    try {
-      const result = await handler(await readJson(request))
-      return send(response, 200, result || { ok: true })
-    } catch {
-      return send(response, 400, { error: `${role} operation could not be completed` })
+  const server = createServer(
+    { requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 },
+    async (request, response) => {
+      const remote = request.socket.remoteAddress
+      if (
+        remote !== "127.0.0.1" &&
+        remote !== "::1" &&
+        remote !== "::ffff:127.0.0.1"
+      )
+        return send(response, 403, { error: "Loopback access only" })
+      if (request.method === "GET" && request.url === "/health")
+        return send(response, 200, { ready: true, role })
+      const expectedPath = `/${role}`
+      if (request.method !== "POST" || request.url !== expectedPath)
+        return send(response, 404, { error: "Not found" })
+      if (
+        !equalSecret(
+          token,
+          request.headers.authorization?.replace(/^Bearer\s+/i, "")
+        )
+      )
+        return send(response, 401, { error: "Unauthorized" })
+      try {
+        const result = await handler(await readJson(request))
+        return send(response, 200, result || { ok: true })
+      } catch {
+        return send(response, 400, {
+          error: `${role} operation could not be completed`,
+        })
+      }
     }
-  })
+  )
   server.listen(port, "127.0.0.1", () => {
     process.stdout.write(`${role} worker ready on 127.0.0.1:${port}\n`)
   })
   server.on("error", (error) => {
-    process.stderr.write(`${role} worker failed to listen: ${error.code || "error"}\n`)
+    process.stderr.write(
+      `${role} worker failed to listen: ${error.code || "error"}\n`
+    )
     process.exitCode = 1
   })
   return server
@@ -73,12 +95,16 @@ export async function callWorker(url, token, path, payload, timeoutMs = 30000) {
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
     })
     const result = await response.json()
-    if (!response.ok) throw new Error(result.error || "Payment worker rejected the operation")
+    if (!response.ok)
+      throw new Error(result.error || "Payment worker rejected the operation")
     return result
   } finally {
     clearTimeout(timer)

@@ -1,14 +1,12 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { mkdirSync } from "node:fs"
-import { basename, dirname, join, resolve } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { join } from "node:path"
 import { createPublicClient, getAddress, http, zeroAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
-import { getActiveAgentId } from "@/server/owner-settings.mjs"
+import { openOwnerState, ownerAgentId } from "@/server/owner-state.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -17,103 +15,235 @@ export async function GET(request) {
   let db
   try {
     const config = loadConfig()
-    const cwd = process.cwd()
-    const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
-    const statePath = process.env.GUARDIAN_STATE_PATH || resolve(root, ".guardian", "identity.sqlite")
-    mkdirSync(dirname(statePath), { recursive: true })
-    db = new DatabaseSync(statePath)
-    const cookie = request.headers.get("cookie")?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
+    const state = await openOwnerState()
+    db = state.db
+    const cookie = request.headers
+      .get("cookie")
+      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
     if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
-      return Response.json({ error: "Owner session required" }, { status: 401, headers: { "Cache-Control": "no-store" } })
+      return Response.json(
+        { error: "Owner session required" },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      )
     const tokenHash = createHash("sha256").update(cookie[1]).digest("hex")
-    const session = db.prepare("SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?").get(tokenHash, Date.now())
-    if (!session || !process.env.GUARDIAN_EXPECTED_OWNER || getAddress(session.address) !== getAddress(process.env.GUARDIAN_EXPECTED_OWNER))
-      return Response.json({ error: "Owner session required" }, { status: 401, headers: { "Cache-Control": "no-store" } })
-    const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON || await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "deployments", `${config.profile}.json`), "utf8"))
+    const session = await db
+      .prepare(
+        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
+      )
+      .get(tokenHash, Date.now())
+    if (
+      !session ||
+      !state.env.GUARDIAN_EXPECTED_OWNER ||
+      getAddress(session.address) !==
+        getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
+    )
+      return Response.json(
+        { error: "Owner session required" },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      )
+    const manifest =
+      state.env.GUARDIAN_DEPLOYMENT_JSON ||
+      (await import("node:fs/promises").then(({ readFile }) =>
+        readFile(
+          join(state.root, "deployments", `${config.profile}.json`),
+          "utf8"
+        )
+      ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }) })
+    const client = createPublicClient({
+      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+    })
     if ((await client.getChainId()) !== config.chainId)
-      return Response.json({ error: "Configured chain mismatch" }, { status: 503, headers: { "Cache-Control": "no-store" } })
-    const [owner, asset, frozen, perTxCap, dailyCap, policyVersion, block] = await Promise.all([
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "owner" }),
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "supportedAsset" }),
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "frozen" }),
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "perTxCap" }),
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "dailyCap" }),
-      client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "policyVersion" }),
-      client.getBlock({ blockTag: "latest" }),
-    ])
+      return Response.json(
+        { error: "Configured chain mismatch" },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      )
+    const block = await client.getBlock({ blockTag: "latest" })
+    if (block.number === null || !block.hash)
+      throw new Error("Chain snapshot unavailable")
+    const readVault = (functionName) =>
+      client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName,
+        blockNumber: block.number,
+      })
+    const [owner, asset, frozen, perTxCap, dailyCap, policyVersion] =
+      await Promise.all([
+        readVault("owner"),
+        readVault("supportedAsset"),
+        readVault("frozen"),
+        readVault("perTxCap"),
+        readVault("dailyCap"),
+        readVault("policyVersion"),
+      ])
     if (getAddress(owner) !== getAddress(session.address))
-      return Response.json({ error: "Current vault owner authorization required" }, { status: 403, headers: { "Cache-Control": "no-store" } })
+      return Response.json(
+        { error: "Current vault owner authorization required" },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      )
     const dayIndex = BigInt(block.timestamp) / 86400n
-    const agentIdValue = getActiveAgentId(db, owner, process.env.GUARDIAN_AGENT_ID)
-    const mandate = agentIdValue && /^\d+$/.test(agentIdValue)
-      ? await client.readContract({ address: deployment.passportRegistry, abi: passportAbi, functionName: "getMandate", args: [BigInt(agentIdValue)] })
-      : null
-    const balance = asset.toLowerCase() === zeroAddress.toLowerCase()
-      ? await client.getBalance({ address: deployment.vault, blockNumber: block.number })
-      : await client.readContract({
-          address: getAddress(asset),
-          abi: [{ type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "account", type: "address" }], outputs: [{ type: "uint256" }] }],
-          functionName: "balanceOf",
-          args: [deployment.vault],
-          blockNumber: block.number,
-        })
+    const agentIdValue = await ownerAgentId(
+      state,
+      owner,
+      state.env.GUARDIAN_AGENT_ID
+    )
+    const mandate =
+      agentIdValue && /^\d+$/.test(agentIdValue)
+        ? await client.readContract({
+            address: deployment.passportRegistry,
+            abi: passportAbi,
+            functionName: "getMandate",
+            args: [BigInt(agentIdValue)],
+            blockNumber: block.number,
+          })
+        : null
+    const balance =
+      asset.toLowerCase() === zeroAddress.toLowerCase()
+        ? await client.getBalance({
+            address: deployment.vault,
+            blockNumber: block.number,
+          })
+        : await client.readContract({
+            address: getAddress(asset),
+            abi: [
+              {
+                type: "function",
+                name: "balanceOf",
+                stateMutability: "view",
+                inputs: [{ name: "account", type: "address" }],
+                outputs: [{ type: "uint256" }],
+              },
+            ],
+            functionName: "balanceOf",
+            args: [deployment.vault],
+            blockNumber: block.number,
+          })
     let symbol = "Native asset"
     let decimals = 18
     let allowance = null
     if (asset.toLowerCase() !== zeroAddress.toLowerCase()) {
       const tokenAbi = [
-        { type: "function", name: "symbol", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
-        { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
-        { type: "function", name: "allowance", stateMutability: "view", inputs: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }], outputs: [{ type: "uint256" }] },
+        {
+          type: "function",
+          name: "symbol",
+          stateMutability: "view",
+          inputs: [],
+          outputs: [{ type: "string" }],
+        },
+        {
+          type: "function",
+          name: "decimals",
+          stateMutability: "view",
+          inputs: [],
+          outputs: [{ type: "uint8" }],
+        },
+        {
+          type: "function",
+          name: "allowance",
+          stateMutability: "view",
+          inputs: [
+            { name: "owner", type: "address" },
+            { name: "spender", type: "address" },
+          ],
+          outputs: [{ type: "uint256" }],
+        },
       ]
       ;[symbol, decimals, allowance] = await Promise.all([
-        client.readContract({ address: getAddress(asset), abi: tokenAbi, functionName: "symbol" }),
-        client.readContract({ address: getAddress(asset), abi: tokenAbi, functionName: "decimals" }),
-        client.readContract({ address: getAddress(asset), abi: tokenAbi, functionName: "allowance", args: [owner, deployment.vault] }),
+        client.readContract({
+          address: getAddress(asset),
+          abi: tokenAbi,
+          functionName: "symbol",
+          blockNumber: block.number,
+        }),
+        client.readContract({
+          address: getAddress(asset),
+          abi: tokenAbi,
+          functionName: "decimals",
+          blockNumber: block.number,
+        }),
+        client.readContract({
+          address: getAddress(asset),
+          abi: tokenAbi,
+          functionName: "allowance",
+          args: [owner, deployment.vault],
+          blockNumber: block.number,
+        }),
       ])
     }
-    const spent = await client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "spent", args: [dayIndex], blockNumber: block.number })
+    const spent = await client.readContract({
+      address: deployment.vault,
+      abi: vaultAbi,
+      functionName: "spent",
+      args: [dayIndex],
+      blockNumber: block.number,
+    })
     const payeeId = new URL(request.url).searchParams.get("payeeId")
     let payee = null
     if (payeeId && /^0x[0-9a-f]{64}$/i.test(payeeId)) {
-      const record = await client.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "approvedPayees", args: [payeeId], blockNumber: block.number })
-      payee = { payeeId, payoutAddress: getAddress(record[0]), version: record[1].toString(), active: record[2], proofDigest: record[3] }
+      const record = await client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName: "approvedPayees",
+        args: [payeeId],
+        blockNumber: block.number,
+      })
+      payee = {
+        payeeId,
+        payoutAddress: getAddress(record[0]),
+        version: record[1].toString(),
+        active: record[2],
+        proofDigest: record[3],
+      }
     }
     const finalBlock = await client.getBlock({ blockNumber: block.number })
     if (finalBlock.hash !== block.hash)
-      return Response.json({ error: "Chain reorganized during vault read; refresh." }, { status: 503, headers: { "Cache-Control": "no-store" } })
-    return Response.json({
-      chainId: config.chainId,
-      vault: deployment.vault,
-      owner: getAddress(owner),
-      passportRegistry: deployment.passportRegistry,
-      asset: getAddress(asset),
-      assetSymbol: symbol,
-      assetDecimals: Number(decimals),
-      balance: balance.toString(),
-      allowance: allowance?.toString() ?? null,
-      perTxCap: perTxCap.toString(),
-      dailyCap: dailyCap.toString(),
-      spentToday: spent.toString(),
-      dayIndex: dayIndex.toString(),
-      resetsAtUtc: new Date((Number(dayIndex) + 1) * 86400000).toISOString(),
-      frozen,
-      policyVersion: policyVersion.toString(),
-      mandate: mandate ? {
-        agentId: agentIdValue,
-        owner: getAddress(mandate.owner),
-        vault: getAddress(mandate.vault),
-        signer: getAddress(mandate.signer),
-        expiresAt: mandate.expiresAt.toString(),
-        revoked: mandate.revoked,
-      } : null,
-      payee,
-      source: { blockNumber: block.number.toString(), blockHash: block.hash, timestamp: block.timestamp.toString() },
-    }, { headers: { "Cache-Control": "no-store, private" } })
+      return Response.json(
+        { error: "Chain reorganized during vault read; refresh." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      )
+    return Response.json(
+      {
+        chainId: config.chainId,
+        vault: deployment.vault,
+        owner: getAddress(owner),
+        passportRegistry: deployment.passportRegistry,
+        asset: getAddress(asset),
+        assetSymbol: symbol,
+        assetDecimals: Number(decimals),
+        balance: balance.toString(),
+        allowance: allowance?.toString() ?? null,
+        perTxCap: perTxCap.toString(),
+        dailyCap: dailyCap.toString(),
+        spentToday: spent.toString(),
+        dayIndex: dayIndex.toString(),
+        resetsAtUtc: new Date((Number(dayIndex) + 1) * 86400000).toISOString(),
+        frozen,
+        policyVersion: policyVersion.toString(),
+        mandate: mandate
+          ? {
+              agentId: agentIdValue,
+              owner: getAddress(mandate.owner),
+              vault: getAddress(mandate.vault),
+              signer: getAddress(mandate.signer),
+              expiresAt: mandate.expiresAt.toString(),
+              revoked: mandate.revoked,
+            }
+          : null,
+        payee,
+        source: {
+          blockNumber: block.number.toString(),
+          blockHash: block.hash,
+          timestamp: block.timestamp.toString(),
+        },
+      },
+      { headers: { "Cache-Control": "no-store, private" } }
+    )
   } catch {
-    return Response.json({ error: "Vault status unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } })
+    return Response.json(
+      { error: "Vault status unavailable" },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    )
   } finally {
     db?.close()
   }

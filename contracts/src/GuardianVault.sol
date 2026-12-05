@@ -115,10 +115,21 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         }
     }
 
-    /// @notice Approve an exact payee destination.
-    function approvePayee(bytes32 payeeId, address payout, bytes32 proofDigest) external onlyOwner {
+    /// @notice Approve a payee only while the reviewed version and proof deadline are valid.
+    /// @param expectedVersion The inactive payee version reviewed by the owner.
+    /// @param deadline Exclusive deadline for submitting this approval.
+    function approvePayee(
+        bytes32 payeeId,
+        address payout,
+        bytes32 proofDigest,
+        uint64 expectedVersion,
+        uint256 deadline
+    ) external onlyOwner {
         ApprovedPayee storage payee = approvedPayees[payeeId];
-        if (frozen || payeeId == bytes32(0) || payout == address(0) || proofDigest == bytes32(0) || payee.active) {
+        if (
+            frozen || payeeId == bytes32(0) || payout == address(0) || proofDigest == bytes32(0) || payee.active
+                || payee.version != expectedVersion || block.timestamp >= deadline
+        ) {
             revert InvalidInput();
         }
         payee.version++;

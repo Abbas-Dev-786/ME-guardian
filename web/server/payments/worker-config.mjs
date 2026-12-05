@@ -13,12 +13,21 @@ export async function loadWorkerContext() {
   const expectedOwner = process.env.GUARDIAN_EXPECTED_OWNER
   if (!profile || !Number.isSafeInteger(chainId) || !rpcUrl || !expectedOwner)
     throw new Error("Worker chain configuration is incomplete")
-  if (!process.env.ME_ID_NETWORK || !process.env.ME_ID_LAYER || !process.env.GUARDIAN_ORIGIN)
+  if (
+    !process.env.ME_ID_NETWORK ||
+    !process.env.ME_ID_LAYER ||
+    !process.env.GUARDIAN_ORIGIN
+  )
     throw new Error("Worker runtime configuration is incomplete")
-  const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON || await readFile(join(root, "deployments", `${profile}.json`), "utf8")
+  const manifest =
+    process.env.GUARDIAN_DEPLOYMENT_JSON ||
+    (await readFile(join(root, "deployments", `${profile}.json`), "utf8"))
   const deployment = deploymentFromEnvironment(manifest, chainId)
-  const client = createPublicClient({ transport: http(rpcUrl, { timeout: 15000, retryCount: 1 }) })
-  if (await client.getChainId() !== chainId) throw new Error("Worker RPC chain mismatch")
+  const client = createPublicClient({
+    transport: http(rpcUrl, { timeout: 15000, retryCount: 1 }),
+  })
+  if ((await client.getChainId()) !== chainId)
+    throw new Error("Worker RPC chain mismatch")
   return {
     root,
     chainId,
@@ -27,6 +36,8 @@ export async function loadWorkerContext() {
     deployment,
     confirmations: Number(process.env.CONFIRMATIONS || 1),
     client,
-    statePath: process.env.GUARDIAN_STATE_PATH || resolve(root, ".guardian", "identity.sqlite"),
+    statePath:
+      process.env.GUARDIAN_STATE_PATH ||
+      resolve(root, ".guardian", "identity.sqlite"),
   }
 }

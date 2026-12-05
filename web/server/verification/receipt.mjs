@@ -10,16 +10,28 @@ import { loadConfig } from "../../scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 
 function persistedRelayOutcome(root, transactionHash) {
-  const statePath = process.env.GUARDIAN_STATE_PATH || resolve(root, ".guardian", "identity.sqlite")
+  const statePath =
+    process.env.GUARDIAN_STATE_PATH ||
+    resolve(root, ".guardian", "identity.sqlite")
   if (!existsSync(/*turbopackIgnore: true*/ statePath)) return null
   let db
   try {
     db = new DatabaseSync(statePath, { readOnly: true })
-    const table = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name='payment_operations'").get()
+    const table = db
+      .prepare(
+        "SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name='payment_operations'"
+      )
+      .get()
     if (!table) return null
-    const txTable = db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name='payment_operation_transactions'").get()
+    const txTable = db
+      .prepare(
+        "SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name='payment_operation_transactions'"
+      )
+      .get()
     const row = txTable
-      ? db.prepare(`SELECT o.status,o.tx_hash,o.replacement_hash,o.request_hash,o.status_detail,
+      ? db
+          .prepare(
+            `SELECT o.status,o.tx_hash,o.replacement_hash,o.request_hash,o.status_detail,
           t.transaction_kind AS requested_transaction_kind
           FROM payment_operation_transactions t
           JOIN payment_operations o ON o.operation_id=t.operation_id AND o.owner_address=t.owner_address
@@ -27,8 +39,14 @@ function persistedRelayOutcome(root, transactionHash) {
           UNION ALL
           SELECT status,tx_hash,replacement_hash,request_hash,status_detail,NULL AS requested_transaction_kind
           FROM payment_operations WHERE lower(tx_hash)=lower(?) OR lower(replacement_hash)=lower(?)
-          LIMIT 1`).get(transactionHash, transactionHash, transactionHash)
-      : db.prepare("SELECT status,tx_hash,replacement_hash,request_hash,status_detail,NULL AS requested_transaction_kind FROM payment_operations WHERE lower(tx_hash)=lower(?) OR lower(replacement_hash)=lower(?) LIMIT 1").get(transactionHash, transactionHash)
+          LIMIT 1`
+          )
+          .get(transactionHash, transactionHash, transactionHash)
+      : db
+          .prepare(
+            "SELECT status,tx_hash,replacement_hash,request_hash,status_detail,NULL AS requested_transaction_kind FROM payment_operations WHERE lower(tx_hash)=lower(?) OR lower(replacement_hash)=lower(?) LIMIT 1"
+          )
+          .get(transactionHash, transactionHash)
     if (!row) return null
     if (["replaced", "dropped", "ambiguous"].includes(row.status))
       return {
@@ -39,13 +57,17 @@ function persistedRelayOutcome(root, transactionHash) {
         statusDetail: row.status_detail,
         source: "configured-relayer-reconciliation",
       }
-    if ((row.replacement_hash || row.requested_transaction_kind === "original") && row.tx_hash?.toLowerCase() !== transactionHash.toLowerCase())
+    if (
+      (row.replacement_hash || row.requested_transaction_kind === "original") &&
+      row.tx_hash?.toLowerCase() !== transactionHash.toLowerCase()
+    )
       return {
         status: "replaced",
         transactionHash,
         replacementHash: row.tx_hash,
         requestHash: row.request_hash,
-        statusDetail: "This transaction hash was replaced by another transaction using the same relayer nonce.",
+        statusDetail:
+          "This transaction hash was replaced by another transaction using the same relayer nonce.",
         source: "configured-relayer-reconciliation",
       }
     return null
@@ -63,14 +85,29 @@ export async function verifyPaymentReceipt(transactionHash) {
     const config = loadConfig()
     const cwd = process.cwd()
     const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
-    const manifest = process.env.GUARDIAN_DEPLOYMENT_JSON ||
-      await readFile(join(root, "deployments", `${config.profile}.json`), "utf8")
+    const manifest =
+      process.env.GUARDIAN_DEPLOYMENT_JSON ||
+      (await readFile(
+        join(root, "deployments", `${config.profile}.json`),
+        "utf8"
+      ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 20000, retryCount: 2 }) })
-    const result = await readPaymentReceipt(client, deployment, transactionHash, config.confirmations)
-    if (result.status === "pending") return persistedRelayOutcome(root, transactionHash) || result
+    const client = createPublicClient({
+      transport: http(config.rpcUrl, { timeout: 20000, retryCount: 2 }),
+    })
+    const result = await readPaymentReceipt(
+      client,
+      deployment,
+      transactionHash,
+      config.confirmations
+    )
+    if (result.status === "pending")
+      return persistedRelayOutcome(root, transactionHash) || result
     return result
   } catch {
-    return { status: "unavailable", error: "Payment evidence is currently unavailable." }
+    return {
+      status: "unavailable",
+      error: "Payment evidence is currently unavailable.",
+    }
   }
 }

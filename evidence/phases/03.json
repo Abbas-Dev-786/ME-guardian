@@ -24,8 +24,9 @@
       "observed": "Payment service modules and the payment Route Handler passed node --check; git diff --check reported no whitespace errors."
     },
     "automatedTestSuite": {
-      "status": "NOT_RUN",
-      "observed": "No test suite was run during this release-hardening turn."
+      "status": "PASS",
+      "command": "npm.cmd run check",
+      "observed": "Formatting, ESLint, TypeScript and 45 Node tests passed on the current working tree after the live enrollment clock-skew fix."
     }
   },
   "implemented": [
@@ -37,13 +38,78 @@
     "Added the Phase 03 release runbook and this evidence record."
   ],
   "pendingReleaseEvidence": [
-    "Owner wallet completes the Phase 03 disposable funding and supplier proof/approval transactions, with receipts and readback.",
-    "Run and record three fresh deployed GuardianVault payment scenarios: exact approved recipient executes, altered recipient is denied without transfer, and request after mandate revocation is denied without transfer.",
     "Open the hosted HTTPS verifier without a wallet and review actual Phase 03 decisions and movement evidence.",
     "Independent teammate completes the Phase 03 owner and wallet-free reviewer walkthrough, including keyboard-only confirmation and narrow-screen address/amount review; record reviewer, date, outcomes, and artifacts.",
     "Keep Phase 02 Gate ID-04 deferred as previously requested."
   ],
   "reviewer": null,
   "transactionsSubmittedByImplementation": [],
+  "liveSetup": {
+    "recordedAtUtc": "2026-12-05T13:07:12Z",
+    "chainId": 400,
+    "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+    "agentId": "1",
+    "activeAgentId": "2",
+    "agentSigner": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+    "enrollment": "0x83f8b2059fa8e657b2568c7d60113e6d334be3abbac989a8e27d4e0517c2e58a",
+    "replacementEnrollment": "0x0788d90dcab4c15812017eeaa8eb7944874111900c774e35fe2aef4313d251de",
+    "freeze": "0x04e3a39ac4bbc130cc90f583ee1be9f1ee1b373e9aa96d102bdf1d2991c76fd5",
+    "unfreeze": "0xa2cb5ced8a4d7252c3d413173305b84e8aedbc13fd6dcd5a3007b68665787e10",
+    "ownerRecovery": {
+      "transactionHash": "0x46ed9f89b9c2640a2b172b4c9e04bcbedfbb5ff97ae0a596ced24ac9ca60ec57",
+      "recipient": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "amount": "100000000000000",
+      "vaultBalanceAfter": "800000000000000"
+    },
+    "relayerFunding": "0xb538ccc46d470f1ad855a0dff391da10b6b26b08c6bc20058eeb95ad2fdcb4c1",
+    "spendingCaps": "0xc39573a5fb8d8a8f98933872076684175201c034fded096482db6a67d6df9975",
+    "vaultDeposit": "0x99674fad11af444d91d03ed941254dde6acc7d6b245535577be814b345f41522",
+    "supplierApproval": "0xd0fe1c7ec02bc93403123adce33c15261acaf20f30b8ef3c3973a4a35e13f41b",
+    "mandateRevocation": "0x9e9b7b18219f4b7890e411ffa815c21b19f1ae53fa0cde4e37a0e5ce989f2c1d",
+    "supplierPayeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+    "supplierPayout": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+    "approvedPayment": {
+      "transactionHash": "0xbd4781521a78d8f7c4cc870c59b31c47d995adfb7e7d6797529d51df2cdd0d69",
+      "decision": "PaymentExecuted",
+      "amount": "100000000000000",
+      "movementEvidence": "unverified-native-block-movement"
+    },
+    "alteredRecipient": {
+      "transactionHash": "0x734a55c3c7f71691696908506c28c42085b095238b66baa0fc71211551aa8d29",
+      "decision": "PaymentDenied",
+      "reasonCode": 10,
+      "movementEvidence": "confirmed-denial-no-transfer"
+    },
+    "revokedMandate": {
+      "transactionHash": "0x1c7b4ca0c4ed95f489c2911c42e95484a59ed520e9f82853a43331a0faf26de2",
+      "decision": "PaymentDenied",
+      "reasonCode": 2,
+      "movementEvidence": "confirmed-denial-no-transfer"
+    },
+    "vaultBalanceAtRead": "1000000000000000",
+    "perPaymentCap": "250000000000000",
+    "dailyCap": "500000000000000",
+    "observation": "The owner setup receipts were checked against canonical blocks, and the mandate, signer, balance, caps and approved supplier were read back. All three live decisions were checked through the wallet-free local verifier after mandate revocation. The hosted independent review remains pending."
+  },
+  "contractHardening": {
+    "recordedAtUtc": "2026-12-05T12:43:05Z",
+    "status": "LIVE_DEPLOYED_ACCEPTANCE_PENDING",
+    "scope": "Payee approval checks the reviewed inactive version and exclusive proof deadline at execution. The supplier flow checks the current vault build, reviewed calldata, and deployment runtime.",
+    "verification": [
+      "forge test --root contracts: 70 passed, 0 failed",
+      "npm test: 43 passed, 0 failed",
+      "node --test tests/integration/same-block.test.mjs tests/integration/mandate.test.mjs: 2 passed, 0 failed",
+      "npm run build: passed",
+      "Targeted ESLint on changed Phase 03 application files: passed"
+    ],
+    "deployment": {
+      "chainId": 400,
+      "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+      "transactionHash": "0xa8a2e0fa5abf4a9171206838adaa577ac24562ade751820abeed2c494d055ecd",
+      "blockNumber": "5685501",
+      "artifact": "evidence/runs/50a5303d-e065-4d45-9515-9ea9340fa68a/phase02-live-deployment.json"
+    },
+    "remaining": "Configure the live roles and complete the owner payment scenarios and independent reviewer acceptance before release."
+  },
   "releaseDecision": "Not ready for Phase 03 release until pending owner wallet activity and independent reviewer evidence are recorded."
 }

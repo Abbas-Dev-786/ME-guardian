@@ -161,6 +161,8 @@ test(
         payeeId,
         vendor.address,
         issuerId,
+        0n,
+        (await client.getBlock()).timestamp + 3600n,
       ]);
       await write(
         ownerWallet,

@@ -13,7 +13,12 @@ export const vendorRegistrationTypes = {
 
 export function vendorRegistrationTypedData({ chainId, vault, message }) {
   return {
-    domain: { name: "GuardianVendorRegistration", version: "1", chainId, verifyingContract: vault },
+    domain: {
+      name: "GuardianVendorRegistration",
+      version: "1",
+      chainId,
+      verifyingContract: vault,
+    },
     types: vendorRegistrationTypes,
     primaryType: "VendorRegistration",
     message,

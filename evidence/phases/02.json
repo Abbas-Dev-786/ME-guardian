@@ -1,9 +1,9 @@
 {
   "phase": "02",
-  "status": "PASS",
-  "revision": "9417bfbe6678f00484ce9af6db5d1417a2ec16c4",
+  "status": "IN_PROGRESS",
+  "revision": "53d6e961cce59ab27ffd49e26db40028ac4153c3+dirty",
   "completedAtUtc": "2026-12-05T03:43:42.237Z",
-  "updatedAtUtc": "2026-12-05T03:43:42.237Z",
+  "updatedAtUtc": "2026-12-05T12:49:37.790Z",
   "reviewer": "Moiz (human peer review, reported by user); independent automated review also recorded",
   "checkIds": {
     "local-contract-and-web-verification": "PASS",
@@ -11,7 +11,7 @@
     "reproducible-build": "PASS",
     "automated-review": "PASS",
     "live-core-deployment": "PASS",
-    "live-payment-smoke": "PASS",
+    "live-payment-smoke": "IN_PROGRESS",
     "human-peer-review": "PASS"
   },
   "artifactRefs": [
@@ -54,7 +54,8 @@
     "acceptance/PAY-13.json",
     "acceptance/PAY-14.json",
     "runs/6be67740-1e68-4348-be20-319a10b17184/phase02-live-deployment.json",
-    "runs/10b83f48-ab4d-4df5-9a03-c237a36af280/phase02-live-smoke.json"
+    "runs/10b83f48-ab4d-4df5-9a03-c237a36af280/phase02-live-smoke.json",
+    "runs/50a5303d-e065-4d45-9515-9ea9340fa68a/phase02-live-deployment.json"
   ],
   "scopeDecisions": [
     "Gate 1 ID-04 remains NOT RUN, explicitly deferred by the user.",

@@ -6,6 +6,18 @@ The web server must not receive the agent or relayer private key. Keep those key
 
 Set `GUARDIAN_AGENT_SIGNER_ADDRESS` in the web environment to the public address of the agent signer key. Confirm it matches the signer worker before enrolling.
 
+## Upgrade the testnet vault
+
+The vault is immutable. The approval guard in the current source applies only to a newly deployed vault. Existing vaults retain their funds, payees, policies and mandates. The supplier approval routes require a deployment manifest containing the current vault build and its verified runtime hash. Historical reads and owner recovery can continue against an old manifest.
+
+1. Build the contracts and export the browser ABI with `forge build --root contracts` and `node web/scripts/export-abi.mjs`.
+2. Complete the appropriate local checks, then run `node --env-file-if-exists=.env web/scripts/deploy-core.mjs` with the live testnet profile and owner console. The owner reviews each deployment transaction. The script archives the old manifest and writes the new one after confirmation.
+3. Confirm the new manifest, chain, vault and owner. The new vault starts with no deposits, payees, caps or enrolled agents. Re-enroll the agent and create fresh supplier proofs bound to the new vault. Set caps and fund the vault with the owner wallet.
+4. Reconcile any pending operations for the old vault before migration. Use the old vault's owner recovery controls for remaining assets, and verify the recovery receipt before depositing into the new vault. Record both vault addresses and receipts.
+5. Run and record the three Phase 03 payment scenarios and the wallet-free review against the new deployment.
+
+Payee approval now binds the prior inactive payee version and an exclusive proof deadline in the transaction. An approval signed before a payee state change or mined at or after its deadline reverts.
+
 Start three processes from the repository root, each in its own terminal:
 
 ```powershell

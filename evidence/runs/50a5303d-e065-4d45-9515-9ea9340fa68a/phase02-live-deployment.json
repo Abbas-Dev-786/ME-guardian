@@ -1,0 +1,139 @@
+{
+  "phase": "02",
+  "check": "live-core-deployment",
+  "status": "PASS",
+  "revision": "53d6e961cce59ab27ffd49e26db40028ac4153c3+dirty",
+  "startedAtUtc": "2026-12-05T12:46:04.159Z",
+  "completedAtUtc": "2026-12-05T12:49:37.790Z",
+  "command": "node --env-file-if-exists=.env web/scripts/deploy-core.mjs",
+  "exitCode": 0,
+  "environment": "live-me",
+  "expected": "Deploy the approved core contracts, link registries, and initialize the issuer at epoch one.",
+  "observed": "Constructor values and runtime bytecode were checked at confirmed receipts and latest chain state.",
+  "chainId": 400,
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "issuer": {
+    "id": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+    "signer": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0",
+    "epoch": "1",
+    "rotation": {
+      "hash": "0x9361ba2631f7817572bb980e737bb5ffd2acb9c1cafc69013708b5bc24a7c5a7",
+      "status": "success",
+      "blockNumber": "5685499",
+      "blockHash": "0x4b4825394dcd0244eccaa6cf2148ae070f6e8830fc658d44803070a072746ca7",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x0c57dc73be774b65f51aa895d64248c523eefad1",
+      "gasUsed": "47857",
+      "effectiveGasPrice": "7"
+    }
+  },
+  "deployment": {
+    "chainId": 400,
+    "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "contracts": {
+      "IdentityAttestationRegistry": {
+        "address": "0x0c57dc73Be774B65F51aA895d64248c523Eefad1",
+        "constructorArgs": [
+          "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+        ],
+        "compiler": "0.8.39+commit.ce47f2c8",
+        "evmVersion": "paris",
+        "sourceHash": "0x5f4399018a9383551e4ceb6a7cce6fe54b57d94d05c7160fb640c908c93bc266",
+        "artifactBytecodeHash": "0x66e7ffde77b5852020c69ea7e11aeb314ac4244777e988bed0c3e936a8c4c559",
+        "creationDataHash": "0xc7fd3ee42485a02567485bf6015cb2ca6e02f69fb10882a48bbf70f58401c62c",
+        "runtimeHash": "0x85c7bb92bcb7d062676226d28069f78b06dc6453804a4f331bbc2143d63b2bcf",
+        "receipt": {
+          "hash": "0xfa264a45088a59307d3fb77adb7176127803c3ed60ee3e671241e81d4e6bbfe4",
+          "status": "success",
+          "blockNumber": "5685489",
+          "blockHash": "0x934127cc95f75ba274dd62b49e3670e98c463fa1562e348448129ad999feb1e0",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": null,
+          "gasUsed": "2620266",
+          "effectiveGasPrice": "7"
+        }
+      },
+      "AgentPassportRegistry": {
+        "address": "0x091966940a4c8e4B726a573305D0A5F68bfbbF3C",
+        "constructorArgs": [
+          "0x0c57dc73Be774B65F51aA895d64248c523Eefad1"
+        ],
+        "compiler": "0.8.39+commit.ce47f2c8",
+        "evmVersion": "paris",
+        "sourceHash": "0x83ac91d88256d30ec5b6ccd0c71651d97ed1e5971d295a1d268c63907d64c646",
+        "artifactBytecodeHash": "0x9934c4d9b1c32bf90433eb5e6bf7568109aae12a7eb6c276ffd0f8e6f836c953",
+        "creationDataHash": "0x07acb7d986c4f7a9ac60e716fe69c6258ccb7ffa6e648840902e9b8b2fb01365",
+        "runtimeHash": "0x655d4b02173a44929469561ff0aeb33498bf2307226cb7737fac1bbf92429602",
+        "receipt": {
+          "hash": "0xbb678d6a77d653ad463ce259dfc6fcbaa767ba3934ad0b9510a69b355d877319",
+          "status": "success",
+          "blockNumber": "5685492",
+          "blockHash": "0xd368a63f96b6cf04f6a95c011ed792c3fdc469039783ef0c0d37ee0dd93ee9d5",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": null,
+          "gasUsed": "1392396",
+          "effectiveGasPrice": "7"
+        }
+      },
+      "GuardianVault": {
+        "address": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "constructorArgs": [
+          "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "0x091966940a4c8e4B726a573305D0A5F68bfbbF3C",
+          "0x0000000000000000000000000000000000000000"
+        ],
+        "compiler": "0.8.39+commit.ce47f2c8",
+        "evmVersion": "paris",
+        "sourceHash": "0x5b28dd589b0bb10021633ec370ad58237baa23d5da8b12b8f2abe27001e444c1",
+        "artifactBytecodeHash": "0xe414549628334925aab975ea3f3bdf227cc16afd4ed58b16cb401ad131e587ed",
+        "creationDataHash": "0x786f3d06b1ad10058fd189eb5ae4c35f97f7737145ebc081048d04863d7481fa",
+        "runtimeHash": "0xa3a3d0387ec8bf1f676b746f3671a2e21bd72cee56d15f8c6f2a065c2cf077ff",
+        "receipt": {
+          "hash": "0xa8a2e0fa5abf4a9171206838adaa577ac24562ade751820abeed2c494d055ecd",
+          "status": "success",
+          "blockNumber": "5685501",
+          "blockHash": "0x71dbe759c10c4dfadbfcfc836ac987e658e4e82c3abbb1a294f6944d1b24916d",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": null,
+          "gasUsed": "3122549",
+          "effectiveGasPrice": "7"
+        }
+      }
+    },
+    "identityRegistry": "0x0c57dc73Be774B65F51aA895d64248c523Eefad1",
+    "passportRegistry": "0x091966940a4c8e4B726a573305D0A5F68bfbbF3C",
+    "probe": {
+      "hash": "0x9b2690b951975c5640843c6f4f60d57fba9d7a3740b6d27858dfa526dc170849",
+      "status": "success",
+      "blockNumber": "5685497",
+      "blockHash": "0x5b1d51364852da5af460bd433620bf378120f07f65d739fbf781ac9d5d15c4c1",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x0c57dc73be774b65f51aa895d64248c523eefad1",
+      "gasUsed": "48085",
+      "effectiveGasPrice": "7"
+    },
+    "issuer": {
+      "id": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+      "signer": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0",
+      "epoch": "1",
+      "rotation": {
+        "hash": "0x9361ba2631f7817572bb980e737bb5ffd2acb9c1cafc69013708b5bc24a7c5a7",
+        "status": "success",
+        "blockNumber": "5685499",
+        "blockHash": "0x4b4825394dcd0244eccaa6cf2148ae070f6e8830fc658d44803070a072746ca7",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x0c57dc73be774b65f51aa895d64248c523eefad1",
+        "gasUsed": "47857",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+    "deploymentPhase": "02",
+    "revision": "53d6e961cce59ab27ffd49e26db40028ac4153c3+dirty",
+    "labelPrefix": "Phase 02 0x9cdb191f28366601e0eb322b84f263c902738e75e17add8623c9024d00e1caf2 "
+  },
+  "manifestPath": "deployments/live-me.json",
+  "artifactRefs": [
+    "../deployments/live-me.json"
+  ]
+}
