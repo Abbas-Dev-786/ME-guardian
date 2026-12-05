@@ -1,0 +1,49 @@
+# Phase 03 Release Runbook
+
+## Payment role processes
+
+The web server must not receive the agent or relayer private key. Keep those keys only in `.guardian/signer.env` and `.guardian/relayer.env`; both files are ignored by Git. The signer service reads only the agent key, and the relayer service reads only the gas account key. Each service binds to `127.0.0.1` and has a distinct bearer token. The root Next.js scripts load the repository `.env` before starting Next so server routes receive the configured profile and RPC settings.
+
+Set `GUARDIAN_AGENT_SIGNER_ADDRESS` in the web environment to the public address of the agent signer key. Confirm it matches the signer worker before enrolling.
+
+Start three processes from the repository root, each in its own terminal:
+
+```powershell
+npm.cmd run guardian:signer
+npm.cmd run guardian:relayer
+npm.cmd run build
+npm.cmd start
+```
+
+For local iteration, use `npm.cmd run dev` instead of the production build and start commands. Run all three processes from the repository root.
+
+The signer and relayer print only their role and loopback port. They do not print keys or auth tokens. If a worker stops, restart that worker with the same role file. The web API fails closed; inspect the same operation record before creating a new operation ID.
+
+Check worker readiness without including secrets:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:4311/health
+Invoke-RestMethod http://127.0.0.1:4312/health
+```
+
+For deployment, run the signer, relayer, and Next.js app as separate supervised processes on the same private host. Do not expose worker ports through the reverse proxy, firewall, container ingress, or public service binding. Provide each role only its own environment file and rotate that role's token independently.
+
+## Transaction recovery semantics
+
+- The signer receives only an operation ID and owner address. It loads the exact persisted intent, verifies its digest, proposal binding, chain, prepared block, mandate signer, and request ceiling, then stores the signature before replying.
+- The relayer receives only an operation ID and owner address. It verifies the stored signature and fixed vault call, allocates a sender nonce in SQLite, signs one raw transaction, and stores its hash and raw bytes before broadcasting.
+- Retries rebroadcast the same signed bytes at the same sender nonce. A lost HTTP response therefore cannot create a second payment with a new relayer nonce.
+- A mined transaction from the same relayer nonce with the same request digest is associated with that operation as a fee replacement. A different call at that nonce is reported as `replaced` and is not called a payment decision.
+- `dropped` means the configured RPC supports `txpool_content`, no transaction for that sender/nonce is in its pool, the pending nonce has not advanced past it, and the operation has been absent for at least two minutes. This describes the configured RPC's pool, not every peer on the network.
+- If transaction-pool data is unsupported or the evidence is incomplete, the operation remains `submission-unknown`. Never create a second operation until the original sender/nonce is reconciled.
+
+## Owner and reviewer acceptance still required
+
+Record these only after a person performs them. Do not use the test vault for production funds.
+
+1. Owner deposits the documented disposable test amount and confirms the receipt and exact vault balance increase.
+2. Supplier signs the fresh typed registration challenge; if its signing key differs from the payout key, both keys sign. Owner approves the full payout address and confirms payee version readback.
+3. Run three distinct operations against the deployed `GuardianVault`: allowed payout to the exact approved address; same payee with altered recipient and confirmed denial/no transfer; fresh request after owner revokes the mandate and confirmed revoked-mandate denial/no transfer.
+4. Open each verifier link in a browser without a wallet. Confirm decision-time context, canonical receipt, current authority, and movement evidence labels.
+5. A second teammate completes the owner and wallet-free reviewer walkthrough, including keyboard-only confirmation and narrow-screen address/amount review. Record name, date, outcomes, first confusion, and artifact hashes in `evidence/phases/03.json`.
+6. Complete the hosted HTTPS trust wording review for Phase 02 ID-04 separately; that item remains deferred until a reviewer performs it.

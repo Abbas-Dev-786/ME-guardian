@@ -1,0 +1,342 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import { decodeFunctionData, encodeFunctionData, zeroAddress } from "viem"
+import { exactBaseUnits } from "@/shared/asset-amount.mjs"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { LockKeyhole, ShieldCheck, WalletCards } from "lucide-react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { verifyWalletNetwork } from "./wallet-providers.mjs"
+import vaultAbi from "@/shared/abi/GuardianVault.json"
+import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
+
+const erc20Abi = [
+  {
+    type: "function",
+    name: "approve",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+]
+
+function shortAmount(value, decimals) {
+  try {
+    const base = BigInt(value)
+    const whole = base / 10n ** BigInt(decimals)
+    const fraction = (base % 10n ** BigInt(decimals))
+      .toString()
+      .padStart(decimals, "0")
+      .replace(/0+$/, "")
+    return fraction ? `${whole}.${fraction}` : whole.toString()
+  } catch {
+    return "—"
+  }
+}
+
+export function VaultControls({ wallet, address }) {
+  const [state, setState] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [message, setMessage] = useState("")
+  const [depositAmount, setDepositAmount] = useState("")
+  const [perTxInput, setPerTxInput] = useState("")
+  const [dailyInput, setDailyInput] = useState("")
+  const [recoveryRecipient, setRecoveryRecipient] = useState("")
+  const [recoveryAmount, setRecoveryAmount] = useState("")
+  const [payeeId, setPayeeId] = useState("")
+  const [payee, setPayee] = useState(null)
+  const [pending, setPending] = useState(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+
+  const loadState = useCallback(async () => {
+    const suffix = /^0x[0-9a-f]{64}$/i.test(payeeId.trim())
+      ? `?payeeId=${encodeURIComponent(payeeId.trim())}`
+      : ""
+    const response = await fetch(`/api/owner/vault${suffix}`, { cache: "no-store" })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || "Vault state unavailable")
+    setState(result)
+    if (result.payee) setPayee(result.payee)
+    setPerTxInput(shortAmount(result.perTxCap, result.assetDecimals))
+    setDailyInput(shortAmount(result.dailyCap, result.assetDecimals))
+  }, [payeeId])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => loadState().catch((loadError) => {
+      if (active) setError(loadError.message)
+    }), 0)
+    const refresh = () => loadState().catch((loadError) => setError(loadError.message))
+    window.addEventListener("guardian:mandate-updated", refresh)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      window.removeEventListener("guardian:mandate-updated", refresh)
+    }
+  }, [loadState])
+
+  const assetIsNative = state?.asset?.toLowerCase() === zeroAddress.toLowerCase()
+  const controlsFrozen = state?.frozen === true
+  const utcReset = state?.resetsAtUtc
+        ? new Date(state.resetsAtUtc).toLocaleString(undefined, { timeZone: "UTC", timeZoneName: "short" })
+        : "—"
+
+  function queueTransaction({ title, to, abi, functionName, args, value = 0n, amount, recipient }) {
+    if (!state) return
+    const data = encodeFunctionData({ abi, functionName, args })
+    const decoded = decodeFunctionData({ abi, data })
+    if (
+      decoded.functionName !== functionName ||
+      (to.toLowerCase() === state.vault.toLowerCase() && !vaultAbi.some((item) => item.type === "function" && item.name === functionName))
+    ) {
+      setError("Transaction does not match the reviewed vault action.")
+      return
+    }
+    setError("")
+    setMessage("")
+    setPending({ title, to, data, value, amount, recipient, functionName, args })
+    setDialogOpen(true)
+  }
+
+  function prepare(action) {
+    if (!state) return
+    try {
+      const decimals = Number(state.assetDecimals)
+      if (action === "deposit") {
+        const amount = exactBaseUnits(depositAmount.trim(), decimals)
+        if (amount <= 0n) throw new Error("Enter an amount greater than zero.")
+        if (assetIsNative) {
+          queueTransaction({
+            title: "Deposit to Guardian vault",
+            to: state.vault,
+            abi: vaultAbi,
+            functionName: "depositNative",
+            args: [],
+            value: amount,
+            amount,
+          })
+        } else {
+          const allowance = BigInt(state.allowance || "0")
+          if (allowance < amount) {
+            const approval = allowance > 0n ? 0n : amount
+            queueTransaction({
+              title: allowance > 0n ? "Reset token allowance" : "Approve exact vault deposit",
+              to: state.asset,
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [state.vault, approval],
+              amount: approval,
+              recipient: state.vault,
+            })
+          } else {
+            queueTransaction({
+              title: "Deposit approved token amount",
+              to: state.vault,
+              abi: vaultAbi,
+              functionName: "depositToken",
+              args: [amount],
+              amount,
+            })
+          }
+        }
+      } else if (action === "caps") {
+        if (controlsFrozen) throw new Error("Unfreeze the vault before changing policy.")
+        const perTx = exactBaseUnits(perTxInput.trim(), decimals)
+        const daily = exactBaseUnits(dailyInput.trim(), decimals)
+        if (perTx <= 0n || daily < perTx) throw new Error("Daily cap must be at least the positive per-payment cap.")
+        queueTransaction({ title: "Update vault spending limits", to: state.vault, abi: vaultAbi, functionName: "setSpendingCaps", args: [perTx, daily] })
+      } else if (action === "freeze") {
+        queueTransaction({ title: state.frozen ? "Unfreeze Guardian vault" : "Freeze Guardian vault", to: state.vault, abi: vaultAbi, functionName: "setFrozen", args: [!state.frozen] })
+      } else if (action === "revoke-payee") {
+        if (!/^0x[0-9a-f]{64}$/i.test(payeeId.trim())) throw new Error("Enter a 32-byte payee ID.")
+        queueTransaction({ title: "Revoke approved payee", to: state.vault, abi: vaultAbi, functionName: "revokePayee", args: [payeeId.trim()] })
+      } else if (action === "revoke-mandate") {
+        if (!state.mandate) throw new Error("No configured agent mandate is available.")
+        queueTransaction({ title: "Revoke agent mandate", to: state.passportRegistry, abi: passportAbi, functionName: "revoke", args: [BigInt(state.mandate.agentId)] })
+      } else if (action === "recover") {
+        const amount = exactBaseUnits(recoveryAmount.trim(), decimals)
+        if (amount <= 0n || amount > BigInt(state.balance)) throw new Error("Recovery amount exceeds the current vault balance.")
+        if (!/^0x[0-9a-f]{40}$/i.test(recoveryRecipient.trim())) throw new Error("Enter a valid recovery address.")
+        queueTransaction({ title: "Recover vault funds", to: state.vault, abi: vaultAbi, functionName: "recover", args: [recoveryRecipient.trim(), amount], amount, recipient: recoveryRecipient.trim() })
+      }
+    } catch (prepareError) {
+      setError(prepareError instanceof Error ? prepareError.message : "Could not prepare transaction.")
+    }
+  }
+
+  async function waitForReceipt(provider, hash, confirmations) {
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const receipt = await provider.request({ method: "eth_getTransactionReceipt", params: [hash] })
+      if (receipt) {
+        if (BigInt(receipt.status) !== 1n) throw new Error("Transaction reverted. No owner state change was confirmed.")
+        const latest = BigInt(await provider.request({ method: "eth_blockNumber" }))
+        const mined = BigInt(receipt.blockNumber)
+        const canonical = await provider.request({ method: "eth_getBlockByNumber", params: [receipt.blockNumber, false] })
+        if (!canonical?.hash || canonical.hash.toLowerCase() !== receipt.blockHash.toLowerCase())
+          throw new Error("Transaction receipt was reorganized; state was not accepted as final.")
+        if (latest - mined + 1n >= BigInt(confirmations)) return receipt
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+    }
+    throw new Error("Transaction remains pending. Its hash is retained below; do not submit the action again.")
+  }
+
+  async function execute() {
+    if (!pending || !wallet?.request || !state) return
+    setBusy(true)
+    setError("")
+    setMessage("")
+    try {
+      const configResponse = await fetch("/api/owner/challenges", { cache: "no-store" })
+      if (!configResponse.ok) throw new Error("Configured chain checkpoint unavailable.")
+      const config = await configResponse.json()
+      if (window.location.origin !== config.origin) throw new Error(`Open this page at ${config.origin} before signing.`)
+      await verifyWalletNetwork(wallet, state.chainId, config.checkpoint)
+      const [current] = await wallet.request({ method: "eth_accounts" })
+      if (!current || current.toLowerCase() !== address.toLowerCase() || current.toLowerCase() !== state.owner.toLowerCase())
+        throw new Error("Select the verified current vault owner account in your wallet.")
+      const expectedData = encodeFunctionData({ abi: pending.functionName === "approve" ? erc20Abi : pending.to.toLowerCase() === state.passportRegistry.toLowerCase() ? passportAbi : vaultAbi, functionName: pending.functionName, args: pending.args })
+      if (expectedData.toLowerCase() !== pending.data.toLowerCase()) throw new Error("Prepared calldata changed after review.")
+      const activeChainId = await wallet.request({ method: "eth_chainId" })
+      if (BigInt(activeChainId) !== BigInt(state.chainId))
+        throw new Error("Wallet chain changed during review. Reopen the action and confirm again.")
+      const tx = {
+        from: address,
+        to: pending.to,
+        data: pending.data,
+        value: `0x${pending.value.toString(16)}`,
+        chainId: `0x${Number(state.chainId).toString(16)}`,
+      }
+      const hash = await wallet.request({ method: "eth_sendTransaction", params: [tx] })
+      setMessage(`${pending.title} submitted · ${hash}`)
+      setDialogOpen(false)
+      await waitForReceipt(wallet, hash, config.confirmations)
+      await loadState()
+      setMessage(`${pending.title} confirmed and vault state refreshed · ${hash}`)
+      setPending(null)
+    } catch (executeError) {
+      setError(executeError instanceof Error ? executeError.message : "Owner transaction failed.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!state) return <section className="rounded-2xl border border-[#dce3da] bg-[#fbfcf8] p-6"><p className="font-semibold text-[#263e2d]">Funds and spending policy</p><p className="mt-2 text-sm text-[#627064]">{error || "Reading live vault state…"}</p></section>
+
+  return (
+    <section className="space-y-6 rounded-2xl border border-[#dce3da] bg-[#fbfcf8] p-6 sm:p-8">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#e7eee6] text-[#345d40]"><WalletCards className="size-5" aria-hidden="true" /></span>
+          <div><h2 className="text-2xl font-semibold tracking-tight text-[#1e3025]">Funds and spending policy</h2><p className="mt-2 text-sm leading-6 text-[#627064]">Manage the funds and limits your agent can use.</p></div>
+        </div>
+        <Badge variant="outline" className={`h-auto rounded-full px-3 py-1.5 ${state.frozen ? "border-[#ebc9c3] bg-[#fff2f0] text-[#8c302b]" : "border-[#c5d9c5] bg-[#edf5ea] text-[#315e3c]"}`}>
+          <ShieldCheck aria-hidden="true" />
+          {state.frozen ? "Frozen" : "Active"} · policy {state.policyVersion}
+        </Badge>
+      </header>
+
+      <div className="grid overflow-hidden rounded-xl border border-[#dbe5da] bg-[#f0f5ee] sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ["Vault balance", `${shortAmount(state.balance, state.assetDecimals)} ${state.assetSymbol}`],
+          ["Per-payment cap", `${shortAmount(state.perTxCap, state.assetDecimals)} ${state.assetSymbol}`],
+          ["UTC-day cap", `${shortAmount(state.dailyCap, state.assetDecimals)} ${state.assetSymbol}`],
+          ["Spent today", `${shortAmount(state.spentToday, state.assetDecimals)} ${state.assetSymbol}`],
+        ].map(([label, value]) => (
+          <div key={label} className="border-b border-[#dbe5da] p-4 last:border-b-0 sm:odd:border-r lg:border-b-0 lg:border-r lg:last:border-r-0">
+            <p className="text-xs font-medium text-[#687b6b]">{label}</p>
+            <p className="mt-2 break-words text-lg font-semibold tracking-tight tabular-nums text-[#203a29]">{value}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs leading-5 text-[#6c7c6e]">UTC calendar-day limit resets at midnight. Next reset: {utcReset}. Pending and denied requests do not count as spend.</p>
+      <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
+        <h3 className="text-base font-semibold text-[#263e2d]">Fund the vault</h3>
+        <p className="mt-1 break-all text-xs text-[#66737D]">{state.assetSymbol} · {state.asset}</p>
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+          <Input value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} inputMode="decimal" placeholder={`Amount in ${state.assetSymbol}`} aria-label="Deposit amount" className="h-11 min-w-0 flex-1 rounded-lg border-[#d4ded3] bg-white px-3 text-sm" />
+          <Button className="h-11 rounded-lg bg-[#234b36] px-4 text-white hover:bg-[#173c29]" disabled={busy || !depositAmount} onClick={() => prepare("deposit")}>{assetIsNative ? "Review native deposit" : "Review token deposit"}</Button>
+        </div>
+        {!assetIsNative && <p className="mt-2 text-xs text-[#66737D]">Current allowance to this vault: {shortAmount(state.allowance || "0", state.assetDecimals)} {state.assetSymbol}. Approval and deposit are separate confirmed transactions.</p>}
+      </div>
+
+      <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
+        <h3 className="text-base font-semibold text-[#263e2d]">Spending limits</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="space-y-2 text-sm font-medium text-[#516254]">Per payment ({state.assetSymbol})<Input value={perTxInput} onChange={(event) => setPerTxInput(event.target.value)} inputMode="decimal" disabled={controlsFrozen} className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm disabled:bg-[#f2f5f0]" /></label>
+          <label className="space-y-2 text-sm font-medium text-[#516254]">UTC calendar day ({state.assetSymbol})<Input value={dailyInput} onChange={(event) => setDailyInput(event.target.value)} inputMode="decimal" disabled={controlsFrozen} className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm disabled:bg-[#f2f5f0]" /></label>
+        </div>
+        <Button variant="outline" className="mt-4 h-10 rounded-lg border-[#cbdaca] px-4" disabled={busy || controlsFrozen} onClick={() => prepare("caps")}>Review cap update</Button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-3 rounded-xl border border-[#e0e7dd] bg-white p-5">
+          <h3 className="flex items-center gap-2 text-base font-semibold text-[#263e2d]"><LockKeyhole className="size-4 text-[#66816a]" aria-hidden="true" /> Stop agent authority</h3>
+          {state.mandate && <p className="break-all text-xs text-[#66737D]">Agent {state.mandate.agentId} · {state.mandate.revoked ? "revoked" : `expires ${new Date(Number(state.mandate.expiresAt) * 1000).toISOString()}`}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button className="h-10 rounded-lg px-4" variant={state.frozen ? "secondary" : "destructive"} disabled={busy} onClick={() => prepare("freeze")}>{state.frozen ? "Review unfreeze" : "Review freeze"}</Button>
+            <Button className="h-10 rounded-lg border-[#cbdaca] px-4" variant="outline" disabled={busy || !state.mandate || state.mandate.revoked} onClick={() => prepare("revoke-mandate")}>Revoke mandate</Button>
+          </div>
+        </div>
+        <div className="space-y-3 rounded-xl border border-[#e0e7dd] bg-white p-5">
+          <h3 className="text-base font-semibold text-[#263e2d]">Approved payee</h3>
+          <label className="block space-y-2 text-sm font-medium text-[#516254]">Payee ID<Input value={payeeId} onChange={(event) => setPayeeId(event.target.value)} placeholder="0x…" spellCheck={false} className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-xs" /></label>
+          {payee && <p className="break-all text-xs text-[#66737D]">{payee.active ? "Active" : "Inactive"} · v{payee.version} · {payee.payoutAddress}</p>}
+            <Button className="h-10 rounded-lg border-[#cbdaca] px-4" variant="outline" disabled={busy || !payee?.active} onClick={() => prepare("revoke-payee")}>Review payee revocation</Button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
+        <h3 className="text-base font-semibold text-[#263e2d]">Owner recovery</h3>
+        <p className="mt-1 text-xs text-[#66737D]">Recovery remains available while the vault is frozen or identity services are unavailable.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Input value={recoveryRecipient} onChange={(event) => setRecoveryRecipient(event.target.value)} aria-label="Recovery address" placeholder="Recovery address" spellCheck={false} className="h-11 min-w-0 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-xs" />
+          <Input value={recoveryAmount} onChange={(event) => setRecoveryAmount(event.target.value)} aria-label="Recovery amount" inputMode="decimal" placeholder={`Amount in ${state.assetSymbol}`} className="h-11 min-w-0 rounded-lg border-[#d4ded3] bg-white px-3 text-sm" />
+        </div>
+        <Button className="mt-4 h-10 rounded-lg border-[#cbdaca] px-4" variant="outline" disabled={busy || !recoveryRecipient || !recoveryAmount} onClick={() => prepare("recover")}>Review recovery</Button>
+      </div>
+
+      {error && <p role="alert" className="rounded-md bg-[#FFF2F1] p-3 text-sm text-[#8C302B]">{error}</p>}
+      {message && <p aria-live="polite" className="break-all rounded-md bg-[#F7F8F6] p-3 text-sm text-[#17212B]">{message}</p>}
+
+      <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl border-[#d6e0d4] bg-[#fbfcf8] sm:max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pending?.title || "Review owner transaction"}</AlertDialogTitle>
+            <AlertDialogDescription>Check the exact network, vault, amount and destination before your wallet signs.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {pending && <dl className="space-y-3 rounded-lg bg-[#F7F8F6] p-4 text-sm">
+            <div className="flex justify-between gap-3"><dt className="text-[#66737D]">Chain</dt><dd className="font-mono">{state.chainId}</dd></div>
+            <div className="space-y-1"><dt className="text-[#66737D]">Transaction target</dt><dd className="break-all font-mono text-xs">{pending.to}</dd></div>
+            {pending.amount !== undefined && <div className="flex justify-between gap-3"><dt className="text-[#66737D]">Amount / cap</dt><dd className="font-mono">{shortAmount(pending.amount, state.assetDecimals)} {state.assetSymbol}</dd></div>}
+            {pending.recipient && <div className="space-y-1"><dt className="text-[#66737D]">Recipient / spender</dt><dd className="break-all font-mono text-xs">{pending.recipient}</dd></div>}
+            <div className="space-y-1"><dt className="text-[#66737D]">Vault</dt><dd className="break-all font-mono text-xs">{state.vault}</dd></div>
+            <div className="space-y-1"><dt>Asset</dt><dd className="break-all">{state.assetSymbol} · {state.asset}</dd></div>
+            {pending.functionName === "setSpendingCaps" && <><div><dt>Per-payment cap</dt><dd>{shortAmount(pending.args[0], state.assetDecimals)}</dd></div><div><dt>Daily cap</dt><dd>{shortAmount(pending.args[1], state.assetDecimals)}</dd></div></>}
+            {pending.functionName === "revokePayee" && <div className="break-all"><dt>Payee ID</dt><dd>{pending.args[0]}</dd></div>}
+            {pending.functionName === "revoke" && <div><dt>Mandate ID</dt><dd>{String(pending.args[0])}</dd></div>}
+          </dl>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={busy || !pending} onClick={execute}>{busy ? "Waiting…" : "Confirm in wallet"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  )
+}

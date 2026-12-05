@@ -1,0 +1,49 @@
+{
+  "phase": "03",
+  "status": "IN_PROGRESS",
+  "baseRevision": "6b4249f9e32995740e7eabc4e3c3616dfdf8b97e",
+  "workingTreeDirty": true,
+  "recordedAtUtc": "2026-12-05T05:55:08Z",
+  "checks": {
+    "productionBuild": {
+      "status": "PASS",
+      "command": "npm.cmd run build",
+      "observed": "Next.js 16.4.6 production build, TypeScript, and static page generation completed successfully. Owner payment APIs and public verifier routes were included."
+    },
+    "productionRuntime": {
+      "status": "PASS",
+      "command": "npm.cmd run start -- --hostname 127.0.0.1 --port 3000",
+      "observed": "GET /owner returned 200; GET /verify returned 200; owner payment operation GET without an owner session returned 401."
+    },
+    "workerIsolation": {
+      "status": "PASS",
+      "observed": "Signer and relayer health endpoints responded on loopback; unauthenticated operation requests returned 401. Role keys and bearer tokens are distinct, and the root .env contains neither role private key."
+    },
+    "syntaxAndDiff": {
+      "status": "PASS",
+      "observed": "Payment service modules and the payment Route Handler passed node --check; git diff --check reported no whitespace errors."
+    },
+    "automatedTestSuite": {
+      "status": "NOT_RUN",
+      "observed": "No test suite was run during this release-hardening turn."
+    }
+  },
+  "implemented": [
+    "Moved signer and relayer private keys into separate ignored role environment files and started separate authenticated loopback worker processes.",
+    "Persisted signed transaction bytes, relayer sender and nonce before broadcast; retries use the same operation and transaction identity.",
+    "Added same-nonce replacement and RPC-evidence-based dropped reconciliation while retaining submission-unknown when evidence is incomplete.",
+    "Added explicit replaced, dropped, ambiguous, orphaned, and uncertain payment operation display states and verifier explanations.",
+    "Made the root Next.js commands load the repository environment before starting Next and corrected unauthenticated payment status requests to return 401.",
+    "Added the Phase 03 release runbook and this evidence record."
+  ],
+  "pendingReleaseEvidence": [
+    "Owner wallet completes the Phase 03 disposable funding and supplier proof/approval transactions, with receipts and readback.",
+    "Run and record three fresh deployed GuardianVault payment scenarios: exact approved recipient executes, altered recipient is denied without transfer, and request after mandate revocation is denied without transfer.",
+    "Open the hosted HTTPS verifier without a wallet and review actual Phase 03 decisions and movement evidence.",
+    "Independent teammate completes the Phase 03 owner and wallet-free reviewer walkthrough, including keyboard-only confirmation and narrow-screen address/amount review; record reviewer, date, outcomes, and artifacts.",
+    "Keep Phase 02 Gate ID-04 deferred as previously requested."
+  ],
+  "reviewer": null,
+  "transactionsSubmittedByImplementation": [],
+  "releaseDecision": "Not ready for Phase 03 release until pending owner wallet activity and independent reviewer evidence are recorded."
+}

@@ -1,6 +1,8 @@
 # Phase 03 · Build the owner console and public verifier
 
-**Goal.** Allow an owner to complete enrollment, configure and fund the vault, approve an exact payout destination, and revoke, freeze or recover funds. Enable an independent reviewer to verify the ME identity observation and chain decisions without a wallet.
+**Current release status (2026-12-05).** Owner console, payment path, verifier, and isolated signer/relayer implementation are present. Local production build and runtime evidence are recorded in [Phase 03 evidence](../evidence/phases/03.json). Phase 03 is not release-complete: deployed owner wallet transactions, the three payment outcomes, hosted wallet-free review, and independent human walkthrough remain pending. Phase 02 Gate ID-04 stays deferred by the user's instruction.
+
+**Goal.** Allow an owner to complete enrollment, configure and fund the vault, approve an exact payout destination, execute and inspect synthetic-invoice payments, and revoke, freeze or recover funds. Enable an independent reviewer to verify the ME identity observation and chain decisions without a wallet.
 
 **Architecture.** The single Next.js app extends the Gate 1 owner and verifier routes. Owner APIs use authenticated wallet sessions, SQLite and a restricted attester interface. Wallet Client Components submit owner transactions. Public verification is a read-only route group on the same HTTPS host.
 
@@ -57,7 +59,20 @@
 - [ ] Add separate owner confirmations for cap updates, payee and mandate revocation, freeze, unfreeze and recovery. Read current policy after confirmation. Preserve access to recovery when identity or model services are down. Recovery shows exact recipient, amount, current chain and receipt. Show why frozen authority-expanding operations are unavailable.
 - [ ] Run `node --test tests/vault-console.test.mjs` and manually execute the owner workflow against the local deployment or a disposable ME deployment. Record wallet rejects, chain changes, pending confirmations and successful readback.
 
-## Task 03.5 · Verify historical decisions and current authority
+## Task 03.5 · Submit synthetic-invoice payments through the vault
+
+**Files.** `web/app/owner/payments/`, `web/app/api/owner/payment-operations/route.js`, `web/server/payments/`, `web/services/signer/`, `web/services/relayer/`, `web/server/storage.mjs`, `web/shared/typed-data.mjs`.
+
+**Interfaces.** `POST /api/owner/payment-operations` accepts an idempotency key and only payee ID, proposed recipient, exact decimal amount and bounded purpose. It persists a canonical payload hash and queued operation before acknowledging. `GET /api/owner/payment-operations/:operationId` returns the private non-cacheable operation state. Repeating the key and payload, including concurrently or after restart, returns the original operation. Reusing the key with different content returns `409`.
+
+- [ ] Authenticate owner, exact origin, and configured chain/vault. Read live owner, current mandate, signer, supported asset, policy version and active payee/version from chain. Reject invoice/browser attempts to choose agent, mandate, vault, chain, asset, signer, nonce, policy, or relayer.
+- [ ] Build and persist the exact typed intent and request digest from chain authority plus the bounded proposal. Use base-unit integer amounts, a unique nonce and short exclusive deadline. The restricted signer signs persisted operations only and must match the current mandate signer. The distinct relayer broadcasts only `requestPayment` to the fixed vault after validating chain, destination, selector and operation binding. Neither holds owner, vendor-approval or attester authority.
+- [ ] Persist signature/submission/transaction references before acknowledging work. Same-operation retries never sign or submit a second payment. Replacements remain associated with the same operation; a deliberate second payment needs a new ID. Keep invoice prose and key material private.
+- [ ] Reconcile canonical receipt and matching decision/context. Only `PaymentExecuted` means paid. Successful `PaymentDenied` means confirmed no-transfer denial; reverts, duplicate nonce, pending, replacement, drop, orphan and RPC outage stay separate. Verify exact transfer evidence or label it unverified.
+- [ ] Add the three synthetic invoice scenarios on the actual deployed `GuardianVault.requestPayment()` path: exact approved destination executes; same payee ID with altered recipient confirms recipient-mismatch denial and no transfer; a fresh request after mandate revocation confirms revoked-mandate denial. Use fresh operation IDs and nonces and expose copyable verifier links.
+- [ ] Do not require a model in Phase 03. Any later model only proposes payee, recipient, amount and purpose; the operation service fixes all authority fields and the contract remains the payment decision point.
+
+## Task 03.6 · Verify historical decisions and current authority
 
 **Files.** `web/app/verify/mandates/[agentId]/page.tsx`, `web/app/verify/decisions/[txHash]/page.tsx`, `web/app/api/verify/config/route.ts`, `web/app/api/verify/mandates/[agentId]/route.ts`, `web/app/api/verify/decisions/[txHash]/route.ts`, `web/server/verification/receipt.mjs`, `web/server/verification/mandate.mjs`, `tests/verifier.test.mjs`, `tests/integration/same-block.test.mjs`.
 

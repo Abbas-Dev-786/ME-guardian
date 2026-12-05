@@ -43,6 +43,7 @@ export async function GET() {
       {
         origin: config.origin,
         chainId: config.chainId,
+        confirmations: config.confirmations,
         checkpoint: { number: result.number, hash: result.hash },
       },
       { headers: { "Cache-Control": "no-store" } }
