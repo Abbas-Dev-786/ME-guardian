@@ -1,0 +1,41 @@
+{
+  "phase": "02",
+  "check": "local-contract-and-web-verification",
+  "status": "PASS",
+  "revision": "82c2108a3e34cbc09606ec2911c6ca53387680fc+dirty",
+  "startedAtUtc": "2026-12-04T09:54:30Z",
+  "completedAtUtc": "2026-12-04T15:04:02.605Z",
+  "command": "forge fmt --root contracts --check; forge lint --root contracts --deny warnings; forge build --root contracts; forge test --root contracts -vv; forge test --root contracts --match-contract GuardianVaultInvariantTest --fuzz-seed 0x1234 -vv; npm.cmd run check; node web/scripts/export-abi.mjs",
+  "exitCode": 0,
+  "environment": "local",
+  "expected": "All contract and web checks pass, the invariant handler exercises success and denial, and ABI export is reproducible.",
+  "observed": "Forge formatting and lint passed. Foundry passed 58 tests across seven suites; the expanded handler varied payee activation, issuer rotation/quarantine, caller, amounts, time, policy, freeze, recovery, and mandate revocation. Its seeded campaign passed 32 runs and 1,024 calls with seed 0x1234 and zero reverts. npm run check passed formatting, ESLint, both TypeScript checks, and 32 Node tests. Two ABI exports produced identical SHA-256 hashes. Compiler emitted pinned OpenZeppelin ECDSA identifier and local absolute-path metadata warnings. The deployment helper links registries and initializes the issuer before vault deployment. The restartable Phase 02 deployment and live-smoke runners passed ESLint, TypeScript, and formatting checks; live chain execution is queued for owner approval. Follow-up verification after fixing the Phase 02 smoke runner's six-transaction relayer fee reserve and case-insensitive mined-transaction address checks: npm run check passed formatting, ESLint, both TypeScript checks, and all 32 Node tests. Final follow-up after adding receipt-based Phase 02 resume handling and ME Hub's no-trace zero-movement verification: npm run check passed formatting, ESLint, both TypeScript checks, and all 32 Node tests. The completed live smoke then verified all four denial codes, unauthorized recovery revert, issuer epoch rotation/quarantine, and fresh epoch enrollment.",
+  "toolVersions": {
+    "solc": "0.8.39",
+    "node": "24.21.0",
+    "viem": "2.58.8"
+  },
+  "abiSha256": {
+    "AgentPassportRegistry.json": "35715850A9C380C18FC857FF25E47A2239DA101A6984FF6900899904A0280A33",
+    "build.json": "6913255590B6C023B8C125C29DF30D32C1E08BEAD54DDA746675FBB4A2C48794",
+    "GuardianVault.json": "F285C14DED36EEE42EA9517EF7BC1CC0C2C39B3C72DD8C7034FD5630860A6FEE",
+    "IdentityAttestationRegistry.json": "4325E1968551CCD5577B578BC4713A077762C74201C445C21103EB2FD48BD00F"
+  },
+  "artifactRefs": [
+    "../web/shared/abi/AgentPassportRegistry.json",
+    "../web/shared/abi/GuardianVault.json",
+    "../web/shared/abi/IdentityAttestationRegistry.json",
+    "../web/shared/abi/build.json",
+    "../web/shared/reason-codes.json",
+    "../contracts/test/AgentPassportRegistry.t.sol",
+    "../contracts/test/GuardianVault.t.sol",
+    "../contracts/test/invariant/GuardianVaultInvariant.t.sol",
+    "../web/scripts/deploy-core.mjs",
+    "../web/scripts/phase02-smoke.mjs",
+    "../web/scripts/lib/custody.mjs",
+    "../web/scripts/lib/deploy.mjs",
+    "../web/scripts/lib/enrollment.mjs",
+    "../docs/testnet-setup.md"
+  ],
+  "scopeDecision": "Gate 1 ID-04 remains NOT RUN and Phase 01 status is unchanged."
+}

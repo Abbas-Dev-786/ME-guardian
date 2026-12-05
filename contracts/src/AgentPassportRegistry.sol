@@ -35,7 +35,7 @@ contract AgentPassportRegistry is ReentrancyGuard {
     event AgentRevoked(uint256 indexed agentId);
 
     constructor(address registry) {
-        if (registry == address(0)) revert InvalidMandate();
+        if (registry == address(0) || registry.code.length == 0) revert InvalidMandate();
         identityRegistry = IdentityAttestationRegistry(registry);
     }
 

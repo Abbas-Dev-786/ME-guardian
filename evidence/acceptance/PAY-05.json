@@ -1,0 +1,25 @@
+{
+  "id": "PAY-05",
+  "tier": "P0",
+  "owner": "Chain lead",
+  "status": "PASS",
+  "scope": "Phase 02 local contract obligations only; does not certify current-build live execution or Phase 03 UI completion",
+  "revision": "dc576019e6592f50e40ff872d708fc7d1ec8fdfd",
+  "recordedAtUtc": "2026-12-04T16:06:18.394Z",
+  "command": "forge test --root contracts --fuzz-seed 0x1234 -vv",
+  "exitCode": 0,
+  "environment": "local",
+  "expected": "Vault denies because signed proposed address differs from stored approved address.",
+  "observed": "Named tests passed with assertions recorded in their sources.",
+  "tests": [
+    "contracts/test/GuardianVault.t.sol#test_payeeVersionAndRecipientAreBoundToStoredDestination"
+  ],
+  "artifactRefs": [
+    "evidence/runs/phase02-closeout/forge-tests.txt",
+    "web/shared/abi/build.json"
+  ],
+  "historicalLiveEvidence": {
+    "artifactRef": "evidence/runs/a7b856f7-a215-423a-9339-793bf7129714/phase02-live-smoke.json",
+    "scope": "Previous deployment only; corrected runtime awaits owner-signed deployment and smoke."
+  }
+}

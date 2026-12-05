@@ -59,8 +59,15 @@ export function WalletChallenge() {
       const configResponse = await fetch("/api/owner/challenges", {
         cache: "no-store",
       })
-      if (!configResponse.ok) throw new Error("Identity service unavailable.")
+      if (!configResponse.ok)
+        throw new Error(
+          "ME Hub checkpoint unavailable. Make sure the local owner console is running and retry."
+        )
       const config = await configResponse.json()
+      if (window.location.origin !== config.origin)
+        throw new Error(
+          `Open the owner page at ${config.origin}; wallet sessions are bound to that exact origin.`
+        )
       const accounts = await wallet.request({ method: "eth_requestAccounts" })
       if (!accounts?.[0]) {
         throw new Error(

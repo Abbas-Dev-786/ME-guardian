@@ -1,0 +1,27 @@
+{
+  "phase": "02",
+  "status": "PASS",
+  "revision": "82c2108a3e34cbc09606ec2911c6ca53387680fc+dirty",
+  "startedAtUtc": "2026-12-04T08:21:50Z",
+  "completedAtUtc": "2026-12-04T15:00:33.725Z",
+  "reviewer": "Pending",
+  "checkIds": {
+    "local-contract-and-web-verification": "PASS",
+    "live-core-deployment": "PASS",
+    "live-payment-smoke": "PASS"
+  },
+  "artifactRefs": [
+    "phases/02-build.json",
+    "phases/02-verification.json",
+    "../contracts/src/PolicyChecks.sol",
+    "../web/shared/reason-codes.json",
+    "../web/scripts/phase02-smoke.mjs",
+    "../docs/testnet-setup.md",
+    "runs/769b6f18-8a00-449d-936a-f4417f232081/phase02-live-deployment.json",
+    "runs/a7b856f7-a215-423a-9339-793bf7129714/phase02-live-smoke.json"
+  ],
+  "scopeDecisions": [
+    "Proceeding with Phase 02 at the user's direction while Gate 1 ID-04 remains NOT RUN. Phase 01 status is unchanged."
+  ],
+  "updatedAtUtc": "2026-12-04T15:00:33.725Z"
+}

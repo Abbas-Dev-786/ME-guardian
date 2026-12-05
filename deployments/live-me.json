@@ -3,85 +3,103 @@
   "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
   "contracts": {
     "IdentityAttestationRegistry": {
-      "address": "0x2a17d55F10fD19c4bFF866555E6eB1453f1205B6",
+      "address": "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0",
       "constructorArgs": [
         "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
       ],
       "compiler": "0.8.39+commit.ce47f2c8",
       "evmVersion": "paris",
-      "sourceHash": "0xcf720212b64222e01e1c27caae1a087607cb8985d37cea3799dc94f65caf5a9f",
-      "artifactBytecodeHash": "0x69a6321b92f3386eb148196171e7d706d256b5f7d7b7214bc62bf7b2839895cb",
-      "creationDataHash": "0xcc314314e81388e4b801dca6750018740c61c5be18b465d3937089e5b68684d3",
-      "runtimeHash": "0x8a90c72b4382d7f55c1eb9bae21952513f1a8351a2eff2ddf62ab6e09cffeb3b",
+      "sourceHash": "0x5f4399018a9383551e4ceb6a7cce6fe54b57d94d05c7160fb640c908c93bc266",
+      "artifactBytecodeHash": "0x66e7ffde77b5852020c69ea7e11aeb314ac4244777e988bed0c3e936a8c4c559",
+      "creationDataHash": "0xc7fd3ee42485a02567485bf6015cb2ca6e02f69fb10882a48bbf70f58401c62c",
+      "runtimeHash": "0x3b65a7d85a1da10318be2b283012dd7d4423deae49dd3d149ec3a10d5e58146b",
       "receipt": {
-        "hash": "0xf42cdd21be7983d66e66c2e972e9c4b545facbdd1d02e20e5687f04ab1aced27",
+        "hash": "0xe807c01aeef7b09b4ee4387f48315a0bf4fcbc14634e8f68832ab7b7210b3c0a",
         "status": "success",
-        "blockNumber": "5647134",
-        "blockHash": "0x10fa3ec48ba34b18a3eea002a383a95f850a695fc887fb63932d32185af69609",
+        "blockNumber": "5670372",
+        "blockHash": "0x2b48318a6791ac049ac12b89d18c1c82379106fe9c6040fa65e0f0dad51e9b0e",
         "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
         "to": null,
-        "gasUsed": "2563075",
+        "gasUsed": "2620266",
         "effectiveGasPrice": "7"
       }
     },
     "AgentPassportRegistry": {
-      "address": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+      "address": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
       "constructorArgs": [
-        "0x2a17d55F10fD19c4bFF866555E6eB1453f1205B6"
+        "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0"
       ],
       "compiler": "0.8.39+commit.ce47f2c8",
       "evmVersion": "paris",
-      "sourceHash": "0x78d8c57ea183cbd228bf8dfa0dc2b2c7d27edc1e733cee6d470f2fdf8f5c26a3",
-      "artifactBytecodeHash": "0xfec096435bc4503387d73fc9493d23a2177331f93156a546285905767f9776f2",
-      "creationDataHash": "0xd14afebbd548f87331b44a1f570d7885a426f4001219e874567b16348b30a0a3",
-      "runtimeHash": "0x4a4f1695174c790b405e38c4bb29aa04729088e4323babfd8b66e78304ce274f",
+      "sourceHash": "0x83ac91d88256d30ec5b6ccd0c71651d97ed1e5971d295a1d268c63907d64c646",
+      "artifactBytecodeHash": "0x9934c4d9b1c32bf90433eb5e6bf7568109aae12a7eb6c276ffd0f8e6f836c953",
+      "creationDataHash": "0x5c430039ef8db4e5c830b87e2029883405f00c5b5ac7757e222da8220609482e",
+      "runtimeHash": "0x20d2535871e36da5fc53df0bdfe42d0a8c0ffe764c5ff9f5ab672730c3c0012e",
       "receipt": {
-        "hash": "0x62ab072341ce91ac5487e6c822550eb383326e1313ca1192f4aa90bcb15f96d1",
+        "hash": "0xd76b3ea2593e9bfe8fe908aa9b36b0c09bfdde39fd9638942593ff22820ff214",
         "status": "success",
-        "blockNumber": "5651166",
-        "blockHash": "0x0f6af54623fb7af0cae6ac659f3db0b440450f8bb4ee21c44595df1d19193471",
+        "blockNumber": "5670375",
+        "blockHash": "0x4b882f08de22c347601aaba1a0c37f003ab17327cb9a194f13b39f8126a6f553",
         "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
         "to": null,
-        "gasUsed": "1389199",
+        "gasUsed": "1392396",
         "effectiveGasPrice": "7"
       }
     },
     "GuardianVault": {
-      "address": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+      "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
       "constructorArgs": [
         "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
-        "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
+        "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
         "0x0000000000000000000000000000000000000000"
       ],
       "compiler": "0.8.39+commit.ce47f2c8",
       "evmVersion": "paris",
-      "sourceHash": "0x205cbde5a98c6e9096e31e888e6758ddba798b6dee4d3eec8c9892b60f584e8e",
-      "artifactBytecodeHash": "0x6d21247b0efba16ace2549e0cb48858a9a4f9c9521cb34822e7f619f514e2d50",
-      "creationDataHash": "0x70d0e924894a845b950b0db418a5ed4afbcf5a700151b1a9f2fca010a3fb0770",
-      "runtimeHash": "0xdefd9ee20c3d6512bdcc470feb015fb275387867be8ff42efba8a057a47e9e01",
+      "sourceHash": "0x4d7f88de5578328dae0370744ded84001b4aae556393bb69c8d1925dc7be896a",
+      "artifactBytecodeHash": "0x9f495bc93488b209e1934f68a3713ef11fb0599ddb0e65366ba530e2498231fc",
+      "creationDataHash": "0x5cee40a20124d1a706ee7b897204fa44dbe955aa05e50383c2a29d859f6acb3a",
+      "runtimeHash": "0xd326e3c52f046155f5ba6c109c34f68683421dea430164e77557d758f059cff2",
       "receipt": {
-        "hash": "0x3aa40c29d6a9be1e983b573857d7e9968c9ed225b20c0b98ac638080be4143d5",
+        "hash": "0x620713d6def4df167ff2c1fd5061ea48035f9e351e6df62bc7f1f9252413df5b",
         "status": "success",
-        "blockNumber": "5651292",
-        "blockHash": "0x487bc9906ac172a38eb217b72085b661fd4f2813da621761495c88b50a904e03",
+        "blockNumber": "5670384",
+        "blockHash": "0x5b67bb682c907c077e9a942b358e6c3adec71dc314e18bead81a9d269b024afe",
         "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
         "to": null,
-        "gasUsed": "3044256",
+        "gasUsed": "3099282",
         "effectiveGasPrice": "7"
       }
     }
   },
-  "identityRegistry": "0x2a17d55F10fD19c4bFF866555E6eB1453f1205B6",
-  "passportRegistry": "0x2cA8483FCd80f0679A7B674Bc226FCc0220974e0",
-  "vault": "0x3e980589761DcB3C91C7C1bf1A4590d34457458D",
+  "identityRegistry": "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0",
+  "passportRegistry": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
   "probe": {
-    "hash": "0x9eaa9aaab64d544148402d9eecccf347e8eeb2b694637f08d475facd3f615131",
+    "hash": "0xb7467151f86dcab847bf6b3bb9a786843dd34c0026dfbdd8e4693d67de309b3e",
     "status": "success",
-    "blockNumber": "5651405",
-    "blockHash": "0xdafbedc3322da1d7ab38bbd0cbaef74ee3a480f7ad4c4a6861204ac311a8f7a0",
+    "blockNumber": "5670378",
+    "blockHash": "0x31190c4eef46babe2aec941297aedc7df20c1d42b02ba7470c8c364c857e97da",
     "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
-    "to": "0x2a17d55f10fd19c4bff866555e6eb1453f1205b6",
-    "gasUsed": "44329",
+    "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+    "gasUsed": "48085",
     "effectiveGasPrice": "7"
-  }
+  },
+  "issuer": {
+    "id": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+    "signer": "0x27D0079573b4Ba532a5f3Ac7a7412Ee826803fD3",
+    "epoch": "2",
+    "rotation": {
+      "hash": "0x9a222f2003e7379f8392dd531e74be3bc57e8dd9d6799bf9c757dff577d749d2",
+      "status": "success",
+      "blockNumber": "5678798",
+      "blockHash": "0x6d305c68574f49a54ef156f8ba379403bd59eed7d86a53a349185f3dabdc31a8",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+      "gasUsed": "30757",
+      "effectiveGasPrice": "7"
+    }
+  },
+  "vault": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+  "deploymentPhase": "02",
+  "revision": "a82041ae207ef6ce6faf414d8e21faf0e48c6bbe",
+  "labelPrefix": "Phase 02 0x0d8498c564b506c0378631bbddfe1ee647123b5a8c57a25468f88be9154124de "
 }

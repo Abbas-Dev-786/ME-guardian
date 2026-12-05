@@ -181,67 +181,75 @@ export function read(
   })
 }
 
-export async function deployContracts(ctx) {
+async function deployOne(ctx, manifest, key, labelPrefix) {
   const { artifacts, owner, client } = ctx
-  const manifest = { chainId: ctx.config.chainId, owner, contracts: {} }
-  for (const [key, name] of Object.entries(contractNames)) {
-    const args =
-      key === "identityRegistry"
-        ? [owner]
-        : key === "passportRegistry"
-          ? [manifest.identityRegistry]
-          : [owner, manifest.passportRegistry, zeroAddress]
-    const artifact = artifacts[key]
-    const data = encodeDeployData({
-      abi: artifact.abi,
-      bytecode: artifact.bytecode.object,
-      args,
-    })
-    const receipt = await ownerTransaction(ctx, "Deploy " + name, { data })
-    const address = getAddress(receipt.contractAddress)
-    const runtime = await client.getCode({
-      address,
-      blockNumber: receipt.blockNumber,
-    })
-    if (
-      !runtimeMatches(artifact, runtime) ||
-      !runtimeMatches(artifact, await client.getCode({ address }))
-    )
-      throw new Error(name + " runtime mismatch")
-    manifest[key] = address
-    manifest.contracts[name] = {
-      address,
-      constructorArgs: args,
-      compiler: artifact.metadata.compiler.version,
-      evmVersion: artifact.metadata.settings.evmVersion,
-      sourceHash: Object.entries(artifact.metadata.sources).find(([path]) =>
-        path.endsWith("src/" + name + ".sol")
-      )?.[1].keccak256,
-      artifactBytecodeHash: keccak256(artifact.bytecode.object),
-      creationDataHash: keccak256(data),
-      runtimeHash: keccak256(runtime),
-      receipt: summary(receipt),
-    }
+  const name = contractNames[key]
+  const args =
+    key === "identityRegistry"
+      ? [owner]
+      : key === "passportRegistry"
+        ? [manifest.identityRegistry]
+        : [owner, manifest.passportRegistry, zeroAddress]
+  const artifact = artifacts[key]
+  const data = encodeDeployData({
+    abi: artifact.abi,
+    bytecode: artifact.bytecode.object,
+    args,
+  })
+  const receipt = await ownerTransaction(ctx, labelPrefix + "Deploy " + name, {
+    data,
+  })
+  const address = getAddress(receipt.contractAddress)
+  const runtime = await client.getCode({
+    address,
+    blockNumber: receipt.blockNumber,
+  })
+  if (
+    !runtimeMatches(artifact, runtime) ||
+    !runtimeMatches(artifact, await client.getCode({ address }))
+  )
+    throw new Error(name + " runtime mismatch")
+  manifest[key] = address
+  manifest.contracts[name] = {
+    address,
+    constructorArgs: args,
+    compiler: artifact.metadata.compiler.version,
+    evmVersion: artifact.metadata.settings.evmVersion,
+    sourceHash: Object.entries(artifact.metadata.sources).find(([path]) =>
+      path.endsWith("src/" + name + ".sol")
+    )?.[1].keccak256,
+    artifactBytecodeHash: keccak256(artifact.bytecode.object),
+    creationDataHash: keccak256(data),
+    runtimeHash: keccak256(runtime),
+    receipt: summary(receipt),
   }
-  const { identityRegistry, passportRegistry, vault } = manifest
-  const fields = await Promise.all([
+}
+
+export async function deployContracts(
+  ctx,
+  { labelPrefix = "", beforeVault } = {}
+) {
+  const { owner } = ctx
+  const manifest = { chainId: ctx.config.chainId, owner, contracts: {} }
+  await deployOne(ctx, manifest, "identityRegistry", labelPrefix)
+  await deployOne(ctx, manifest, "passportRegistry", labelPrefix)
+  const { identityRegistry, passportRegistry } = manifest
+  const [admin, passportIdentity] = await Promise.all([
     read(ctx, "identityRegistry", identityRegistry, "admin"),
     read(ctx, "passportRegistry", passportRegistry, "identityRegistry"),
-    read(ctx, "vault", vault, "owner"),
-    read(ctx, "vault", vault, "passportRegistry"),
-    read(ctx, "vault", vault, "supportedAsset"),
   ])
-  if (
-    fields.join() !==
-    [owner, identityRegistry, owner, passportRegistry, zeroAddress].join()
+  if (admin !== owner || passportIdentity !== identityRegistry)
+    throw new Error("Deployed registry constructors differ")
+  const receipt = await ownerTransaction(
+    ctx,
+    labelPrefix + "Link passport registry",
+    {
+      to: identityRegistry,
+      data: calldata(ctx, "identityRegistry", "setPassportRegistry", [
+        passportRegistry,
+      ]),
+    }
   )
-    throw new Error("Deployed immutable values differ")
-  const receipt = await ownerTransaction(ctx, "Link passport registry", {
-    to: identityRegistry,
-    data: calldata(ctx, "identityRegistry", "setPassportRegistry", [
-      passportRegistry,
-    ]),
-  })
   if (
     (await read(
       ctx,
@@ -254,5 +262,16 @@ export async function deployContracts(ctx) {
   )
     throw new Error("Passport registry link was not observed")
   manifest.probe = summary(receipt)
+  if (beforeVault) await beforeVault({ ctx, manifest })
+
+  await deployOne(ctx, manifest, "vault", labelPrefix)
+  const { vault } = manifest
+  const fields = await Promise.all([
+    read(ctx, "vault", vault, "owner"),
+    read(ctx, "vault", vault, "passportRegistry"),
+    read(ctx, "vault", vault, "supportedAsset"),
+  ])
+  if (fields.join() !== [owner, passportRegistry, zeroAddress].join())
+    throw new Error("Deployed vault immutable values differ")
   return manifest
 }

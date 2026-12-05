@@ -1,0 +1,18 @@
+[
+  {
+    "Hash": "35715850A9C380C18FC857FF25E47A2239DA101A6984FF6900899904A0280A33",
+    "Path": "web/shared/abi/AgentPassportRegistry.json"
+  },
+  {
+    "Hash": "8CFA2CCCFA310F71F77C8412D5C4CAAB57FAD34262D9E4A530BC0678934D6507",
+    "Path": "web/shared/abi/build.json"
+  },
+  {
+    "Hash": "F285C14DED36EEE42EA9517EF7BC1CC0C2C39B3C72DD8C7034FD5630860A6FEE",
+    "Path": "web/shared/abi/GuardianVault.json"
+  },
+  {
+    "Hash": "4325E1968551CCD5577B578BC4713A077762C74201C445C21103EB2FD48BD00F",
+    "Path": "web/shared/abi/IdentityAttestationRegistry.json"
+  }
+]

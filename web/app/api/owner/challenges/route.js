@@ -41,6 +41,7 @@ export async function GET() {
     }
     return Response.json(
       {
+        origin: config.origin,
         chainId: config.chainId,
         checkpoint: { number: result.number, hash: result.hash },
       },
@@ -48,7 +49,7 @@ export async function GET() {
     )
   } catch {
     return Response.json(
-      { error: "Identity service unavailable" },
+      { error: "ME Hub checkpoint unavailable" },
       { status: 503 }
     )
   }

@@ -55,9 +55,18 @@ export function GateTransaction({ wallet, address }) {
     setBusy(true)
     setMessage("")
     try {
-      const config = await (
-        await fetch("/api/owner/challenges", { cache: "no-store" })
-      ).json()
+      const configResponse = await fetch("/api/owner/challenges", {
+        cache: "no-store",
+      })
+      if (!configResponse.ok)
+        throw new Error(
+          "ME Hub checkpoint unavailable. Restart the owner console and retry."
+        )
+      const config = await configResponse.json()
+      if (window.location.origin !== config.origin)
+        throw new Error(
+          `Open the owner page at ${config.origin}; wallet sessions are bound to that exact origin.`
+        )
       await verifyWalletNetwork(wallet, config.chainId, config.checkpoint)
       const [current] = await wallet.request({ method: "eth_accounts" })
       if (
@@ -88,7 +97,7 @@ export function GateTransaction({ wallet, address }) {
     }
   }
   return (
-    <section aria-label="Phase 1 transactions" className="space-y-3">
+    <section aria-label="Owner transactions" className="space-y-3">
       {row && (
         <>
           <h2 className="font-semibold">{row.label}</h2>
