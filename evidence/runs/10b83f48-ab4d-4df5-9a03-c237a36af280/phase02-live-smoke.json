@@ -1,0 +1,871 @@
+{
+  "phase": "02",
+  "check": "live-core-smoke",
+  "status": "PASS",
+  "revision": "a82041ae207ef6ce6faf414d8e21faf0e48c6bbe",
+  "sourceDirty": true,
+  "deploymentRevision": "a82041ae207ef6ce6faf414d8e21faf0e48c6bbe",
+  "verifiedContracts": {
+    "IdentityAttestationRegistry": {
+      "address": "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0",
+      "constructorArgs": [
+        "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x5f4399018a9383551e4ceb6a7cce6fe54b57d94d05c7160fb640c908c93bc266",
+      "artifactBytecodeHash": "0x66e7ffde77b5852020c69ea7e11aeb314ac4244777e988bed0c3e936a8c4c559",
+      "creationDataHash": "0xc7fd3ee42485a02567485bf6015cb2ca6e02f69fb10882a48bbf70f58401c62c",
+      "runtimeHash": "0x3b65a7d85a1da10318be2b283012dd7d4423deae49dd3d149ec3a10d5e58146b",
+      "receipt": {
+        "hash": "0xe807c01aeef7b09b4ee4387f48315a0bf4fcbc14634e8f68832ab7b7210b3c0a",
+        "status": "success",
+        "blockNumber": "5670372",
+        "blockHash": "0x2b48318a6791ac049ac12b89d18c1c82379106fe9c6040fa65e0f0dad51e9b0e",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "2620266",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "AgentPassportRegistry": {
+      "address": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+      "constructorArgs": [
+        "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x83ac91d88256d30ec5b6ccd0c71651d97ed1e5971d295a1d268c63907d64c646",
+      "artifactBytecodeHash": "0x9934c4d9b1c32bf90433eb5e6bf7568109aae12a7eb6c276ffd0f8e6f836c953",
+      "creationDataHash": "0x5c430039ef8db4e5c830b87e2029883405f00c5b5ac7757e222da8220609482e",
+      "runtimeHash": "0x20d2535871e36da5fc53df0bdfe42d0a8c0ffe764c5ff9f5ab672730c3c0012e",
+      "receipt": {
+        "hash": "0xd76b3ea2593e9bfe8fe908aa9b36b0c09bfdde39fd9638942593ff22820ff214",
+        "status": "success",
+        "blockNumber": "5670375",
+        "blockHash": "0x4b882f08de22c347601aaba1a0c37f003ab17327cb9a194f13b39f8126a6f553",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "1392396",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "GuardianVault": {
+      "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+      "constructorArgs": [
+        "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+        "0x0000000000000000000000000000000000000000"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x4d7f88de5578328dae0370744ded84001b4aae556393bb69c8d1925dc7be896a",
+      "artifactBytecodeHash": "0x9f495bc93488b209e1934f68a3713ef11fb0599ddb0e65366ba530e2498231fc",
+      "creationDataHash": "0x5cee40a20124d1a706ee7b897204fa44dbe955aa05e50383c2a29d859f6acb3a",
+      "runtimeHash": "0xd326e3c52f046155f5ba6c109c34f68683421dea430164e77557d758f059cff2",
+      "receipt": {
+        "hash": "0x620713d6def4df167ff2c1fd5061ea48035f9e351e6df62bc7f1f9252413df5b",
+        "status": "success",
+        "blockNumber": "5670384",
+        "blockHash": "0x5b67bb682c907c077e9a942b358e6c3adec71dc314e18bead81a9d269b024afe",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "3099282",
+        "effectiveGasPrice": "7"
+      }
+    }
+  },
+  "startedAtUtc": "2026-12-05T03:34:01.161Z",
+  "completedAtUtc": "2026-12-05T03:40:40.752Z",
+  "command": "node --env-file-if-exists=.env web/scripts/phase02-smoke.mjs",
+  "exitCode": 0,
+  "environment": "live-me",
+  "chainId": 400,
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "vault": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+  "asset": "native",
+  "evidence": {
+    "enrollment": {
+      "agentId": "1",
+      "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "issuer": "0x310b81F91b7367411bE649A0e7442542C539E53c",
+      "claimHash": "0x02f3b1b6fb396979138b83eb9bb6394c0e827587ebb936564660e09be0caff2a",
+      "observation": {
+        "status": "associated",
+        "checkedAt": "2026-12-05T03:34:05.858Z",
+        "method": "getMeIdByAddress",
+        "network": "testnet",
+        "layer": "hub",
+        "evidenceDigest": "0x7c697637a99b38a177ddc4200f2afb5e38de016a64d29beb6b277f52cf7d0c2b",
+        "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+      },
+      "receipt": {
+        "hash": "0x6ffa48016db4439c7a0988a9925532295ac80f6db61b3b0ba9549bec568bef43",
+        "status": "success",
+        "blockNumber": "5678752",
+        "blockHash": "0x0cf7e630c2bf3520abc7f9182e6f69b824b848bbbe045250180723f630d7948b",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x55d83083fb076aa5cad2954eb3440f18f1d8ac1f",
+        "gasUsed": "406885",
+        "effectiveGasPrice": "7"
+      },
+      "rotation": null,
+      "revocation": {
+        "hash": "0x0a83a401e2ea7759ae1f4b0a5b788fe5f7ee95ce7133f0cf92d629f34b314342",
+        "status": "success",
+        "blockNumber": "5678746",
+        "blockHash": "0x5eeb6da201fb2e044b13b6ce922219921ad672b91492688d64dd9919e599b3e6",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+        "gasUsed": "49964",
+        "effectiveGasPrice": "7"
+      },
+      "negativeProbes": {
+        "invalidSigner": {
+          "method": "eth_call",
+          "blockNumber": "5678752",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x85bdc788820ef6e9613c46be3e7ea4eceb63a36ac863260e8b6a538c6bc2553d",
+          "revert": "InvalidClaim"
+        },
+        "replay": {
+          "method": "eth_call",
+          "blockNumber": "5678752",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x412cf439ccc910a0240ac75afab3552f7246dd77799f40cc33ab43b7195a5f23",
+          "revert": "InvalidClaim"
+        },
+        "expired": {
+          "method": "eth_call",
+          "blockNumber": "5678752",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0xb51b055229cacccf01abead4bee442c55642e93091886925a759ed717afc3a7c",
+          "revert": "InvalidClaim"
+        },
+        "revoked": {
+          "method": "eth_call",
+          "blockNumber": "5678752",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x8c55f34326aa1da91e9e483357864e5f278754faa100fac8eaa716bd8d8ebd4d",
+          "revert": "InvalidClaim"
+        }
+      }
+    },
+    "deposit": {
+      "funding": "Configured owner wallet on ME Hub testnet",
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "1000000000000000",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x3d68fc8cc642f5bb3fdf64913c57295a773131c188057c9fb4e136416e3721da",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678755",
+          "hash": "0x0ae7512869961249837b89541e4126de3f1cea16c84bdd38962c6979e785aea6"
+        },
+        "after": {
+          "number": "5678756",
+          "hash": "0x3d68fc8cc642f5bb3fdf64913c57295a773131c188057c9fb4e136416e3721da",
+          "transactions": [
+            "0x2c05264e474156bbba929238e9efb5c307d5c3daafe056fd3b25dbe26d357bab"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+            "pre": "1999499490000000000",
+            "post": "1998499480000000000",
+            "delta": "-1000010000000000"
+          },
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "0",
+            "post": "1000000000000000",
+            "delta": "1000000000000000"
+          }
+        ],
+        "receipt": {
+          "hash": "0x2c05264e474156bbba929238e9efb5c307d5c3daafe056fd3b25dbe26d357bab",
+          "status": "success",
+          "blockNumber": "5678756",
+          "blockHash": "0x3d68fc8cc642f5bb3fdf64913c57295a773131c188057c9fb4e136416e3721da",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "21318",
+          "effectiveGasPrice": "7"
+        }
+      }
+    },
+    "payoutRelayerTopUp": "60000000000",
+    "approvedPayment": {
+      "agentId": "1",
+      "policy": {
+        "hash": "0x5328c8b8e634b3fb89a860b99cfc65b2044cd12e31bd3fb5dc46f171ad03aa00",
+        "status": "success",
+        "blockNumber": "5678763",
+        "blockHash": "0x30b446a5742e61dcb945637e753a6c989ffeba55669ae47d39851500555b56eb",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+        "gasUsed": "74074",
+        "effectiveGasPrice": "7"
+      },
+      "approval": {
+        "hash": "0xdf31dbc6cc68faa28314dd2e48a5760041ab63aa0b18cd32107bdf8c35c05a79",
+        "status": "success",
+        "blockNumber": "5678766",
+        "blockHash": "0x2c7f9be99c34ba63ac30bd877fe8cf101f1112416cb9be88d2e65bf719b4949b",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+        "gasUsed": "73713",
+        "effectiveGasPrice": "7"
+      },
+      "relayerFunding": {
+        "hash": "0xacc6747cb6a46130d9ddd71b203674bc9b0da1d1f0c0a8bda9fe3c8e9905b122",
+        "status": "success",
+        "blockNumber": "5678769",
+        "blockHash": "0xbc86e83409a7798a40e7018d80f232ccc59e3462fc450ba2d1a0d7f56de91d07",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "gasUsed": "21000",
+        "effectiveGasPrice": "7"
+      },
+      "intentDigest": "0x52b99316c04f8e17055c2788cdc6d3b60274120dbb23722e266594deabf1ba48",
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "250000000000000",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x3772fe0090313124e30a93b765ab9e36f03435bcd437a234a9ad238785822896",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678769",
+          "hash": "0xbc86e83409a7798a40e7018d80f232ccc59e3462fc450ba2d1a0d7f56de91d07"
+        },
+        "after": {
+          "number": "5678770",
+          "hash": "0x3772fe0090313124e30a93b765ab9e36f03435bcd437a234a9ad238785822896",
+          "transactions": [
+            "0x1c1eba28cd1f0db2ce6443905dee0216da46cf95985541128b242e7a8f0ec610"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "1000000000000000",
+            "post": "750000000000000",
+            "delta": "-250000000000000"
+          },
+          {
+            "address": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+            "pre": "0",
+            "post": "250000000000000",
+            "delta": "250000000000000"
+          }
+        ],
+        "receipt": {
+          "hash": "0x1c1eba28cd1f0db2ce6443905dee0216da46cf95985541128b242e7a8f0ec610",
+          "status": "success",
+          "blockNumber": "5678770",
+          "blockHash": "0x3772fe0090313124e30a93b765ab9e36f03435bcd437a234a9ad238785822896",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "171281",
+          "effectiveGasPrice": null
+        }
+      }
+    },
+    "recipientMismatchDenial": {
+      "reasonCode": 10,
+      "consumedNonce": "2421113172401514586157797040757505016934470516266185643179",
+      "intentDigest": "0x9f46adcd4aae8fe92d74da7c02dcfcf7e592e10e8c080289dab85482d7789a23",
+      "context": {
+        "requestHash": "0x9f46adcd4aae8fe92d74da7c02dcfcf7e592e10e8c080289dab85482d7789a23",
+        "payeeId": "0x51f4c482b2d2a01ee226a67eca89892a5e191db9c951d2a5672526bf4ed3ad6f",
+        "recordedPayout": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+        "payeeVersion": "1",
+        "payeeActive": true,
+        "policyVersion": "2"
+      },
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0xeb4b00db3782340ddb53ad1e2c145c9bfb1b7d03faabc9067103d9dc9ab167a8",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678773",
+          "hash": "0x715ff74ac55ceed6a26e48fd5451d629f66b1b7ef72527c3d16e5f4e1e09403a"
+        },
+        "after": {
+          "number": "5678774",
+          "hash": "0xeb4b00db3782340ddb53ad1e2c145c9bfb1b7d03faabc9067103d9dc9ab167a8",
+          "transactions": [
+            "0x29834e7979f4d342aca8f28edee3f28bea76329f0d2c0e79ae8c60c1beeab519"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "750000000000000",
+            "post": "750000000000000",
+            "delta": "0"
+          },
+          {
+            "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+            "pre": "1998499360000000000",
+            "post": "1998499360000000000",
+            "delta": "0"
+          }
+        ],
+        "receipt": {
+          "hash": "0x29834e7979f4d342aca8f28edee3f28bea76329f0d2c0e79ae8c60c1beeab519",
+          "status": "success",
+          "blockNumber": "5678774",
+          "blockHash": "0xeb4b00db3782340ddb53ad1e2c145c9bfb1b7d03faabc9067103d9dc9ab167a8",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "115185",
+          "effectiveGasPrice": null
+        }
+      }
+    },
+    "minedUnauthorizedRecoveryRevert": {
+      "method": "eth_sendRawTransaction",
+      "expectedRevert": "Unauthorized",
+      "hash": "0x5c7df614ca12e95fa7511ce1f9ed2ce4a5442c92003fe891ff13ffce5366c42f",
+      "status": "reverted",
+      "blockNumber": "5678777",
+      "blockHash": "0x687d528f80df19096d06700e2bc42c20c9789c1264e56d7db2f64838c09cc26c",
+      "gasUsed": "90000",
+      "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+      "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x687d528f80df19096d06700e2bc42c20c9789c1264e56d7db2f64838c09cc26c",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678776",
+          "hash": "0x53d42a07e802dc28376049a8e89bec3042fb4e6a5bcb1dd4ff0bf759ee6bb22a"
+        },
+        "after": {
+          "number": "5678777",
+          "hash": "0x687d528f80df19096d06700e2bc42c20c9789c1264e56d7db2f64838c09cc26c",
+          "transactions": [
+            "0x5c7df614ca12e95fa7511ce1f9ed2ce4a5442c92003fe891ff13ffce5366c42f"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "750000000000000",
+            "post": "750000000000000",
+            "delta": "0"
+          },
+          {
+            "address": "0x46d4a1fabb5c850cA3b885789782D1f0c1e74545",
+            "pre": "60000000000",
+            "post": "50000000000",
+            "delta": "-10000000000"
+          }
+        ],
+        "receipt": {
+          "hash": "0x5c7df614ca12e95fa7511ce1f9ed2ce4a5442c92003fe891ff13ffce5366c42f",
+          "status": "reverted",
+          "blockNumber": "5678777",
+          "blockHash": "0x687d528f80df19096d06700e2bc42c20c9789c1264e56d7db2f64838c09cc26c",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "90000",
+          "effectiveGasPrice": null
+        }
+      }
+    },
+    "frozenDenialAndRecovery": {
+      "agentId": "1",
+      "freeze": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x91371ab7e31f1b101c79e82d41d21da6f076c5e1f83b250d1dbe683e75eade08",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678786",
+          "hash": "0x35c4abeb1c57b28f0702e86e576509b2cf7d600fb2c4b5f103546fdd1b02aa7a"
+        },
+        "after": {
+          "number": "5678787",
+          "hash": "0x91371ab7e31f1b101c79e82d41d21da6f076c5e1f83b250d1dbe683e75eade08",
+          "transactions": [
+            "0x7fecc2f4e9faac16806e32e36d5c32d83e0bba9dbb3dd1a3e35c433647c8f304"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "750000000000000",
+            "post": "750000000000000",
+            "delta": "0"
+          },
+          {
+            "address": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+            "pre": "250000000000000",
+            "post": "250000000000000",
+            "delta": "0"
+          }
+        ],
+        "receipt": {
+          "hash": "0x7fecc2f4e9faac16806e32e36d5c32d83e0bba9dbb3dd1a3e35c433647c8f304",
+          "status": "success",
+          "blockNumber": "5678787",
+          "blockHash": "0x91371ab7e31f1b101c79e82d41d21da6f076c5e1f83b250d1dbe683e75eade08",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "28851",
+          "effectiveGasPrice": "7"
+        }
+      },
+      "denial": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0xd6048b11737c2ebce709cd8d4fd17d98a6febcb4ed3d546849758f8238659db6",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678787",
+          "hash": "0x91371ab7e31f1b101c79e82d41d21da6f076c5e1f83b250d1dbe683e75eade08"
+        },
+        "after": {
+          "number": "5678788",
+          "hash": "0xd6048b11737c2ebce709cd8d4fd17d98a6febcb4ed3d546849758f8238659db6",
+          "transactions": [
+            "0x61101fa9001c438ffeb249ad3917291975e174fce1ecb481f53a838685f1ea4b"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "750000000000000",
+            "post": "750000000000000",
+            "delta": "0"
+          },
+          {
+            "address": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+            "pre": "250000000000000",
+            "post": "250000000000000",
+            "delta": "0"
+          }
+        ],
+        "receipt": {
+          "hash": "0x61101fa9001c438ffeb249ad3917291975e174fce1ecb481f53a838685f1ea4b",
+          "status": "success",
+          "blockNumber": "5678788",
+          "blockHash": "0xd6048b11737c2ebce709cd8d4fd17d98a6febcb4ed3d546849758f8238659db6",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "114933",
+          "effectiveGasPrice": null
+        }
+      },
+      "decision": {
+        "intentDigest": "0xf69ffa5471bbca536480a0bcb2297f2c2752a0c163da6e9ae5629dee79bc9b98",
+        "policyVersion": "3",
+        "payeeVersion": "1",
+        "perTxCap": "250000000000000",
+        "dailyCap": "1000000000000000",
+        "spent": "250000000000000"
+      },
+      "reasonCode": 1,
+      "consumedNonce": "2788541196698040963247871145865358571057327798664490880261",
+      "unauthorizedRecovery": {
+        "method": "eth_call",
+        "blockNumber": "5678788",
+        "from": "0x46d4a1fabb5c850cA3b885789782D1f0c1e74545",
+        "to": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+        "calldataHash": "0xe8e486633ae9d2e590ca6f18e4a3963d7eede0009ffb50778e62cd2316b38f34",
+        "revert": "Unauthorized"
+      },
+      "recovery": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "750000000000000",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x5788fe45d085a5933a5944be8cab8ec03444cc5a22194661cf5e68103076b4fa",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678790",
+          "hash": "0x61741bfa6057e63eabed0be5e5259d5854af05d562d32d89251afddbf209e5fb"
+        },
+        "after": {
+          "number": "5678791",
+          "hash": "0x5788fe45d085a5933a5944be8cab8ec03444cc5a22194661cf5e68103076b4fa",
+          "transactions": [
+            "0x93dde593ec5916f3daea09439bc131efcb024055fcb9fe72fec90416d2b6e629"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "750000000000000",
+            "post": "0",
+            "delta": "-750000000000000"
+          },
+          {
+            "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+            "pre": "1998499350000000000",
+            "post": "1999249340000000000",
+            "delta": "749990000000000"
+          }
+        ],
+        "receipt": {
+          "hash": "0x93dde593ec5916f3daea09439bc131efcb024055fcb9fe72fec90416d2b6e629",
+          "status": "success",
+          "blockNumber": "5678791",
+          "blockHash": "0x5788fe45d085a5933a5944be8cab8ec03444cc5a22194661cf5e68103076b4fa",
+          "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "36803",
+          "effectiveGasPrice": "7"
+        }
+      }
+    },
+    "unfreeze": {
+      "hash": "0xa1e52ae8452a011d78981a3f80e6d029240f3280e0ec36e2c81813503c732de3",
+      "status": "success",
+      "blockNumber": "5678795",
+      "blockHash": "0x81555eae69bd7e800bfe1954ba2d3c4709edbbcd04bae8d7c280c35a6a7be071",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+      "gasUsed": "28839",
+      "effectiveGasPrice": "7"
+    },
+    "rotationAndQuarantine": {
+      "oldEpoch": "1",
+      "newEpoch": "2",
+      "signer": "0x27D0079573b4Ba532a5f3Ac7a7412Ee826803fD3",
+      "rotation": {
+        "hash": "0x9a222f2003e7379f8392dd531e74be3bc57e8dd9d6799bf9c757dff577d749d2",
+        "status": "success",
+        "blockNumber": "5678798",
+        "blockHash": "0x6d305c68574f49a54ef156f8ba379403bd59eed7d86a53a349185f3dabdc31a8",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+        "gasUsed": "30757",
+        "effectiveGasPrice": "7"
+      },
+      "staleClaimProbe": {
+        "method": "eth_call",
+        "blockNumber": "5678798",
+        "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+        "calldataHash": "0xfcb442ee38c6d6c0eeadaf72fd15545267f9c9ebec596a4f4382889372ce27f9",
+        "revert": "InvalidClaim"
+      },
+      "quarantine": {
+        "hash": "0xee2a4e7698963f751e4cafe2941b9a9da1b62f622ea2337b9c6492a8250b5265",
+        "status": "success",
+        "blockNumber": "5678801",
+        "blockHash": "0x3e85cd95cf1a17514eaba51b6e2c5d3db0a15af83536e6598cfa2570eada63ad",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+        "gasUsed": "48631",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "quarantinedMandateDenial": {
+      "reasonCode": 4,
+      "consumedNonce": "1463472249732099191143452019203587542033353892044401016286",
+      "intentDigest": "0x95273ebe20220ccff519437952d033b64843b0fd896242f09a3770f37021fa42",
+      "context": {
+        "requestHash": "0x95273ebe20220ccff519437952d033b64843b0fd896242f09a3770f37021fa42",
+        "payeeId": "0x51f4c482b2d2a01ee226a67eca89892a5e191db9c951d2a5672526bf4ed3ad6f",
+        "recordedPayout": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+        "payeeVersion": "1",
+        "payeeActive": true,
+        "policyVersion": "4"
+      },
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x3087906a95b817dff2eeffd7f9e7221798290bf17e09396952b3e20fda763a9c",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678801",
+          "hash": "0x3e85cd95cf1a17514eaba51b6e2c5d3db0a15af83536e6598cfa2570eada63ad"
+        },
+        "after": {
+          "number": "5678802",
+          "hash": "0x3087906a95b817dff2eeffd7f9e7221798290bf17e09396952b3e20fda763a9c",
+          "transactions": [
+            "0x3efd9cfcf3900df899ec37bc3c9fbc7cae2f47f63ee3859bae6562a64ea20a44"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "0",
+            "post": "0",
+            "delta": "0"
+          },
+          {
+            "address": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+            "pre": "250000000000000",
+            "post": "250000000000000",
+            "delta": "0"
+          }
+        ],
+        "receipt": {
+          "hash": "0x3efd9cfcf3900df899ec37bc3c9fbc7cae2f47f63ee3859bae6562a64ea20a44",
+          "status": "success",
+          "blockNumber": "5678802",
+          "blockHash": "0x3087906a95b817dff2eeffd7f9e7221798290bf17e09396952b3e20fda763a9c",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "115020",
+          "effectiveGasPrice": null
+        }
+      }
+    },
+    "mandateRevocation": {
+      "hash": "0xac819f2656588fe8d7726fdf9872a9bbcf9fa0d6f534eff3890740b99d497a8e",
+      "status": "success",
+      "blockNumber": "5678804",
+      "blockHash": "0x1624fc458227c9212c32735d13b51be84105fdceb50842581478c6ba8034cc60",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x55d83083fb076aa5cad2954eb3440f18f1d8ac1f",
+      "gasUsed": "30412",
+      "effectiveGasPrice": "7"
+    },
+    "revokedMandateDenial": {
+      "reasonCode": 2,
+      "consumedNonce": "5051499892913902270385872313437834001410813167917838527801",
+      "intentDigest": "0xa8e0a2388b818c5a153651566c40a55f7c0fd565dc8034ad5526484ff1c52f57",
+      "context": {
+        "requestHash": "0xa8e0a2388b818c5a153651566c40a55f7c0fd565dc8034ad5526484ff1c52f57",
+        "payeeId": "0x51f4c482b2d2a01ee226a67eca89892a5e191db9c951d2a5672526bf4ed3ad6f",
+        "recordedPayout": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+        "payeeVersion": "1",
+        "payeeActive": true,
+        "policyVersion": "4"
+      },
+      "movement": {
+        "asset": "ME Hub testnet native",
+        "decimals": 18,
+        "baseUnits": "0",
+        "attribution": "isolated receipt block",
+        "feePayer": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+        "fee": "10000000000",
+        "hubFee": {
+          "fee": "10000000000",
+          "chargedUmec": "1",
+          "refundedUmec": "0",
+          "umecInWei": "10000000000",
+          "hubTransactions": 1,
+          "blockHash": "0x2bf41b236253c4d31417e6e84d7f5b248c533df55ffc71be84a6315986f2c1d0",
+          "source": "https://beta-hub-26657.explorer-testnet.me/"
+        },
+        "balanceDeltaScope": "receipt transaction",
+        "before": {
+          "number": "5678804",
+          "hash": "0x1624fc458227c9212c32735d13b51be84105fdceb50842581478c6ba8034cc60"
+        },
+        "after": {
+          "number": "5678805",
+          "hash": "0x2bf41b236253c4d31417e6e84d7f5b248c533df55ffc71be84a6315986f2c1d0",
+          "transactions": [
+            "0x58f7ad630ec11daf113bd45da9a9e44cb801594aba41646fb29c0a1a4e738489"
+          ]
+        },
+        "balances": [
+          {
+            "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+            "pre": "0",
+            "post": "0",
+            "delta": "0"
+          },
+          {
+            "address": "0xcC65c3BDF3a5F6A0fcB86F77FEBf425591CceDc5",
+            "pre": "250000000000000",
+            "post": "250000000000000",
+            "delta": "0"
+          }
+        ],
+        "receipt": {
+          "hash": "0x58f7ad630ec11daf113bd45da9a9e44cb801594aba41646fb29c0a1a4e738489",
+          "status": "success",
+          "blockNumber": "5678805",
+          "blockHash": "0x2bf41b236253c4d31417e6e84d7f5b248c533df55ffc71be84a6315986f2c1d0",
+          "from": "0x46d4a1fabb5c850ca3b885789782d1f0c1e74545",
+          "to": "0x1ac461dcba6b0e2f9473e689148e025dd0762124",
+          "gasUsed": "114962",
+          "effectiveGasPrice": null
+        }
+      }
+    },
+    "freshEpochEnrollment": {
+      "agentId": "2",
+      "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "issuer": "0x27D0079573b4Ba532a5f3Ac7a7412Ee826803fD3",
+      "claimHash": "0x6c35a9686ccdc114d22a1a1b0edd127f68047ab78264513e33b4b087a895f401",
+      "observation": {
+        "status": "associated",
+        "checkedAt": "2026-12-05T03:40:16.988Z",
+        "method": "getMeIdByAddress",
+        "network": "testnet",
+        "layer": "hub",
+        "evidenceDigest": "0x7e79bacdc5f07ff897274cb1d3fe6df3ba38c2a6f5c2fd9dd40104eb730131a6",
+        "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+      },
+      "receipt": {
+        "hash": "0x6450d2d402b4d1fc2d69108b42d60881b661d3bfdd88fce4994477bd97105236",
+        "status": "success",
+        "blockNumber": "5678810",
+        "blockHash": "0x40f28d5e8a3d661bceb1eac1f5359968e6605ce59ee4572d9ea90f56929bf34d",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x55d83083fb076aa5cad2954eb3440f18f1d8ac1f",
+        "gasUsed": "406885",
+        "effectiveGasPrice": "7"
+      },
+      "rotation": null,
+      "revocation": {
+        "hash": "0xe1f73253f7aea3784421868f582e6816b7cb79abe4668b949dd88336e176df45",
+        "status": "success",
+        "blockNumber": "5678807",
+        "blockHash": "0x58d924bfb5a6d3c114f67e5b00fee1267cd619c4712dab21735e004a6c27fc28",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+        "gasUsed": "49964",
+        "effectiveGasPrice": "7"
+      },
+      "negativeProbes": {
+        "invalidSigner": {
+          "method": "eth_call",
+          "blockNumber": "5678810",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x90a8410723b4ad0ebe8f806dfb53cb3834210599a3584c7edf3230cb3d125324",
+          "revert": "InvalidClaim"
+        },
+        "replay": {
+          "method": "eth_call",
+          "blockNumber": "5678810",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x9ac610d7ff7f9e499b34ca2efa388da7fc3951cb7cd9ae1da72815066c432c99",
+          "revert": "InvalidClaim"
+        },
+        "expired": {
+          "method": "eth_call",
+          "blockNumber": "5678810",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0xb759ac15414fcf3ca57a62eca94b4f2031da40450b18f17a39c7d9385b6d4e5b",
+          "revert": "InvalidClaim"
+        },
+        "revoked": {
+          "method": "eth_call",
+          "blockNumber": "5678810",
+          "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "to": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+          "calldataHash": "0x3643900e1ad938164b22376888e359e0dee8ab96bcadb0da5b19b11f26229fd2",
+          "revert": "InvalidClaim"
+        }
+      }
+    }
+  },
+  "artifactRefs": [
+    "../deployments/live-me.json"
+  ]
+}

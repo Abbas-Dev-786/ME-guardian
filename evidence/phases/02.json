@@ -1,17 +1,17 @@
 {
   "phase": "02",
   "status": "IN_PROGRESS",
-  "revision": "dc576019e6592f50e40ff872d708fc7d1ec8fdfd",
+  "revision": "9417bfbe6678f00484ce9af6db5d1417a2ec16c4",
   "completedAtUtc": null,
-  "updatedAtUtc": "2026-12-04T16:06:18.394Z",
+  "updatedAtUtc": "2026-12-05T03:41:09.014Z",
   "reviewer": "Independent Codex agent /root/phase02_review (automated)",
   "checkIds": {
     "local-contract-and-web-verification": "PASS",
     "acceptance-ledger": "PASS",
     "reproducible-build": "PASS",
     "automated-review": "PASS",
-    "live-core-deployment": "NOT RUN",
-    "live-payment-smoke": "NOT RUN",
+    "live-core-deployment": "PASS",
+    "live-payment-smoke": "PASS",
     "human-peer-review": "NOT RUN"
   },
   "artifactRefs": [
@@ -52,15 +52,27 @@
     "acceptance/PAY-07.json",
     "acceptance/PAY-08.json",
     "acceptance/PAY-13.json",
-    "acceptance/PAY-14.json"
+    "acceptance/PAY-14.json",
+    "runs/6be67740-1e68-4348-be20-319a10b17184/phase02-live-deployment.json",
+    "runs/10b83f48-ab4d-4df5-9a03-c237a36af280/phase02-live-smoke.json"
   ],
   "scopeDecisions": [
     "Gate 1 ID-04 remains NOT RUN, explicitly deferred by the user.",
-    "Existing live deployment and receipts are historical; corrected bytecode needs owner-signed deployment and smoke.",
+    "Corrected deployment and live smoke passed; earlier receipts remain historical.",
     "Optional holds remain outside Phase 02."
   ],
   "remaining": [
-    "Owner wallet signs corrected testnet deployment and smoke transactions.",
     "Second teammate records human peer review."
-  ]
+  ],
+  "resumeFix": {
+    "revision": "9417bfbe6678f00484ce9af6db5d1417a2ec16c4",
+    "sourceSha256": {
+      "web/scripts/lib/enrollment.mjs": "648f8ac7b3215525ecaad149fede85d4e40b7101a8daba1962cb9259a3d6d67a",
+      "web/scripts/lib/enrollment-attempt.mjs": "80d7ab5cdd9952a9618d377c905a83718d9b866b93ad291b8a5c6007cc73d3a6",
+      "web/scripts/phase02-smoke.mjs": "1f21da17ba0380afb7aaeae6a6688b72af3cb836cb6f7d0f79232ea3401d6e3a",
+      "tests/enrollment-resume.test.mjs": "1a16cd800360bd4f67872b15450588f0f1004bc22d3375b31ec0b1b9e80b1b58"
+    },
+    "validation": "npm run check passed 36 tests plus formatting, lint and type checks; live smoke ran from the same source while uncommitted. Its original sourceDirty field is retained.",
+    "smokeEvidence": "runs/10b83f48-ab4d-4df5-9a03-c237a36af280/phase02-live-smoke.json"
+  }
 }
