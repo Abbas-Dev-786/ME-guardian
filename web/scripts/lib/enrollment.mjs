@@ -15,6 +15,7 @@ import {
 } from "../../shared/typed-data.mjs"
 import { readVerifiedSession } from "./verified-session.mjs"
 import { calldata, ownerTransaction, read, summary } from "./deploy.mjs"
+import { enrollmentAttempt } from "./enrollment-attempt.mjs"
 
 export const issuerId = keccak256(
   stringToHex("Guardian Phase 1 testnet attester")
@@ -164,7 +165,22 @@ export async function enroll(
   if (signer !== issuer.address || signer === owner)
     throw new Error("Issuer binding differs")
   let issuance = state.get("issuance")
-  if (issuance && BigInt(issuance.claim.epoch) !== epoch) issuance = null
+  const attemptKey = "enrollment-attempt-prefix:" + labelPrefix
+  const previousPrefix = state.get(attemptKey) || labelPrefix
+  const pendingEnrollment = ctx.queue.get(
+    previousPrefix + "Enroll Guardian test agent"
+  )
+  const chainTime = (await client.getBlock()).timestamp
+  if (
+    enrollmentAttempt(
+      issuance,
+      epoch,
+      chainTime,
+      pendingEnrollment,
+      labelPrefix
+    ).refresh
+  )
+    issuance = null
   if (!issuance) {
     const session = readVerifiedSession(db, owner, config)
     const result = await lookupInWorker(process.cwd(), {
@@ -206,6 +222,12 @@ export async function enroll(
       observation,
       mandateExpiry: issuedAt + 7n * 86400n,
     })
+  }
+  if (!state.get(attemptKey) || !pendingEnrollment) {
+    labelPrefix = `${labelPrefix}attempt ${issuance.claim.nonce} `
+    state.replace(attemptKey, labelPrefix)
+  } else {
+    labelPrefix = previousPrefix
   }
   const { claim, observation, mandateExpiry } = issuance
   const sign = (c, account = issuer) =>

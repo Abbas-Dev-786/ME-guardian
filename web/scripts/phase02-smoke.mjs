@@ -45,6 +45,7 @@ const payeeId = keccak256(stringToHex("Guardian Phase 1 synthetic payee"))
 const purposeHash = keccak256(stringToHex("Phase 1 test payment"))
 
 async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
+  prefix = state.get("enrollment-attempt-prefix:" + prefix) || prefix
   const enrollmentRow = ctx.queue.get(prefix + "Enroll Guardian test agent")
   if (!enrollmentRow?.hash)
     throw new Error("The original Phase 02 enrollment receipt is missing")
