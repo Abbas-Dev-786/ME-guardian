@@ -38,11 +38,10 @@
     "Added the Phase 03 release runbook and this evidence record."
   ],
   "pendingReleaseEvidence": [
-    "Open the hosted HTTPS verifier without a wallet and review actual Phase 03 decisions and movement evidence.",
-    "Independent teammate completes the Phase 03 owner and wallet-free reviewer walkthrough, including keyboard-only confirmation and narrow-screen address/amount review; record reviewer, date, outcomes, and artifacts.",
+    "Have independent reviewer Moiz recheck the corrected owner flow, including keyboard-only and narrow-screen address/amount checks, and record outcomes.",
     "Keep Phase 02 Gate ID-04 deferred as previously requested."
   ],
-  "reviewer": null,
+  "reviewer": "Moiz",
   "transactionsSubmittedByImplementation": [],
   "liveSetup": {
     "recordedAtUtc": "2026-12-05T13:07:12Z",
@@ -89,7 +88,7 @@
     "vaultBalanceAtRead": "1000000000000000",
     "perPaymentCap": "250000000000000",
     "dailyCap": "500000000000000",
-    "observation": "The owner setup receipts were checked against canonical blocks, and the mandate, signer, balance, caps and approved supplier were read back. All three live decisions were checked through the wallet-free local verifier after mandate revocation. The hosted independent review remains pending."
+    "observation": "The owner setup receipts were checked against canonical blocks, and the mandate, signer, balance, caps and approved supplier were read back. All three live decisions were checked through the wallet-free local verifier after mandate revocation. At the time of this snapshot the hosted independent review was pending; see cloudflareRelease for later evidence."
   },
   "contractHardening": {
     "recordedAtUtc": "2026-12-05T12:43:05Z",
@@ -109,7 +108,18 @@
       "blockNumber": "5685501",
       "artifact": "evidence/runs/50a5303d-e065-4d45-9515-9ea9340fa68a/phase02-live-deployment.json"
     },
-    "remaining": "Configure the live roles and complete the owner payment scenarios and independent reviewer acceptance before release."
+    "remaining": "Live roles and owner payment scenarios were completed after this snapshot; see cloudflareRelease for the remaining independent walkthrough evidence."
   },
-  "releaseDecision": "Not ready for Phase 03 release until pending owner wallet activity and independent reviewer evidence are recorded."
+  "cloudflareRelease": {
+    "deployedAtUtc": "2026-12-07",
+    "url": "https://guardian-verifier.abbasbhp787.workers.dev",
+    "version": "e7aa8dcf-3b7f-4a09-a444-fe70b0556a7b",
+    "ownerIdentityCheckedAtUtc": "2026-12-07T07:49:11.602Z",
+    "livePayment": "0x3facf0c09cef93d1867f58b5d4a5e1d666a5c48df85fa683617762fa729a07ef",
+    "paymentDecision": "confirmed-executed",
+    "movementEvidence": "unverified-native-block-movement",
+    "independentVerifierReview": "User confirmed Moiz independently reviewed the mandate and a payment without a wallet. Moiz reported that payment confirmation did not close and the owner experience was difficult for new users. Keyboard-only and narrow-screen outcomes and a recheck remain outstanding.",
+    "details": "docs/cloudflare-release-evidence.md"
+  },
+  "releaseDecision": "Deployed and live-tested; independent owner-flow, keyboard-only and narrow-screen review outcomes remain to be recorded."
 }

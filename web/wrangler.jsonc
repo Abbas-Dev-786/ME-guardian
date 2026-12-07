@@ -3,9 +3,7 @@
   "name": "guardian-verifier",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-03",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "GUARDIAN_RUNTIME": "cloudflare",
     "GUARDIAN_PROFILE": "live-me",
@@ -14,34 +12,42 @@
     "ME_ID_LAYER": "hub",
     "EVM_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
     "EXPECTED_EVM_CHAIN_ID": "400",
-    "CONFIRMATIONS": "1"
+    "CONFIRMATIONS": "1",
   },
   "d1_databases": [
     {
       "binding": "GUARDIAN_IDENTITY_DB",
       "database_name": "guardian-identity",
       "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
-      "migrations_dir": "migrations"
-    }
+      "migrations_dir": "migrations",
+    },
   ],
   "observability": {
     "logs": {
       "enabled": true,
-      "invocation_logs": true
-    }
+      "invocation_logs": true,
+    },
   },
   "placement": {
-    "mode": "smart"
+    "mode": "smart",
   },
   "services": [
     {
       "binding": "GUARDIAN_ME_IDENTITY",
-      "service": "guardian-identity-service"
-    }
+      "service": "guardian-phase3-identity",
+    },
+    {
+      "binding": "GUARDIAN_SIGNER",
+      "service": "guardian-payment-signer",
+    },
+    {
+      "binding": "GUARDIAN_RELAYER",
+      "service": "guardian-payment-relayer",
+    },
   ],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
-  "workers_dev": true
+  "workers_dev": true,
 }

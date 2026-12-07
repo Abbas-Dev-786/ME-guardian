@@ -14,7 +14,7 @@ export function ReceiptLookup() {
     event.preventDefault()
     const value = hash.trim()
     if (!/^0x[0-9a-f]{64}$/i.test(value)) {
-      setError("Enter a 32-byte transaction hash.")
+      setError("Enter the full transaction hash: 0x followed by 64 characters.")
       return
     }
     setError("")
@@ -23,14 +23,17 @@ export function ReceiptLookup() {
 
   return (
     <form onSubmit={submit} className="mt-5 space-y-3">
-      <label htmlFor="transaction-hash" className="sr-only">
+      <label
+        htmlFor="transaction-hash"
+        className="block text-sm font-medium text-[#ecf5e9]"
+      >
         Transaction hash
       </label>
       <Input
         id="transaction-hash"
         value={hash}
         onChange={(event) => setHash(event.target.value)}
-        placeholder="0x transaction hash"
+        placeholder="Paste a transaction hash starting with 0x"
         autoComplete="off"
         spellCheck={false}
         aria-describedby={error ? "transaction-hash-error" : undefined}
@@ -50,7 +53,7 @@ export function ReceiptLookup() {
         type="submit"
         className="h-11 w-full rounded-lg bg-[#d8e9cf] font-medium text-[#254532] hover:bg-[#c3ddb9]"
       >
-        View payment decision
+        Check payment
       </Button>
     </form>
   )

@@ -31,18 +31,71 @@ export default function OwnerPage() {
               Owner workspace
             </p>
             <h1 className="text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-              Your vault, in view.
+              Keep your agent&apos;s payments in your control.
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-[#6a7e73]">
-              Manage agent access, approved destinations, and payments from one
-              place.
+              Guardian lets an agent request payments from your vault. You set
+              the limits and choose which suppliers can receive funds.
             </p>
           </div>
           <div className="hidden rounded-full border border-[#dce7df] bg-white px-4 py-2 text-xs font-medium text-[#628273] sm:block">
             Owner-controlled payments
           </div>
         </div>
-        <WalletChallenge />
+        <WalletChallenge>
+          <section
+            aria-labelledby="getting-started"
+            className="mb-8 rounded-2xl border border-[#cbded2] bg-[#eaf2eb] p-5 sm:p-7"
+          >
+            <div className="max-w-2xl">
+              <h2
+                id="getting-started"
+                className="text-lg font-semibold tracking-tight text-[#1e4438]"
+              >
+                Getting started
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-[#48685a]">
+                New to Guardian? Follow these steps once to prepare your testnet
+                vault.
+              </p>
+            </div>
+            <ol className="mt-5 grid gap-4 text-sm text-[#234b3c] sm:grid-cols-2 lg:grid-cols-4">
+              <li>
+                <strong className="block font-semibold">
+                  1. Connect your wallet
+                </strong>
+                <span className="mt-1 block leading-5 text-[#597668]">
+                  Use the account that owns your vault, then check its ME ID.
+                </span>
+              </li>
+              <li>
+                <strong className="block font-semibold">
+                  2. Enable your agent
+                </strong>
+                <span className="mt-1 block leading-5 text-[#597668]">
+                  If you haven&apos;t enrolled an agent, check your ME ID and
+                  enable one to request payments.
+                </span>
+              </li>
+              <li>
+                <strong className="block font-semibold">
+                  3. Set up your vault
+                </strong>
+                <span className="mt-1 block leading-5 text-[#597668]">
+                  Set spending limits, add test funds, and approve a supplier.
+                </span>
+              </li>
+              <li>
+                <strong className="block font-semibold">
+                  4. Make a payment
+                </strong>
+                <span className="mt-1 block leading-5 text-[#597668]">
+                  Review the supplier and amount, then follow the decision.
+                </span>
+              </li>
+            </ol>
+          </section>
+        </WalletChallenge>
       </div>
     </main>
   )

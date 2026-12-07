@@ -1,11 +1,12 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "guardian-identity-service",
+  "name": "guardian-phase3-identity",
   "main": "identity-worker.mjs",
   "compatibility_date": "2026-12-03",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "ME_HUB_REST_URL": "https://beta-hub-1317.explorer-testnet.me"
+    "ME_HUB_REST_URL": "https://beta-hub-1317.explorer-testnet.me",
   },
-  "workers_dev": false
+  "workers_dev": false,
+  "preview_urls": false,
 }

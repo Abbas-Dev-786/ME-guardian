@@ -1,0 +1,557 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto"
+import {
+  createPublicClient,
+  getAddress,
+  http,
+  keccak256,
+  stringToHex,
+  zeroAddress,
+} from "viem"
+import { exactBaseUnits } from "../../shared/asset-amount.mjs"
+import { paymentIntentDigest } from "../../shared/typed-data.mjs"
+import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
+import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
+import { deploymentFromEnvironment } from "../verification/deployment.mjs"
+import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
+import {
+  recoverByRequestHash,
+  reconcileRelayerNonce,
+} from "./reconcile-submission.mjs"
+
+const json = (value, status = 200) =>
+  Response.json(value, {
+    status,
+    headers: { "Cache-Control": "no-store, private" },
+  })
+const view = (r) => ({
+  operationId: r.operation_id,
+  status: r.status,
+  transactionHash: r.tx_hash,
+  replacementHash: r.replacement_hash,
+  requestHash: r.request_hash,
+  decision: r.decision,
+  reasonCode: r.reason_code,
+  movementSource: r.movement_source,
+  statusDetail: r.status_detail,
+  relayerNonce: r.relayer_nonce,
+  createdAt: new Date(r.created_at).toISOString(),
+  updatedAt: new Date(r.updated_at).toISOString(),
+})
+const serialise = (value) =>
+  JSON.stringify(value, (_, item) =>
+    typeof item === "bigint" ? item.toString() : item
+  )
+
+function validate(input) {
+  if (
+    !input ||
+    typeof input.operationId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      input.operationId
+    ) ||
+    typeof input.payeeId !== "string" ||
+    !/^0x[0-9a-f]{64}$/i.test(input.payeeId) ||
+    typeof input.proposedRecipient !== "string" ||
+    !/^0x[0-9a-f]{40}$/i.test(input.proposedRecipient) ||
+    typeof input.amount !== "string" ||
+    !/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(input.amount) ||
+    typeof input.purpose !== "string" ||
+    input.purpose.length < 1 ||
+    input.purpose.length > 240
+  )
+    throw new Error("Invalid proposal")
+  return {
+    operationId: input.operationId.toLowerCase(),
+    payeeId: input.payeeId.toLowerCase(),
+    proposedRecipient: getAddress(input.proposedRecipient),
+    amount: input.amount,
+    purpose: input.purpose,
+  }
+}
+
+async function body(request) {
+  if (!request.body) throw new Error("Missing request")
+  const reader = request.body.getReader()
+  const parts = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    length += value.length
+    if (length > 4096) {
+      await reader.cancel()
+      throw new Error("Request too large")
+    }
+    parts.push(value)
+  }
+  return JSON.parse(Buffer.concat(parts).toString("utf8"))
+}
+
+async function authorize(request, state, config, write) {
+  if (
+    (write && request.headers.get("origin") !== config.origin) ||
+    request.headers.get("host") !== new URL(config.origin).host
+  )
+    throw new Error("Origin rejected")
+  const cookie = request.headers
+    .get("cookie")
+    ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
+  if (!cookie) throw new Error("Session required")
+  const hash = createHash("sha256").update(cookie[1]).digest("hex")
+  const row = await state.db
+    .prepare(
+      "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
+    )
+    .get(hash, Date.now())
+  if (
+    !row ||
+    !state.env.GUARDIAN_EXPECTED_OWNER ||
+    getAddress(row.address) !== getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
+  )
+    throw new Error("Session required")
+  const owner = getAddress(row.address)
+  const deployment = deploymentFromEnvironment(
+    state.env.GUARDIAN_DEPLOYMENT_JSON,
+    config.chainId
+  )
+  const client = createPublicClient({
+    transport: http(config.rpcUrl, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
+      timeout: 15000,
+      retryCount: 1,
+    }),
+  })
+  if (
+    (await client.getChainId()) !== config.chainId ||
+    getAddress(
+      await client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName: "owner",
+      })
+    ) !== owner
+  )
+    throw new Error("Session required")
+  return { owner, deployment, client }
+}
+
+async function worker(binding, token, path, operationId, owner) {
+  if (!binding?.fetch || !token)
+    throw new Error("Private payment service unavailable")
+  const response = await binding.fetch("https://guardian.internal" + path, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ operationId, owner }),
+  })
+  if (!response.ok) throw new Error("Private payment service unavailable")
+  return response.json()
+}
+
+// One D1 statement enforces the daily cap even under concurrent requests.
+export async function insertOperation(
+  db,
+  proposal,
+  owner,
+  payloadHash,
+  limit,
+  now
+) {
+  const utcStart = new Date(now)
+  utcStart.setUTCHours(0, 0, 0, 0)
+  return db
+    .prepare(
+      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at)
+    SELECT ?,?,?,'queued',?,? WHERE (SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=?) < ?
+    ON CONFLICT(operation_id,owner_address) DO NOTHING`
+    )
+    .run(
+      proposal.operationId,
+      owner,
+      payloadHash,
+      now,
+      now,
+      owner,
+      utcStart.getTime(),
+      limit
+    )
+}
+
+export async function postCloudflarePayment(request, state, config) {
+  const db = state.db
+  let operationId, ownerKey, token
+  let phase = "authorize"
+  try {
+    const { owner, deployment, client } = await authorize(
+      request,
+      state,
+      config,
+      true
+    )
+    phase = "validate"
+    const proposal = validate(await body(request))
+    operationId = proposal.operationId
+    ownerKey = owner.toLowerCase()
+    const payloadHash = createHash("sha256")
+      .update(
+        JSON.stringify({
+          payeeId: proposal.payeeId,
+          proposedRecipient: proposal.proposedRecipient.toLowerCase(),
+          amount: proposal.amount,
+          purpose: proposal.purpose,
+        })
+      )
+      .digest("hex")
+    const limit = Number(
+      state.env.GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY || 10
+    )
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+      throw new Error("Invalid limit")
+    phase = "record"
+    await insertOperation(
+      db,
+      proposal,
+      ownerKey,
+      payloadHash,
+      limit,
+      Date.now()
+    )
+    let row = await db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId, ownerKey)
+    if (!row)
+      return json(
+        { error: "The daily payment operation limit has been reached." },
+        429
+      )
+    if (row.payload_hash !== payloadHash)
+      return json({ error: "Operation ID was used with different input." }, 409)
+    if (
+      [
+        "confirmed-executed",
+        "confirmed-denied",
+        "reverted",
+        "replaced",
+        "failed",
+        "ambiguous",
+      ].includes(row.status) ||
+      (row.tx_hash &&
+        !["submission-unknown", "dropped", "orphaned"].includes(row.status))
+    )
+      return json(view(row))
+    token = randomUUID()
+    const now = Date.now()
+    // The token fences a request that stalls past its lease before preparing an intent.
+    const claim = await db
+      .prepare(
+        `UPDATE payment_operations SET status=CASE WHEN intent_json IS NOT NULL AND signature IS NOT NULL THEN 'relaying' ELSE 'processing' END,processing_token=?,updated_at=?
+      WHERE operation_id=? AND owner_address=? AND (status='queued' OR status IN ('signed','submission-unknown','dropped','orphaned') OR (status IN ('processing','signing-requested','relaying') AND updated_at<?)) RETURNING *`
+      )
+      .get(token, now, operationId, ownerKey, now - 120000)
+    if (!claim) return json(view(row), 202)
+    row = claim
+    if (row.status === "processing") {
+      phase = "prepare"
+      const block = await client.getBlock({ blockTag: "latest" })
+      if (block.number === null || !block.hash)
+        throw new Error("Chain snapshot unavailable")
+      const read = (functionName) =>
+        client.readContract({
+          address: deployment.vault,
+          abi: vaultAbi,
+          functionName,
+          blockNumber: block.number,
+        })
+      const [vaultOwner, passport, asset, frozen, policy] = await Promise.all(
+        [
+          "owner",
+          "passportRegistry",
+          "supportedAsset",
+          "frozen",
+          "policyVersion",
+        ].map(read)
+      )
+      if (
+        getAddress(vaultOwner) !== owner ||
+        getAddress(passport) !== deployment.passportRegistry ||
+        frozen
+      )
+        throw new Error("Vault unavailable")
+      const agentRow = await db
+        .prepare(
+          "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
+        )
+        .get(owner)
+      const agentId = agentRow?.setting_value || state.env.GUARDIAN_AGENT_ID
+      const max = state.env.GUARDIAN_PAYMENT_MAX_BASE_UNITS
+      if (!/^[1-9][0-9]*$/.test(agentId || "") || !/^\d+$/.test(max || ""))
+        throw new Error("Payment configuration unavailable")
+      const [mandate, payee] = await Promise.all([
+        client.readContract({
+          address: deployment.passportRegistry,
+          abi: passportAbi,
+          functionName: "getMandate",
+          args: [BigInt(agentId)],
+          blockNumber: block.number,
+        }),
+        client.readContract({
+          address: deployment.vault,
+          abi: vaultAbi,
+          functionName: "approvedPayees",
+          args: [proposal.payeeId],
+          blockNumber: block.number,
+        }),
+      ])
+      if (
+        getAddress(mandate.owner) !== owner ||
+        getAddress(mandate.vault) !== deployment.vault
+      )
+        throw new Error("Mandate mismatch")
+      const decimals =
+        asset.toLowerCase() === zeroAddress.toLowerCase()
+          ? 18
+          : Number(
+              await client.readContract({
+                address: getAddress(asset),
+                abi: [
+                  {
+                    type: "function",
+                    name: "decimals",
+                    stateMutability: "view",
+                    inputs: [],
+                    outputs: [{ type: "uint8" }],
+                  },
+                ],
+                functionName: "decimals",
+                blockNumber: block.number,
+              })
+            )
+      const amount = exactBaseUnits(proposal.amount, decimals)
+      if (amount <= 0n || amount > BigInt(max))
+        throw new Error("Amount outside configured limit")
+      const intent = {
+        agentId: BigInt(agentId),
+        agentSigner: getAddress(mandate.signer),
+        asset: getAddress(asset),
+        payeeId: proposal.payeeId,
+        payeeVersion: BigInt(payee[1]),
+        proposedRecipient: proposal.proposedRecipient,
+        amount,
+        nonce: BigInt("0x" + randomBytes(32).toString("hex")),
+        deadline: block.timestamp + 600n,
+        policyVersion: BigInt(policy),
+        purposeHash: keccak256(stringToHex(proposal.purpose)),
+      }
+      const digest = paymentIntentDigest(
+        config.chainId,
+        deployment.vault,
+        intent
+      )
+      if (
+        (await client.getBlock({ blockNumber: block.number })).hash !==
+        block.hash
+      )
+        throw new Error("Chain reorganized")
+      const prepared = await db
+        .prepare(
+          "UPDATE payment_operations SET status='signing-requested',request_hash=?,prepared_block=?,prepared_block_hash=?,intent_json=?,payload_json=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='processing' AND processing_token=? RETURNING operation_id"
+        )
+        .get(
+          digest,
+          Number(block.number),
+          block.hash,
+          serialise(intent),
+          JSON.stringify(proposal),
+          Date.now(),
+          operationId,
+          ownerKey,
+          token
+        )
+      if (!prepared)
+        return json(
+          { error: "Operation lease expired. Check its status." },
+          409
+        )
+      phase = "sign"
+      await worker(
+        state.env.GUARDIAN_SIGNER,
+        state.env.GUARDIAN_SIGNER_SERVICE_TOKEN,
+        "/sign",
+        operationId,
+        owner
+      )
+      const signed = await db
+        .prepare(
+          "UPDATE payment_operations SET status='relaying',updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed' AND processing_token=? AND signature IS NOT NULL RETURNING operation_id"
+        )
+        .get(Date.now(), operationId, ownerKey, token)
+      if (!signed) throw new Error("Signer did not persist the operation")
+    }
+    phase = "relay"
+    const relayed = await worker(
+      state.env.GUARDIAN_RELAYER,
+      state.env.GUARDIAN_RELAYER_SERVICE_TOKEN,
+      "/relay",
+      operationId,
+      owner
+    )
+    await db
+      .prepare(
+        "UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=? AND processing_token=? AND status IN ('relaying','submission-unknown')"
+      )
+      .run(
+        relayed.status,
+        relayed.transactionHash || null,
+        relayed.nonce || null,
+        Date.now(),
+        operationId,
+        ownerKey,
+        token
+      )
+    const updated = await db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId, ownerKey)
+    return json(view(updated))
+  } catch (error) {
+    const known = [
+      "Origin rejected",
+      "Session required",
+      "Invalid proposal",
+      "Request too large",
+      "Missing request",
+      "Private payment service unavailable",
+    ]
+    const cause = known.includes(error?.message) ? error.message : "unavailable"
+    console.error("Guardian payment rejected:", phase, cause)
+    if (operationId && ownerKey && token)
+      try {
+        await db
+          .prepare(
+            "UPDATE payment_operations SET status=CASE WHEN signed_raw_tx IS NOT NULL OR relayer_nonce IS NOT NULL THEN 'submission-unknown' WHEN signature IS NOT NULL THEN 'signed' ELSE 'failed' END,updated_at=? WHERE operation_id=? AND owner_address=? AND processing_token=? AND status IN ('processing','signing-requested','signed','relaying')"
+          )
+          .run(Date.now(), operationId, ownerKey, token)
+      } catch {}
+    return json(
+      {
+        error:
+          error?.message === "Session required"
+            ? "Connect the configured vault owner wallet to continue."
+            : error?.message === "Invalid proposal"
+              ? "Check the payee ID, recipient, amount, and payment purpose."
+              : "Payment request could not be completed. Check operation status before creating another request.",
+      },
+      error?.message === "Session required" ? 401 : 400
+    )
+  }
+}
+
+export async function getCloudflarePayment(request, state, config) {
+  try {
+    const { owner, deployment, client } = await authorize(
+      request,
+      state,
+      config,
+      false
+    )
+    const operationId = new URL(request.url).searchParams.get("operationId")
+    if (!operationId || !/^[0-9a-f-]{36}$/i.test(operationId))
+      return json({ error: "Invalid operation ID" }, 400)
+    let row = await state.db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId.toLowerCase(), owner.toLowerCase())
+    if (!row) return json({ error: "Operation not found" }, 404)
+    let versions = {}
+    if (row.request_hash) {
+      row = await recoverByRequestHash({
+        db: state.db,
+        row,
+        client,
+        deployment,
+        chainId: config.chainId,
+      })
+      row = await reconcileRelayerNonce({
+        db: state.db,
+        row,
+        client,
+        deployment,
+        chainId: config.chainId,
+      })
+      if (
+        row.tx_hash &&
+        !["replaced", "dropped", "ambiguous"].includes(row.status)
+      ) {
+        const result = await readPaymentReceipt(
+          client,
+          deployment,
+          row.tx_hash,
+          config.confirmations
+        )
+        if (
+          ["confirmed-executed", "confirmed-denied"].includes(result.status) &&
+          result.requestHash?.toLowerCase() === row.request_hash.toLowerCase()
+        ) {
+          versions = {
+            signedPayeeVersion: result.intent.payeeVersion,
+            decisionPayeeVersion: result.decisionContext.payeeVersion,
+          }
+          const source =
+            result.movement.source === "confirmed-denial-no-transfer"
+              ? "payment-denied-no-transfer"
+              : result.movement.source === "native-transaction-trace"
+                ? "native-call-trace"
+                : result.movement.source
+          await state.db
+            .prepare(
+              "UPDATE payment_operations SET status=?,decision=?,reason_code=?,movement_source=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+            )
+            .run(
+              result.status,
+              result.decision,
+              result.reasonCode,
+              source,
+              Date.now(),
+              row.operation_id,
+              row.owner_address
+            )
+        } else if (
+          ["orphaned", "confirming", "reverted"].includes(result.status)
+        ) {
+          await state.db
+            .prepare(
+              "UPDATE payment_operations SET status=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+            )
+            .run(result.status, Date.now(), row.operation_id, row.owner_address)
+        }
+      }
+    }
+    row = await state.db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId.toLowerCase(), owner.toLowerCase())
+    return json({ ...view(row), ...versions })
+  } catch (error) {
+    return json(
+      {
+        error:
+          error?.message === "Session required"
+            ? "Connect the configured vault owner wallet to continue."
+            : "Payment status unavailable.",
+      },
+      error?.message === "Session required" ? 401 : 400
+    )
+  }
+}

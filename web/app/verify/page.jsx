@@ -14,6 +14,13 @@ import {
 } from "@/server/verification/runtime.mjs"
 import { ReceiptLookup } from "./receipt-lookup"
 
+function formatUnixTime(value) {
+  const date = new Date(Number(value) * 1000)
+  return Number.isFinite(date.getTime())
+    ? `${date.toISOString().replace("T", " ").replace(".000Z", " UTC")}`
+    : "Unavailable"
+}
+
 function Detail({ label, children }) {
   return (
     <div className="grid gap-1 border-b border-[#e8ece7] py-4 last:border-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-5">
@@ -56,17 +63,17 @@ export default async function VerifyPage() {
             verification
           </div>
           <h1 className="max-w-2xl text-4xl leading-[1.08] font-medium tracking-[-0.04em] text-[#1d3428] sm:text-5xl lg:text-6xl">
-            Clarity for every payment.
+            Check an agent or payment.
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-[#68776c] sm:text-lg">
-            Review the agent’s current authority and inspect a payment decision
-            using its transaction hash.
+            See whether the agent is currently authorized, then use a
+            transaction hash to check the outcome of a payment request.
           </p>
         </div>
         <div className="rounded-2xl bg-[#e9f0e8] p-5 text-sm leading-6 text-[#385646]">
           <Fingerprint aria-hidden="true" className="mb-4 size-5" />A public
-          view of the evidence behind Guardian’s payment decisions. No wallet
-          required.
+          public view of Guardian’s payment records. You do not need to connect
+          a wallet.
         </div>
       </div>
 
@@ -75,13 +82,13 @@ export default async function VerifyPage() {
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-sm font-medium text-[#9a744e]">
-                Current authority
+                Current status
               </p>
               <h2
                 id="mandate-heading"
                 className="mt-1 text-2xl font-medium tracking-[-0.03em]"
               >
-                Agent mandate
+                Is the agent authorized?
               </h2>
             </div>
             {mandate && (
@@ -112,30 +119,54 @@ export default async function VerifyPage() {
                   <div>
                     <p className="font-medium text-[#20392b]">
                       {mandate.observation?.label ||
-                        "Identity observation unavailable"}
+                        "Identity check details are unavailable"}
                     </p>
+                    {mandate.observation && (
+                      <p className="mt-1 text-sm font-medium text-[#496251]">
+                        {mandate.observation.assurance}
+                      </p>
+                    )}
                     <p className="mt-1 text-sm leading-6 text-[#6c7a70]">
-                      {mandate.observation?.assurance ||
-                        "No matching observation is available for this mandate."}
+                      {mandate.observation
+                        ? "This is a historical check by Guardian, a trusted attester. It does not establish whether the association is still current."
+                        : "Guardian could not find a matching identity observation for this mandate."}
                     </p>
                   </div>
                 </div>
+                <div className="mt-5 rounded-xl bg-[#f3f7f1] px-4 py-4 text-sm leading-6 text-[#496251]">
+                  <p className="font-medium text-[#284a35]">
+                    {active
+                      ? "The agent's authorization is active."
+                      : `The agent's authorization is ${mandate.authorization.toLowerCase()}.`}
+                  </p>
+                  <p className="mt-1">
+                    The enrollment attestation is a separate, time-limited
+                    record used when the agent was enrolled. Its expiry alone
+                    does not end an existing mandate.
+                  </p>
+                </div>
                 <dl>
-                  <Detail label="Association checked">
+                  <Detail label="ME ID checked at enrollment">
                     {mandate.observation?.checkedAt || "Unavailable"}
                   </Detail>
-                  <Detail label="Enrollment attestation">
-                    Issuer {mandate.enrollment.issuerId}, epoch{" "}
-                    {mandate.enrollment.epoch}, expires at Unix time{" "}
-                    {mandate.enrollment.expiresAt}
-                    {mandate.enrollment.expired ? " (expired)" : ""}
-                    {mandate.enrollment.revoked ? " (revoked)" : ""}
+                  <Detail label="Enrollment record">
+                    {mandate.enrollment.revoked
+                      ? "Revoked"
+                      : mandate.enrollment.expired
+                        ? "Expired"
+                        : "Within its validity period"}
+                    {" · "}expires{" "}
+                    {formatUnixTime(mandate.enrollment.expiresAt)}
                   </Detail>
                   <Detail label="Current agent authorization">
                     {mandate.authorization}
                   </Detail>
-                  <Detail label="Assurance level">
-                    {mandate.observation?.assurance || "Unavailable"}
+                  <Detail label="Mandate expires">
+                    {formatUnixTime(mandate.mandateExpiresAt)}
+                  </Detail>
+                  <Detail label="Attestation issuer">
+                    {mandate.enrollment.issuerId} · epoch{" "}
+                    {mandate.enrollment.epoch}
                   </Detail>
                   <Detail label="Owner">{mandate.owner}</Detail>
                   <Detail label="Agent signer">{mandate.agentSigner}</Detail>
@@ -158,14 +189,14 @@ export default async function VerifyPage() {
               Look up a payment
             </h2>
             <p className="mt-2 text-sm leading-6 text-[#c1cfc0]">
-              Enter a transaction hash to see the decision and its on-chain
-              context.
+              Paste the transaction hash from a payment to see whether it was
+              executed or denied, and what the chain recorded.
             </p>
             <ReceiptLookup />
           </div>
           <p className="px-1 text-xs leading-5 text-[#78877b]">
-            The mandate shows current authority. A payment receipt records the
-            state when that decision was made.
+            Current authorization can change. A payment record shows what
+            happened when that particular request was processed.
           </p>
         </aside>
       </div>

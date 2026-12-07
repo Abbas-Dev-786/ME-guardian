@@ -97,7 +97,7 @@ async function inspectPool(client, address, nonce) {
   }
 }
 
-function rememberTransaction(
+async function rememberTransaction(
   db,
   row,
   transaction,
@@ -106,28 +106,30 @@ function rememberTransaction(
   blockNumber = null,
   blockHash = null
 ) {
-  db.prepare(
-    `INSERT OR IGNORE INTO payment_operation_transactions
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO payment_operation_transactions
     (operation_id,owner_address,tx_hash,relayer_address,relayer_nonce,to_address,input_digest,transaction_kind,replacement_of,block_number,block_hash,first_seen_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-  ).run(
-    row.operation_id,
-    row.owner_address,
-    transaction.hash.toLowerCase(),
-    row.relayer_address.toLowerCase(),
-    String(transaction.nonce),
-    transaction.to?.toLowerCase() ||
-      "0x0000000000000000000000000000000000000000",
-    row.request_hash.toLowerCase(),
-    kind,
-    replacementOf?.toLowerCase() || null,
-    blockNumber === null ? null : Number(blockNumber),
-    blockHash,
-    Date.now()
-  )
+    )
+    .run(
+      row.operation_id,
+      row.owner_address,
+      transaction.hash.toLowerCase(),
+      row.relayer_address.toLowerCase(),
+      String(transaction.nonce),
+      transaction.to?.toLowerCase() ||
+        "0x0000000000000000000000000000000000000000",
+      row.request_hash.toLowerCase(),
+      kind,
+      replacementOf?.toLowerCase() || null,
+      blockNumber === null ? null : Number(blockNumber),
+      blockHash,
+      Date.now()
+    )
 }
 
-function updateReplacement(
+async function updateReplacement(
   db,
   row,
   transaction,
@@ -138,7 +140,7 @@ function updateReplacement(
 ) {
   const same = isSameRequest(transaction, row, chainId, deployment.vault)
   const original = row.tx_hash
-  rememberTransaction(
+  await rememberTransaction(
     db,
     row,
     transaction,
@@ -147,19 +149,21 @@ function updateReplacement(
     blockNumber,
     blockHash
   )
-  db.prepare(
-    `UPDATE payment_operations SET replacement_hash=?,tx_hash=?,status=?,status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=?`
-  ).run(
-    transaction.hash.toLowerCase(),
-    same ? transaction.hash.toLowerCase() : original,
-    same ? "submitted" : "replaced",
-    same
-      ? "A fee replacement with the same signed payment request was found."
-      : "A different transaction used this relayer nonce; this payment request was not submitted under that nonce.",
-    Date.now(),
-    row.operation_id,
-    row.owner_address
-  )
+  await db
+    .prepare(
+      `UPDATE payment_operations SET replacement_hash=?,tx_hash=?,status=?,status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=?`
+    )
+    .run(
+      transaction.hash.toLowerCase(),
+      same ? transaction.hash.toLowerCase() : original,
+      same ? "submitted" : "replaced",
+      same
+        ? "A fee replacement with the same signed payment request was found."
+        : "A different transaction used this relayer nonce; this payment request was not submitted under that nonce.",
+      Date.now(),
+      row.operation_id,
+      row.owner_address
+    )
   return same ? "submitted" : "replaced"
 }
 
@@ -212,15 +216,19 @@ export async function recoverByRequestHash({ db, row, client, deployment }) {
     ).values(),
   ]
   if (transactions.length > 1) {
-    db.prepare(
-      "UPDATE payment_operations SET status='ambiguous',status_detail='Multiple on-chain decisions reference this signed request hash.',updated_at=? WHERE operation_id=? AND owner_address=?"
-    ).run(Date.now(), row.operation_id, row.owner_address)
+    await db
+      .prepare(
+        "UPDATE payment_operations SET status='ambiguous',status_detail='Multiple on-chain decisions reference this signed request hash.',updated_at=? WHERE operation_id=? AND owner_address=?"
+      )
+      .run(Date.now(), row.operation_id, row.owner_address)
   } else if (transactions.length === 1) {
     const txHash = transactions[0].transactionHash.toLowerCase()
-    db.prepare(
-      "UPDATE payment_operations SET tx_hash=?,status='submitted',status_detail=NULL,updated_at=? WHERE operation_id=? AND owner_address=?"
-    ).run(txHash, Date.now(), row.operation_id, row.owner_address)
-    row = db
+    await db
+      .prepare(
+        "UPDATE payment_operations SET tx_hash=?,status='submitted',status_detail=NULL,updated_at=? WHERE operation_id=? AND owner_address=?"
+      )
+      .run(txHash, Date.now(), row.operation_id, row.owner_address)
+    row = await db
       .prepare(
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
       )
@@ -246,13 +254,15 @@ export async function reconcileRelayerNonce({
   const latest = await client.getBlockNumber()
   const mined = await findMinedNonce(client, row, latest)
   if (mined?.ambiguous) {
-    db.prepare(
-      "UPDATE payment_operations SET status='ambiguous',status_detail='More than one transaction appeared with the relayer sender and nonce.',updated_at=? WHERE operation_id=? AND owner_address=?"
-    ).run(Date.now(), row.operation_id, row.owner_address)
+    await db
+      .prepare(
+        "UPDATE payment_operations SET status='ambiguous',status_detail='More than one transaction appeared with the relayer sender and nonce.',updated_at=? WHERE operation_id=? AND owner_address=?"
+      )
+      .run(Date.now(), row.operation_id, row.owner_address)
   } else if (mined?.transaction) {
     const tx = mined.transaction
     if (tx.hash.toLowerCase() !== row.tx_hash?.toLowerCase())
-      updateReplacement(
+      await updateReplacement(
         db,
         row,
         tx,
@@ -262,28 +272,34 @@ export async function reconcileRelayerNonce({
         mined.blockHash
       )
     else {
-      db.prepare(
-        "UPDATE payment_operations SET status='submitted',status_detail=NULL,dropped_at=NULL,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('submission-unknown','dropped','orphaned')"
-      ).run(Date.now(), row.operation_id, row.owner_address)
-      db.prepare(
-        "UPDATE payment_operation_transactions SET block_number=?,block_hash=? WHERE owner_address=? AND operation_id=? AND tx_hash=?"
-      ).run(
-        Number(mined.blockNumber),
-        mined.blockHash,
-        row.owner_address,
-        row.operation_id,
-        tx.hash.toLowerCase()
-      )
+      await db
+        .prepare(
+          "UPDATE payment_operations SET status='submitted',status_detail=NULL,dropped_at=NULL,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('submission-unknown','dropped','orphaned')"
+        )
+        .run(Date.now(), row.operation_id, row.owner_address)
+      await db
+        .prepare(
+          "UPDATE payment_operation_transactions SET block_number=?,block_hash=? WHERE owner_address=? AND operation_id=? AND tx_hash=?"
+        )
+        .run(
+          Number(mined.blockNumber),
+          mined.blockHash,
+          row.owner_address,
+          row.operation_id,
+          tx.hash.toLowerCase()
+        )
     }
   } else if (mined?.scannedThrough !== undefined) {
-    db.prepare(
-      "UPDATE payment_operations SET reconcile_cursor_block=?,updated_at=? WHERE operation_id=? AND owner_address=?"
-    ).run(
-      Number(mined.scannedThrough),
-      Date.now(),
-      row.operation_id,
-      row.owner_address
-    )
+    await db
+      .prepare(
+        "UPDATE payment_operations SET reconcile_cursor_block=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+      )
+      .run(
+        Number(mined.scannedThrough),
+        Date.now(),
+        row.operation_id,
+        row.owner_address
+      )
     const pool = await inspectPool(
       client,
       row.relayer_address,
@@ -293,7 +309,7 @@ export async function reconcileRelayerNonce({
       pool.transaction &&
       pool.transaction.hash?.toLowerCase() !== row.tx_hash?.toLowerCase()
     ) {
-      updateReplacement(
+      await updateReplacement(
         db,
         row,
         pool.transaction,
@@ -303,9 +319,11 @@ export async function reconcileRelayerNonce({
         null
       )
     } else if (pool.transaction) {
-      db.prepare(
-        "UPDATE payment_operations SET status='submitted',status_detail=NULL,dropped_at=NULL,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('submission-unknown','dropped','orphaned')"
-      ).run(Date.now(), row.operation_id, row.owner_address)
+      await db
+        .prepare(
+          "UPDATE payment_operations SET status='submitted',status_detail=NULL,dropped_at=NULL,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('submission-unknown','dropped','orphaned')"
+        )
+        .run(Date.now(), row.operation_id, row.owner_address)
     } else if (!pool.transaction && pool.supported) {
       const pendingNonce = await client.getTransactionCount({
         address: getAddress(row.relayer_address),
@@ -317,9 +335,11 @@ export async function reconcileRelayerNonce({
         BigInt(pendingNonce) <= BigInt(row.relayer_nonce) &&
         ageMs >= 120000
       ) {
-        db.prepare(
-          "UPDATE payment_operations SET status='dropped',dropped_at=COALESCE(dropped_at,?),status_detail='The configured RPC transaction pool no longer contains this nonce and the nonce is not mined.',updated_at=? WHERE operation_id=? AND owner_address=?"
-        ).run(Date.now(), Date.now(), row.operation_id, row.owner_address)
+        await db
+          .prepare(
+            "UPDATE payment_operations SET status='dropped',dropped_at=COALESCE(dropped_at,?),status_detail='The configured RPC transaction pool no longer contains this nonce and the nonce is not mined.',updated_at=? WHERE operation_id=? AND owner_address=?"
+          )
+          .run(Date.now(), Date.now(), row.operation_id, row.owner_address)
       }
     }
   }

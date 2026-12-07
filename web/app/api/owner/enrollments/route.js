@@ -64,7 +64,16 @@ export async function GET(request) {
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 15000,
+        retryCount: 1,
+      }),
     })
     if ((await client.getChainId()) !== config.chainId)
       throw new Error("Configured chain mismatch")

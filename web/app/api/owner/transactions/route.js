@@ -57,7 +57,15 @@ export async function POST(request) {
       )
         return new Response(null, { status: 400 })
       const client = createPublicClient({
-        transport: http(config.rpcUrl, { timeout: 10000 }),
+        transport: http(config.rpcUrl, {
+          fetchOptions: {
+            headers: {
+              accept: "application/json",
+              "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+            },
+          },
+          timeout: 10000,
+        }),
       })
       const actual = await client.getTransaction({ hash })
       if (!matchesTransaction(row.transaction, actual))

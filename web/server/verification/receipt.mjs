@@ -9,7 +9,59 @@ import { readPaymentReceipt } from "./payment-receipt.mjs"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 
-function persistedRelayOutcome(root, transactionHash) {
+function relayOutcome(row, transactionHash) {
+  if (!row) return null
+  if (["replaced", "dropped", "ambiguous"].includes(row.status))
+    return {
+      status: row.status,
+      transactionHash,
+      replacementHash: row.replacement_hash,
+      requestHash: row.request_hash,
+      statusDetail:
+        "The relayer recorded this transaction as " + row.status + ".",
+      source: "configured-relayer-reconciliation",
+    }
+  if (
+    (row.replacement_hash || row.requested_transaction_kind === "original") &&
+    row.tx_hash?.toLowerCase() !== transactionHash.toLowerCase()
+  )
+    return {
+      status: "replaced",
+      transactionHash,
+      replacementHash: row.tx_hash,
+      requestHash: row.request_hash,
+      statusDetail:
+        "This transaction hash was replaced by another transaction using the same relayer nonce.",
+      source: "configured-relayer-reconciliation",
+    }
+  return null
+}
+
+async function persistedRelayOutcome(root, transactionHash) {
+  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+    try {
+      const { getCloudflareContext } = await import("@opennextjs/cloudflare")
+      const { env } = await getCloudflareContext({ async: true })
+      const row = await env.GUARDIAN_IDENTITY_DB.prepare(
+        `
+        SELECT o.status,o.tx_hash,o.replacement_hash,o.request_hash,
+          t.transaction_kind AS requested_transaction_kind
+        FROM payment_operation_transactions t JOIN payment_operations o
+          ON o.operation_id=t.operation_id AND o.owner_address=t.owner_address
+        WHERE lower(t.tx_hash)=lower(?)
+        UNION ALL
+        SELECT status,tx_hash,replacement_hash,request_hash,NULL AS requested_transaction_kind
+        FROM payment_operations WHERE lower(tx_hash)=lower(?) OR lower(replacement_hash)=lower(?)
+        LIMIT 1
+      `
+      )
+        .bind(transactionHash, transactionHash, transactionHash)
+        .first()
+      return relayOutcome(row, transactionHash)
+    } catch {
+      return null
+    }
+  }
   const statePath =
     process.env.GUARDIAN_STATE_PATH ||
     resolve(root, ".guardian", "identity.sqlite")
@@ -47,30 +99,7 @@ function persistedRelayOutcome(root, transactionHash) {
             "SELECT status,tx_hash,replacement_hash,request_hash,status_detail,NULL AS requested_transaction_kind FROM payment_operations WHERE lower(tx_hash)=lower(?) OR lower(replacement_hash)=lower(?) LIMIT 1"
           )
           .get(transactionHash, transactionHash)
-    if (!row) return null
-    if (["replaced", "dropped", "ambiguous"].includes(row.status))
-      return {
-        status: row.status,
-        transactionHash,
-        replacementHash: row.replacement_hash,
-        requestHash: row.request_hash,
-        statusDetail: row.status_detail,
-        source: "configured-relayer-reconciliation",
-      }
-    if (
-      (row.replacement_hash || row.requested_transaction_kind === "original") &&
-      row.tx_hash?.toLowerCase() !== transactionHash.toLowerCase()
-    )
-      return {
-        status: "replaced",
-        transactionHash,
-        replacementHash: row.tx_hash,
-        requestHash: row.request_hash,
-        statusDetail:
-          "This transaction hash was replaced by another transaction using the same relayer nonce.",
-        source: "configured-relayer-reconciliation",
-      }
-    return null
+    return relayOutcome(row, transactionHash)
   } catch {
     return null
   } finally {
@@ -93,7 +122,16 @@ export async function verifyPaymentReceipt(transactionHash) {
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 20000, retryCount: 2 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 20000,
+        retryCount: 2,
+      }),
     })
     const result = await readPaymentReceipt(
       client,
@@ -102,7 +140,7 @@ export async function verifyPaymentReceipt(transactionHash) {
       config.confirmations
     )
     if (result.status === "pending")
-      return persistedRelayOutcome(root, transactionHash) || result
+      return (await persistedRelayOutcome(root, transactionHash)) || result
     return result
   } catch {
     return {

@@ -1,0 +1,112 @@
+import { readFile, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, sep } from "node:path";
+
+// Write only public values into an existing isolated stage. Cloudflare secrets
+// are provisioned separately and must never be passed to this script.
+const stage = await realpath(process.argv[2] || "");
+const temporaryRoot = await realpath(tmpdir());
+if (
+  !stage.startsWith(temporaryRoot + sep) ||
+  !basename(stage).startsWith("guardian-cloudflare-stage-")
+)
+  throw new Error("A verified isolated Cloudflare stage is required");
+const publicConfig = JSON.parse(
+  await readFile(".guardian/cloudflare-public-config.json", "utf8"),
+);
+const keys = [
+  "GUARDIAN_DEPLOYMENT_JSON",
+  "GUARDIAN_EXPECTED_OWNER",
+  "GUARDIAN_AGENT_ID",
+  "GUARDIAN_AGENT_SIGNER_ADDRESS",
+  "GUARDIAN_ISSUER_ID",
+  "GUARDIAN_IDENTITY_OBSERVATION_JSON",
+];
+if (
+  keys.some(
+    (key) => typeof publicConfig[key] !== "string" || !publicConfig[key],
+  )
+)
+  throw new Error("Public configuration is incomplete");
+const numeric = (key, minimum, maximum) => {
+  const value = process.env[key];
+  if (
+    !/^\d{1,30}$/.test(value || "") ||
+    BigInt(value) < minimum ||
+    BigInt(value) > maximum
+  )
+    throw new Error(`${key} is missing or out of range`);
+  return value;
+};
+const amount = numeric(
+  "GUARDIAN_PAYMENT_MAX_BASE_UNITS",
+  1n,
+  (1n << 256n) - 1n,
+);
+const gas = numeric("GUARDIAN_RELAYER_GAS_LIMIT", 21000n, 1500000n);
+const daily = numeric("GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY", 1n, 100n);
+const appPath = join(stage, "web", "wrangler.jsonc");
+const signerPath = join(
+  stage,
+  "web",
+  "cloudflare",
+  "payment-signer-wrangler.jsonc",
+);
+const relayerPath = join(
+  stage,
+  "web",
+  "cloudflare",
+  "payment-relayer-wrangler.jsonc",
+);
+function parseConfig(source) {
+  let output = "",
+    quoted = false,
+    escaped = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (quoted) {
+      output += char;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') {
+      quoted = true;
+      output += char;
+    } else if (char === "," && /^\s*[}\]]/.test(source.slice(index + 1)))
+      continue;
+    else output += char;
+  }
+  return JSON.parse(output);
+}
+const [app, signer, relayer] = await Promise.all(
+  [appPath, signerPath, relayerPath].map(async (path) =>
+    parseConfig(await readFile(path, "utf8")),
+  ),
+);
+app.vars = {
+  ...app.vars,
+  ...Object.fromEntries(keys.map((key) => [key, publicConfig[key]])),
+  GUARDIAN_PAYMENT_MAX_BASE_UNITS: amount,
+  GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY: daily,
+};
+const shared = {
+  EXPECTED_EVM_CHAIN_ID: app.vars.EXPECTED_EVM_CHAIN_ID,
+  EVM_RPC_URL: app.vars.EVM_RPC_URL,
+  GUARDIAN_EXPECTED_OWNER: publicConfig.GUARDIAN_EXPECTED_OWNER,
+  GUARDIAN_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
+};
+signer.vars = {
+  ...shared,
+  GUARDIAN_AGENT_ID: publicConfig.GUARDIAN_AGENT_ID,
+  GUARDIAN_PAYMENT_MAX_BASE_UNITS: amount,
+};
+relayer.vars = { ...shared, GUARDIAN_RELAYER_GAS_LIMIT: gas };
+for (const [path, config] of [
+  [appPath, app],
+  [signerPath, signer],
+  [relayerPath, relayer],
+])
+  await writeFile(path, JSON.stringify(config, null, 2) + "\n");
+console.log(
+  "Public release settings prepared in the isolated stage. No secrets were copied.",
+);

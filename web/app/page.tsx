@@ -35,7 +35,7 @@ export default function Page() {
               href="/owner"
               className="rounded-full bg-[#214c40] px-5 py-2.5 text-white hover:bg-[#173a30]"
             >
-              Open console
+              Manage your vault
             </Link>
           </nav>
         </header>
@@ -44,27 +44,27 @@ export default function Page() {
           <div className="max-w-2xl">
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#d3e0d8] bg-white px-3 py-1.5 text-xs font-semibold text-[#42675a]">
               <span className="size-1.5 rounded-full bg-[#72a78d]" /> Agent
-              payment controls
+              payments on ME Hub testnet
             </div>
-            <h1 className="max-w-[13ch] text-[clamp(3rem,6vw,5.75rem)] leading-[0.99] font-semibold tracking-[-0.065em]">
-              Give agents room to act. Keep control.
+            <h1 className="max-w-[16ch] text-[clamp(2.75rem,5.5vw,5.25rem)] leading-[1.02] font-semibold tracking-[-0.055em]">
+              Let your agent request payments. You stay in control.
             </h1>
             <p className="mt-7 max-w-lg text-lg leading-8 text-[#61746b]">
-              Set the boundaries for agent payments, approve the people you pay,
-              and see the evidence behind every decision.
+              Guardian checks payment requests against the spending limits and
+              suppliers you approve. Anyone can inspect the resulting decision.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <Link
                 href="/owner"
                 className="inline-flex items-center gap-3 rounded-full bg-[#214c40] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#173a30]"
               >
-                Go to owner console <ArrowRight className="size-4" />
+                Set up your vault <ArrowRight className="size-4" />
               </Link>
               <Link
                 href="/verify"
                 className="inline-flex items-center gap-2 rounded-full px-3 py-3 text-sm font-semibold text-[#315b4d] hover:text-[#173a30]"
               >
-                Explore verification <ArrowRight className="size-4" />
+                Check a payment <ArrowRight className="size-4" />
               </Link>
             </div>
           </div>
@@ -123,18 +123,18 @@ export default function Page() {
           {[
             {
               icon: Fingerprint,
-              title: "Establish authority",
-              text: "Connect an owner wallet and enroll an agent.",
+              title: "Connect your agent",
+              text: "Connect the owner wallet, check your ME ID, and enroll an agent.",
             },
             {
               icon: WalletCards,
-              title: "Set your guardrails",
-              text: "Choose approved payees and spending limits.",
+              title: "Choose the rules",
+              text: "Fund the vault, set spending limits, and approve suppliers.",
             },
             {
               icon: ShieldCheck,
-              title: "See what happened",
-              text: "Review chain decisions with or without a wallet.",
+              title: "Follow each decision",
+              text: "Review whether a payment was executed or denied. No wallet is needed to verify it.",
             },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="flex gap-4">

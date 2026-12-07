@@ -14,7 +14,7 @@ import {
   verifyWalletNetwork,
 } from "./wallet-providers.mjs"
 
-export function WalletChallenge() {
+export function WalletChallenge({ children }) {
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   const [wallets, setWallets] = useState([])
@@ -70,7 +70,7 @@ export function WalletChallenge() {
       })
       if (!configResponse.ok)
         throw new Error(
-          "ME Hub checkpoint unavailable. Make sure the local owner console is running and retry."
+          "The network check is unavailable. Wait a moment and try again."
         )
       const config = await configResponse.json()
       if (window.location.origin !== config.origin)
@@ -108,7 +108,9 @@ export function WalletChallenge() {
       const result = await response.json()
       if (version.current !== attempt)
         throw new Error("Wallet changed. Connect again.")
-      setMessage(`Wallet verified: ${result.address}`)
+      setMessage(
+        `Wallet connected: ${result.address}. Vault actions require the account that owns the vault.`
+      )
       setVerifiedAddress(result.address)
     } catch (error) {
       setMessage(
@@ -169,7 +171,8 @@ export function WalletChallenge() {
                   Owner wallet
                 </h2>
                 <p className="mt-1 max-w-lg text-sm leading-6 text-[#73857a]">
-                  Connect the vault owner’s wallet to manage your workspace.
+                  Connect the account that owns your vault. Signing the message
+                  verifies your wallet; it does not transfer funds.
                 </p>
               </div>
             </div>
@@ -221,7 +224,7 @@ export function WalletChallenge() {
                 ? "Waiting for wallet…"
                 : verifiedAddress
                   ? "Reconnect wallet"
-                  : "Connect and sign"}
+                  : "Connect owner wallet"}
             </Button>
             {verifiedAddress && (
               <Button
@@ -249,20 +252,27 @@ export function WalletChallenge() {
               {message}
             </p>
           )}
+          {verifiedAddress && !association && (
+            <p className="mt-3 text-sm leading-6 text-[#597266]">
+              To enroll or replace an agent, select <strong>Check ME ID</strong>
+              . The agent setup section appears after a successful check.
+            </p>
+          )}
         </CardContent>
       </Card>
+      {children}
       {verifiedAddress && (
         <>
           <nav
-            aria-label="Workspace sections"
+            aria-label="Go to a workspace section"
             className="flex gap-2 overflow-x-auto pb-1 text-sm font-medium text-[#60796b]"
           >
             {[
               ["payments", "Payments"],
-              ["vault", "Vault & controls"],
-              ["suppliers", "Suppliers"],
+              ["vault", "Vault and limits"],
+              ["suppliers", "Approve suppliers"],
               ...(association?.status === "associated"
-                ? [["agent", "Agent"]]
+                ? [["agent", "Agent access"]]
                 : []),
             ].map(([id, label]) => (
               <a

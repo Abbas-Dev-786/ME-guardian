@@ -459,9 +459,7 @@ export function VaultControls({ wallet, address }) {
   if (!state)
     return (
       <section className="rounded-2xl border border-[#dce3da] bg-[#fbfcf8] p-6">
-        <p className="font-semibold text-[#263e2d]">
-          Funds and spending policy
-        </p>
+        <p className="font-semibold text-[#263e2d]">Vault funds and limits</p>
         <p className="mt-2 text-sm text-[#627064]">
           {error || "Reading live vault state…"}
         </p>
@@ -477,10 +475,10 @@ export function VaultControls({ wallet, address }) {
           </span>
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-[#1e3025]">
-              Funds and spending policy
+              Vault funds and limits
             </h2>
             <p className="mt-2 text-sm leading-6 text-[#627064]">
-              Manage the funds and limits your agent can use.
+              Add funds, set spending limits, and control agent access.
             </p>
           </div>
         </div>
@@ -524,8 +522,8 @@ export function VaultControls({ wallet, address }) {
         ))}
       </div>
       <p className="text-xs leading-5 text-[#6c7c6e]">
-        UTC calendar-day limit resets at midnight. Next reset: {utcReset}.
-        Pending and denied requests do not count as spend.
+        The daily limit resets at midnight UTC. Next reset: {utcReset}. Pending
+        and denied requests do not count as spend.
       </p>
       <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
         <h3 className="text-base font-semibold text-[#263e2d]">
@@ -548,7 +546,7 @@ export function VaultControls({ wallet, address }) {
             disabled={busy || !depositAmount}
             onClick={() => prepare("deposit")}
           >
-            {assetIsNative ? "Review native deposit" : "Review token deposit"}
+            Review deposit
           </Button>
         </div>
         {!assetIsNative && (
@@ -565,6 +563,10 @@ export function VaultControls({ wallet, address }) {
         <h3 className="text-base font-semibold text-[#263e2d]">
           Spending limits
         </h3>
+        <p className="mt-1 text-xs leading-5 text-[#66737D]">
+          Set the most the agent can spend on one payment and across each UTC
+          day. Your wallet must approve any changes.
+        </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="space-y-2 text-sm font-medium text-[#516254]">
             Per payment ({state.assetSymbol})
@@ -593,7 +595,7 @@ export function VaultControls({ wallet, address }) {
           disabled={busy || controlsFrozen}
           onClick={() => prepare("caps")}
         >
-          Review cap update
+          Review spending limits
         </Button>
       </div>
 
@@ -601,8 +603,13 @@ export function VaultControls({ wallet, address }) {
         <div className="space-y-3 rounded-xl border border-[#e0e7dd] bg-white p-5">
           <h3 className="flex items-center gap-2 text-base font-semibold text-[#263e2d]">
             <LockKeyhole className="size-4 text-[#66816a]" aria-hidden="true" />{" "}
-            Stop agent authority
+            Pause or remove agent access
           </h3>
+          <p className="text-xs leading-5 text-[#66737D]">
+            Freeze pauses vault payments until you unfreeze. Revoking the
+            current agent removes its authority; a new agent enrollment is
+            needed to restore access.
+          </p>
           {state.mandate && (
             <p className="text-xs break-all text-[#66737D]">
               Agent {state.mandate.agentId} ·{" "}
@@ -626,14 +633,18 @@ export function VaultControls({ wallet, address }) {
               disabled={busy || !state.mandate || state.mandate.revoked}
               onClick={() => prepare("revoke-mandate")}
             >
-              Revoke mandate
+              Review agent revocation
             </Button>
           </div>
         </div>
         <div className="space-y-3 rounded-xl border border-[#e0e7dd] bg-white p-5">
           <h3 className="text-base font-semibold text-[#263e2d]">
-            Approved payee
+            Revoke supplier approval
           </h3>
+          <p className="text-xs leading-5 text-[#66737D]">
+            Enter the supplier payee ID to review and revoke its approved payout
+            address.
+          </p>
           <label className="block space-y-2 text-sm font-medium text-[#516254]">
             Payee ID
             <Input
@@ -663,11 +674,12 @@ export function VaultControls({ wallet, address }) {
 
       <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
         <h3 className="text-base font-semibold text-[#263e2d]">
-          Owner recovery
+          Withdraw vault funds
         </h3>
         <p className="mt-1 text-xs text-[#66737D]">
-          Recovery remains available while the vault is frozen or identity
-          services are unavailable.
+          Send funds from the vault to an address you choose. This remains
+          available when the vault is frozen or identity services are
+          unavailable.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Input

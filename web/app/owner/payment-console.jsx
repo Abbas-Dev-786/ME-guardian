@@ -334,8 +334,9 @@ export function PaymentConsole({ address }) {
               const failed = {
                 ...rejected,
                 status: "failed",
-                statusDetail:
-                  "The request was rejected and no operation was recorded.",
+                statusDetail: result.error
+                  ? `${result.error} No operation was recorded.`
+                  : "The request was rejected and no operation was recorded.",
               }
               setOperation(failed)
               localStorage.setItem(storageKey, JSON.stringify(failed))
@@ -454,6 +455,10 @@ export function PaymentConsole({ address }) {
             try {
               if (!chainConfig)
                 throw new Error("Payment configuration is unavailable.")
+              if (!/^0x[0-9a-f]{64}$/i.test(payeeId.trim()))
+                throw new Error(
+                  "Enter the 32-byte approved payee ID, not the payout address."
+                )
               if (
                 exactBaseUnits(amount.trim(), Number(chainConfig.decimals)) <=
                 0n
@@ -480,6 +485,10 @@ export function PaymentConsole({ address }) {
                 className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
                 required={!lockedForRecovery}
               />
+              <span className="block text-xs leading-5 font-normal text-[#67786c]">
+                Use the 32-byte ID from the supplier you approved. This is
+                different from their payout address.
+              </span>
             </label>
             <label className="space-y-2 text-sm font-medium text-[#2a4234]">
               Owner-approved payout address
@@ -559,7 +568,7 @@ export function PaymentConsole({ address }) {
                 ? "Submitting…"
                 : lockedForRecovery
                   ? "Resume same operation"
-                  : "Submit payment request"}
+                  : "Review payment"}
             </Button>
             {operationFinal && (
               <Button
@@ -761,11 +770,14 @@ export function PaymentConsole({ address }) {
               disabled={busy}
               className="h-10 rounded-lg border-[#d7e2d7] px-4 text-[#294b38]"
             >
-              Review again
+              Back to payment
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={busy || !chainConfig}
-              onClick={submit}
+              onClick={() => {
+                setConfirmOpen(false)
+                void submit()
+              }}
               className={
                 recipientChanged
                   ? "h-10 rounded-lg bg-[#a34d38] px-4 text-white hover:bg-[#873d2c]"
@@ -776,7 +788,7 @@ export function PaymentConsole({ address }) {
                 ? "Submitting…"
                 : lockedForRecovery
                   ? "Resume same operation"
-                  : "Confirm and submit"}
+                  : "Confirm payment request"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

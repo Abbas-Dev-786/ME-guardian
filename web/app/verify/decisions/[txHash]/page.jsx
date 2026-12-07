@@ -7,6 +7,20 @@ import { Badge } from "@/components/ui/badge"
 
 export const runtime = "nodejs"
 
+function displayAmount(intent) {
+  if (
+    intent.asset?.toLowerCase() !== "0x0000000000000000000000000000000000000000"
+  )
+    return `${intent.amount} base units`
+  const amount = BigInt(intent.amount)
+  const whole = amount / 10n ** 18n
+  const fraction = (amount % 10n ** 18n)
+    .toString()
+    .padStart(18, "0")
+    .replace(/0+$/, "")
+  return `${whole}${fraction ? `.${fraction}` : ""} native asset`
+}
+
 function displayReason(code) {
   return (
     reasonCodes.codes.find((item) => item.code === code)?.meaning ||
@@ -31,14 +45,14 @@ export default async function DecisionPage({ params }) {
   const evidence = await verifyPaymentReceipt(txHash)
   const stateLabels = {
     "confirmed-executed": "Payment executed",
-    "confirmed-denied": "Payment denied · no transfer",
-    confirming: "Receipt found · confirmations pending",
+    "confirmed-denied": "Payment denied",
+    confirming: "Waiting for confirmations",
     pending: "Transaction not found yet",
-    dropped: "Transaction dropped from the configured RPC pool",
-    replaced: "Transaction replaced by the relayer nonce",
-    ambiguous: "Transaction evidence is ambiguous",
-    reverted: "Transaction reverted · no decision event",
-    orphaned: "Receipt is no longer canonical",
+    dropped: "Transaction no longer found in the RPC pool",
+    replaced: "Transaction replaced",
+    ambiguous: "Conflicting transaction evidence",
+    reverted: "Transaction reverted",
+    orphaned: "Receipt is no longer on the confirmed chain",
     "missing-context": "Decision context is missing",
     "ambiguous-context": "Decision context is ambiguous",
     unavailable: "Evidence unavailable",
@@ -71,6 +85,21 @@ export default async function DecisionPage({ params }) {
             {stateLabels[evidence.status] || evidence.status}
           </Badge>
         </div>
+        {(success || denied) && (
+          <div className="mt-6 max-w-2xl space-y-2 text-sm leading-6 text-[#dceadd]">
+            <p>
+              {denied
+                ? "The vault rejected this request. No funds were transferred by it."
+                : "The vault recorded this payment as executed."}
+            </p>
+            {success && !evidence.movement?.verified && (
+              <p>
+                The decision is confirmed, but the available evidence does not
+                independently verify the transfer of funds.
+              </p>
+            )}
+          </div>
+        )}
         <p className="mt-7 text-xs text-[#adc2b1]">Transaction hash</p>
         <p className="mt-2 font-mono text-xs leading-6 break-all text-[#eef6ea]">
           {txHash}
@@ -100,14 +129,21 @@ export default async function DecisionPage({ params }) {
       {evidence.intent && (
         <section className="rounded-2xl border border-[#e2e9e0] bg-white p-5 shadow-[0_12px_40px_rgba(31,55,39,0.04)] sm:p-8">
           <h2 className="text-xl font-medium tracking-[-0.025em] text-[#213a2d]">
-            Signed proposal
+            What was requested
           </h2>
           <p className="mt-1 text-sm leading-6 text-[#758378]">
-            The request submitted for this payment.
+            These are the details signed by the agent before the vault made its
+            decision.
           </p>
           <dl className="mt-2">
-            <EvidenceRow label="Amount (base units)">
-              {evidence.intent.amount}
+            <EvidenceRow label="Amount">
+              {displayAmount(evidence.intent)}{" "}
+              <span className="font-normal text-[#718077]">
+                {evidence.intent.asset.toLowerCase() ===
+                "0x0000000000000000000000000000000000000000"
+                  ? `(${evidence.intent.amount} base units)`
+                  : "(the smallest unit of the asset)"}
+              </span>
             </EvidenceRow>
             <EvidenceRow label="Proposed recipient">
               <span className="font-mono">
@@ -132,13 +168,15 @@ export default async function DecisionPage({ params }) {
       {evidence.decisionContext && (
         <section className="rounded-2xl border border-[#e2e9e0] bg-white p-5 shadow-[0_12px_40px_rgba(31,55,39,0.04)] sm:p-8">
           <h2 className="text-xl font-medium tracking-[-0.025em] text-[#213a2d]">
-            Decision-time contract context
+            What the vault checked
           </h2>
           <p className="mt-1 text-sm leading-6 text-[#758378]">
-            The policy and payee state recorded with this decision.
+            These details were recorded when the vault processed this request.
           </p>
           <dl className="mt-2">
-            <EvidenceRow label="Outcome">{evidence.decision}</EvidenceRow>
+            <EvidenceRow label="Outcome">
+              {success ? "Executed" : denied ? "Denied" : evidence.decision}
+            </EvidenceRow>
             <EvidenceRow label="Denial reason">
               {denied
                 ? displayReason(evidence.reasonCode)
@@ -153,7 +191,7 @@ export default async function DecisionPage({ params }) {
               {evidence.decisionContext.payeeVersion}
             </EvidenceRow>
             <EvidenceRow label="Payee active at decision">
-              {String(evidence.decisionContext.payeeActive)}
+              {evidence.decisionContext.payeeActive ? "Yes" : "No"}
             </EvidenceRow>
             <EvidenceRow label="Policy version">
               {evidence.decisionContext.policyVersion}
@@ -164,7 +202,7 @@ export default async function DecisionPage({ params }) {
       {evidence.transaction && (
         <section className="rounded-2xl border border-[#e2e9e0] bg-white p-5 shadow-[0_12px_40px_rgba(31,55,39,0.04)] sm:p-8">
           <h2 className="text-xl font-medium tracking-[-0.025em] text-[#213a2d]">
-            Canonical transaction
+            Transaction details
           </h2>
           <dl className="mt-2">
             <EvidenceRow label="Block">
@@ -200,13 +238,13 @@ export default async function DecisionPage({ params }) {
               {evidence.current.authorization}
             </EvidenceRow>
             <EvidenceRow label="Vault frozen">
-              {String(evidence.current.frozen)}
+              {evidence.current.frozen ? "Yes" : "No"}
             </EvidenceRow>
             <EvidenceRow label="Current policy version">
               {evidence.current.policyVersion}
             </EvidenceRow>
             <EvidenceRow label="Payee currently active">
-              {String(evidence.current.payee.active)}
+              {evidence.current.payee.active ? "Yes" : "No"}
             </EvidenceRow>
             <EvidenceRow label="Current payout">
               <span className="font-mono">
@@ -234,10 +272,16 @@ export default async function DecisionPage({ params }) {
       {evidence.movement && (
         <section className="rounded-2xl border border-[#e2e9e0] bg-[#eef4ec] p-5 sm:p-8">
           <h2 className="text-xl font-medium tracking-[-0.025em] text-[#213a2d]">
-            Asset movement evidence
+            Evidence of funds moving
           </h2>
           <p className="mt-2 text-sm text-[#66737D]">
-            Source: {evidence.movement.source}
+            {evidence.movement.source === "confirmed-denial-no-transfer"
+              ? "The vault recorded a denial for this request."
+              : evidence.movement.source === "native-transaction-trace"
+                ? "The transaction trace matches the payment."
+                : evidence.movement.source === "token-transfer-log"
+                  ? "A token transfer recorded in this transaction matches the payment."
+                  : "The available transaction data did not independently verify the transfer."}
           </p>
           <p className="mt-1 text-sm">
             {evidence.movement.verified

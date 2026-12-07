@@ -61,7 +61,7 @@ export function PayeeConsole({ wallet, address }) {
       setVendorSignature("")
       setPayoutSignature("")
       setMessage(
-        `Challenge ready for ${result.supplierId}. Send the typed data to the supplier to sign.`
+        `Signing request ready for ${result.supplierId}. Copy it and ask your supplier to sign it.`
       )
     } catch (createError) {
       setError(
@@ -294,7 +294,7 @@ export function PayeeConsole({ wallet, address }) {
           `Approval was mined, but live payee readback did not match. Inspect ${hash}`
         )
       setMessage(
-        `${draft.supplierId} approved as ${abbreviate(draft.payoutAddress)} - version ${readback.payee.version} - ${hash}`
+        `${draft.supplierId} approved for ${abbreviate(draft.payoutAddress)}. Payee ID: ${draft.payeeId}. Use this ID to create a payment. Transaction: ${hash}`
       )
       setChallenge(null)
       setDraft(null)
@@ -317,7 +317,7 @@ export function PayeeConsole({ wallet, address }) {
         JSON.stringify(challenge.typedData, null, 2)
       )
       setMessage(
-        "Typed challenge copied. The supplier should sign it with the vendor key."
+        "Signing request copied. Ask the supplier to sign it using their signing address."
       )
     } catch {
       setError(
@@ -334,14 +334,19 @@ export function PayeeConsole({ wallet, address }) {
         </span>
         <div>
           <h2 className="text-2xl font-semibold tracking-tight text-[#1e3025]">
-            Verify a payout destination
+            Approve a supplier
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#627064]">
-            Ask your supplier to sign their destination, then approve the exact
-            address for your vault.
+            Confirm where your supplier should be paid. They sign a request,
+            then you review and approve the address in your wallet.
           </p>
         </div>
       </header>
+      <ol className="grid gap-2 rounded-xl border border-[#d5e2d4] bg-[#f0f5ee] p-4 text-sm leading-6 text-[#405d4a] sm:grid-cols-3">
+        <li>1. Enter the supplier details.</li>
+        <li>2. Ask the supplier to sign.</li>
+        <li>3. Review and approve in your wallet.</li>
+      </ol>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 text-sm font-medium text-[#34483a] sm:col-span-2">
           Supplier ID
@@ -352,8 +357,12 @@ export function PayeeConsole({ wallet, address }) {
             className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm"
           />
         </label>
+        <p className="-mt-2 text-xs leading-5 text-[#647869] sm:col-span-2">
+          Choose a unique name for this supplier. Guardian creates a separate
+          payee ID that you will use when making a payment.
+        </p>
         <label className="space-y-2 text-sm font-medium text-[#34483a]">
-          Vendor signing key
+          Supplier signing address
           <Input
             value={vendorKey}
             onChange={(event) => setVendorKey(event.target.value)}
@@ -363,7 +372,7 @@ export function PayeeConsole({ wallet, address }) {
           />
         </label>
         <label className="space-y-2 text-sm font-medium text-[#34483a]">
-          Payout address
+          Supplier payout address
           <Input
             value={payoutAddress}
             onChange={(event) => setPayoutAddress(event.target.value)}
@@ -373,13 +382,17 @@ export function PayeeConsole({ wallet, address }) {
           />
         </label>
       </div>
+      <p className="-mt-3 text-xs leading-5 text-[#647869]">
+        The signing address can be the same as the payout address. Both are
+        public wallet addresses.
+      </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button
           className="h-10 rounded-lg bg-[#234b36] px-4 text-white hover:bg-[#173c29]"
           disabled={busy || !supplierId || !vendorKey || !payoutAddress}
           onClick={createChallenge}
         >
-          Create vendor challenge
+          Create signing request
         </Button>
         {challenge && (
           <Badge
@@ -387,7 +400,7 @@ export function PayeeConsole({ wallet, address }) {
             className="h-auto max-w-full rounded-full border-[#cad9c8] bg-[#edf4eb] px-3 py-1.5 text-[#3f6147]"
           >
             <BadgeCheck aria-hidden="true" />
-            Challenge ready
+            Signing request ready
           </Badge>
         )}
       </div>
@@ -396,7 +409,7 @@ export function PayeeConsole({ wallet, address }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-semibold text-[#253f2e]">
-                Collect supplier signature
+                Ask your supplier to sign
               </p>
               <p className="mt-1 text-xs leading-5 text-[#687c6b]">
                 Payee {abbreviate(challenge.payeeId)} · Expires{" "}
@@ -411,18 +424,18 @@ export function PayeeConsole({ wallet, address }) {
               onClick={copyTypedData}
             >
               <Copy className="size-3.5" aria-hidden="true" />
-              Copy challenge
+              Copy signing request
             </Button>
           </div>
           <pre className="max-h-40 overflow-auto rounded-lg border border-[#dce7da] bg-white p-4 text-[11px] leading-5 break-all whitespace-pre-wrap text-[#445a49]">
             {JSON.stringify(challenge.typedData, null, 2)}
           </pre>
           <p className="text-xs leading-5 text-[#647869]">
-            If the vendor key and payout address differ, both keys must sign the
-            same challenge.
+            Send this request to your supplier. If their signing and payout
+            addresses differ, both wallets must sign the same request.
           </p>
           <label className="block space-y-2 text-sm font-medium text-[#34483a]">
-            Vendor signature
+            Supplier signature
             <Input
               value={vendorSignature}
               onChange={(event) => setVendorSignature(event.target.value)}
@@ -434,7 +447,7 @@ export function PayeeConsole({ wallet, address }) {
           {getAddressOrEmpty(vendorKey) !==
             getAddressOrEmpty(payoutAddress) && (
             <label className="block space-y-2 text-sm font-medium text-[#34483a]">
-              Payout-key signature
+              Payout address signature
               <Input
                 value={payoutSignature}
                 onChange={(event) => setPayoutSignature(event.target.value)}
@@ -450,7 +463,7 @@ export function PayeeConsole({ wallet, address }) {
             disabled={busy || !vendorSignature}
             onClick={verifyProof}
           >
-            Verify proof and review approval
+            Verify signatures and review approval
           </Button>
         </div>
       )}

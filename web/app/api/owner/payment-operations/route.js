@@ -21,6 +21,11 @@ import { signPaymentIntent } from "@/server/payments/signer.mjs"
 import { relayPaymentIntent } from "@/server/payments/relayer.mjs"
 import { getActiveAgentId } from "@/server/owner-settings.mjs"
 import { openPaymentDatabase } from "@/server/payments/storage.mjs"
+import { openOwnerState } from "@/server/owner-state.mjs"
+import {
+  postCloudflarePayment,
+  getCloudflarePayment,
+} from "@/server/payments/cloudflare-owner-route.mjs"
 import {
   recoverByRequestHash,
   reconcileRelayerNonce,
@@ -125,7 +130,16 @@ async function requireCurrentOwner(root, config, owner) {
     ))
   const deployment = deploymentFromEnvironment(manifest, config.chainId)
   const client = createPublicClient({
-    transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+    transport: http(config.rpcUrl, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
+      timeout: 15000,
+      retryCount: 1,
+    }),
   })
   if ((await client.getChainId()) !== config.chainId)
     throw new Error("Configured RPC chain mismatch")
@@ -162,6 +176,17 @@ function serializeIntent(intent) {
 }
 
 export async function POST(request) {
+  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+    try {
+      return await postCloudflarePayment(
+        request,
+        await openOwnerState(),
+        loadConfig()
+      )
+    } catch {
+      return json({ error: "Payment service unavailable." }, 503)
+    }
+  }
   let db
   let operationIdForFailure
   let ownerForFailure
@@ -317,7 +342,16 @@ export async function POST(request) {
           )
       const deployment = deploymentFromEnvironment(manifest, config.chainId)
       const client = createPublicClient({
-        transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+        transport: http(config.rpcUrl, {
+          fetchOptions: {
+            headers: {
+              accept: "application/json",
+              "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+            },
+          },
+          timeout: 15000,
+          retryCount: 1,
+        }),
       })
       if ((await client.getChainId()) !== config.chainId)
         throw new Error("Configured RPC chain mismatch")
@@ -374,7 +408,16 @@ export async function POST(request) {
         )
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 15000,
+        retryCount: 1,
+      }),
     })
     if ((await client.getChainId()) !== config.chainId)
       throw new Error("Configured RPC chain mismatch")
@@ -589,6 +632,17 @@ async function hasNativePayoutTrace(
 }
 
 export async function GET(request) {
+  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+    try {
+      return await getCloudflarePayment(
+        request,
+        await openOwnerState(),
+        loadConfig()
+      )
+    } catch {
+      return json({ error: "Payment service unavailable." }, 503)
+    }
+  }
   let db
   let decisionVersions = null
   try {
@@ -617,7 +671,16 @@ export async function GET(request) {
           )
       const deployment = deploymentFromEnvironment(manifest, config.chainId)
       const client = createPublicClient({
-        transport: http(config.rpcUrl, { timeout: 10000, retryCount: 1 }),
+        transport: http(config.rpcUrl, {
+          fetchOptions: {
+            headers: {
+              accept: "application/json",
+              "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+            },
+          },
+          timeout: 10000,
+          retryCount: 1,
+        }),
       })
       if ((await client.getChainId()) !== config.chainId)
         return json({ error: "Configured RPC chain mismatch" }, 503)

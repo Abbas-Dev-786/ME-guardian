@@ -13,6 +13,7 @@ import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
 import { openOwnerState, saveOwnerAgentId } from "@/server/owner-state.mjs"
+import { assertActiveOwnerMandate } from "@/server/owner-mandate-activation.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -74,7 +75,16 @@ export async function POST(request) {
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 15000,
+        retryCount: 1,
+      }),
     })
     if (
       getAddress(
@@ -141,28 +151,40 @@ export async function POST(request) {
       throw new Error(
         "Registration event does not match this owner and mandate"
       )
-    const [block, latest, mandate] = await Promise.all([
+    const [block, latestBlock, actualChainId] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
-      client.getBlockNumber(),
-      client.readContract({
-        address: deployment.passportRegistry,
-        abi: passportAbi,
-        functionName: "getMandate",
-        args: [agentId],
-      }),
+      client.getBlock({ blockTag: "latest" }),
+      client.getChainId(),
     ])
     if (
       block.hash !== receipt.blockHash ||
-      latest - receipt.blockNumber + 1n < BigInt(config.confirmations)
+      latestBlock.number === null ||
+      !latestBlock.hash ||
+      latestBlock.number - receipt.blockNumber + 1n <
+        BigInt(config.confirmations)
     )
       throw new Error("Enrollment is not canonical and sufficiently confirmed")
-    if (
-      getAddress(mandate.owner) !== owner ||
-      getAddress(mandate.vault) !== deployment.vault ||
-      getAddress(mandate.signer) !== getAddress(signer) ||
-      mandate.revoked
-    )
-      throw new Error("Confirmed mandate is not active for this owner")
+    const mandate = await client.readContract({
+      address: deployment.passportRegistry,
+      abi: passportAbi,
+      functionName: "getMandate",
+      args: [agentId],
+      blockNumber: latestBlock.number,
+    })
+    assertActiveOwnerMandate({
+      actualChainId,
+      expectedChainId: config.chainId,
+      owner,
+      vault: deployment.vault,
+      signer,
+      timestamp: latestBlock.timestamp,
+      mandate,
+    })
+    const currentBlock = await client.getBlock({
+      blockNumber: latestBlock.number,
+    })
+    if (currentBlock.hash !== latestBlock.hash)
+      throw new Error("Chain reorganized during mandate activation")
     await saveOwnerAgentId(state, owner, agentId)
     return Response.json(
       { activeAgentId: agentId.toString() },

@@ -92,7 +92,8 @@ export async function POST(request) {
     const observation = opened.cloudflare
       ? await lookupThroughIdentityService(
           opened.env.GUARDIAN_ME_IDENTITY,
-          lookupInput
+          lookupInput,
+          opened.env.GUARDIAN_IDENTITY_SERVICE_TOKEN
         )
       : await lookupInWorker(opened.root, lookupInput)
     if (observation.status !== "associated" || !observation.privateEvidence)
@@ -139,7 +140,16 @@ export async function POST(request) {
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 15000,
+        retryCount: 1,
+      }),
       cacheTime: 0,
     })
     if ((await client.getChainId()) !== config.chainId)
@@ -185,7 +195,10 @@ export async function POST(request) {
     const signer = opened.cloudflare
       ? await opened.env.GUARDIAN_SIGNER.fetch("https://signer/address", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${opened.env.GUARDIAN_SIGNER_SERVICE_TOKEN || ""}`,
+          },
           body: "{}",
         }).then(async (response) => {
           if (!response.ok) throw new Error("Signer service unavailable")

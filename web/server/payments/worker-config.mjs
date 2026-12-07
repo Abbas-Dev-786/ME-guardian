@@ -24,7 +24,16 @@ export async function loadWorkerContext() {
     (await readFile(join(root, "deployments", `${profile}.json`), "utf8"))
   const deployment = deploymentFromEnvironment(manifest, chainId)
   const client = createPublicClient({
-    transport: http(rpcUrl, { timeout: 15000, retryCount: 1 }),
+    transport: http(rpcUrl, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
+      timeout: 15000,
+      retryCount: 1,
+    }),
   })
   if ((await client.getChainId()) !== chainId)
     throw new Error("Worker RPC chain mismatch")

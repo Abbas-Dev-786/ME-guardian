@@ -50,7 +50,16 @@ export async function GET(request) {
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 12000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 12000,
+        retryCount: 1,
+      }),
     })
     const [owner, asset] = await Promise.all([
       client.readContract({

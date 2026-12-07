@@ -175,7 +175,16 @@ async function relayPersistedOperation({ operationId, owner }) {
               },
               rpcUrls: { default: { http: [context.rpcUrl] } },
             },
-            transport: http(context.rpcUrl, { timeout: 15000, retryCount: 1 }),
+            transport: http(context.rpcUrl, {
+              fetchOptions: {
+                headers: {
+                  accept: "application/json",
+                  "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+                },
+              },
+              timeout: 15000,
+              retryCount: 1,
+            }),
           })
           await wallet.sendRawTransaction({
             serializedTransaction: row.signed_raw_tx,
@@ -322,7 +331,16 @@ async function relayPersistedOperation({ operationId, owner }) {
           },
           rpcUrls: { default: { http: [context.rpcUrl] } },
         },
-        transport: http(context.rpcUrl, { timeout: 15000, retryCount: 1 }),
+        transport: http(context.rpcUrl, {
+          fetchOptions: {
+            headers: {
+              accept: "application/json",
+              "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+            },
+          },
+          timeout: 15000,
+          retryCount: 1,
+        }),
       })
       const broadcastHash = await wallet.sendRawTransaction({
         serializedTransaction: serialized,

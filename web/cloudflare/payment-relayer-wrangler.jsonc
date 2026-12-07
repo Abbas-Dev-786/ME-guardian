@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "guardian-payment-relayer",
+  "main": "payment-relayer-worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "GUARDIAN_IDENTITY_DB",
+      "database_name": "guardian-identity",
+      "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
+      "migrations_dir": "../migrations",
+    },
+  ],
+}
