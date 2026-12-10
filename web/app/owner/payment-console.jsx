@@ -5,6 +5,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { exactBaseUnits } from "@/shared/asset-amount.mjs"
 import {
+  MAX_INVOICE_DOCUMENT_CHARACTERS,
+  MAX_INVOICE_DOCUMENT_JSON_BYTES,
+  fitsInvoiceDocumentBudget,
+} from "@/shared/proposal.mjs"
+import {
   ArrowUpRight,
   Check,
   CircleAlert,
@@ -70,6 +75,10 @@ export function PaymentConsole({ address }) {
   const [chainConfig, setChainConfig] = useState(null)
   const [payeeRecord, setPayeeRecord] = useState(null)
   const [draftLoaded, setDraftLoaded] = useState(false)
+  const [invoiceText, setInvoiceText] = useState("")
+  const [modelBusy, setModelBusy] = useState(false)
+  const [modelMessage, setModelMessage] = useState("")
+  const [modelJob, setModelJob] = useState(null)
   const storageKey = chainConfig
     ? `guardian.payment-operation.v2.${chainConfig.chainId}.${chainConfig.vault.toLowerCase()}.${address.toLowerCase()}`
     : null
@@ -82,6 +91,80 @@ export function PaymentConsole({ address }) {
   )
   const lockedForRecovery = Boolean(operation)
   const operationFinal = operation && finalStates.has(operation.status)
+
+  async function extractInvoiceProposal() {
+    setModelBusy(true)
+    setModelMessage("")
+    setError("")
+    try {
+      if (!storageKey || !chainConfig || !draftLoaded)
+        throw new Error("Payment configuration is unavailable.")
+      if (!payeeId.trim()) throw new Error("Enter the approved payee ID first.")
+      if (!invoiceText.trim()) throw new Error("Enter invoice text first.")
+      if (!fitsInvoiceDocumentBudget(invoiceText))
+        throw new Error(
+          `Shorten invoice text to fit the ${MAX_INVOICE_DOCUMENT_JSON_BYTES.toLocaleString()}-byte model request budget.`
+        )
+      const savedKey = `${storageKey}.model-job`
+      const prior = JSON.parse(localStorage.getItem(savedKey) || "null")
+      const sameInput = prior?.documentText === invoiceText
+      const jobOperationId = sameInput ? prior.operationId : crypto.randomUUID()
+      const jobDraft = {
+        operationId: jobOperationId,
+        documentText: invoiceText,
+      }
+      localStorage.setItem(savedKey, JSON.stringify(jobDraft))
+      const response = await fetch("/api/owner/payment-jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          operationId: jobOperationId,
+          proposalInput: {
+            documentText: invoiceText,
+            supplierDisplayId: payeeId.trim(),
+            currencyLabel: chainConfig.assetSymbol || "configured test asset",
+            decimals: Number(chainConfig.decimals),
+          },
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "Model job failed.")
+      localStorage.setItem(
+        savedKey,
+        JSON.stringify({ ...jobDraft, jobId: result.jobId })
+      )
+      setModelJob(result)
+      if (result.status === "proposal-ready" && result.proposal) {
+        setPayeeId(result.proposal.payeeId)
+        setProposedRecipient(result.proposal.proposedRecipient)
+        setAmount(result.proposal.amount)
+        setPurpose(result.proposal.purpose)
+        setModelMessage(
+          "Proposal extracted. Review every field before submitting."
+        )
+      } else if (result.model?.kind === "request_too_large") {
+        setModelMessage(
+          "Invoice text exceeds the safe model request budget. Shorten the text and retry."
+        )
+      } else if (result.model?.kind === "provider_rate_limited") {
+        setModelMessage(
+          result.model.retryAfterSeconds === undefined
+            ? "Provider rate limited the request. Retry manually later."
+            : `Provider rate limited the request. Retry after ${result.model.retryAfterSeconds} seconds.`
+        )
+      } else if (result.model?.kind === "provider_request_too_large") {
+        setModelMessage(
+          "Groq rejected the request as too large. Shorten the invoice text and retry."
+        )
+      } else {
+        setModelMessage(`No payment proposal was produced (${result.status}).`)
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Model job failed.")
+    } finally {
+      setModelBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (!storageKey) return
@@ -111,6 +194,56 @@ export function PaymentConsole({ address }) {
     }, 0)
     return () => clearTimeout(timer)
   }, [storageKey])
+
+  useEffect(() => {
+    if (!storageKey) return
+    const timer = setTimeout(() => {
+      try {
+        const saved = JSON.parse(
+          localStorage.getItem(`${storageKey}.model-job`) || "null"
+        )
+        if (saved?.documentText) setInvoiceText(saved.documentText)
+        if (saved?.jobId) setModelJob({ jobId: saved.jobId, status: "queued" })
+      } catch {
+        localStorage.removeItem(`${storageKey}.model-job`)
+      }
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [storageKey])
+
+  useEffect(() => {
+    if (!modelJob?.jobId || !storageKey) return
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const response = await fetch(
+          `/api/owner/payment-jobs/${modelJob.jobId}`,
+          { cache: "no-store" }
+        )
+        if (!response.ok) return
+        const next = await response.json()
+        if (!cancelled)
+          setModelJob((current) =>
+            current?.status === next.status &&
+            current?.paymentOperationId === next.paymentOperationId
+              ? current
+              : next
+          )
+      } catch {
+        if (!cancelled)
+          setModelMessage("Job status is temporarily unavailable.")
+      }
+    }
+    void refresh()
+    const active = ["queued", "processing", "submitted"].includes(
+      modelJob.status
+    )
+    const timer = active ? setInterval(refresh, 2000) : null
+    return () => {
+      cancelled = true
+      if (timer) clearInterval(timer)
+    }
+  }, [modelJob?.jobId, modelJob?.status, storageKey])
 
   useEffect(() => {
     if (!/^0x[0-9a-f]{64}$/i.test(payeeId.trim())) {
@@ -354,6 +487,27 @@ export function PaymentConsole({ address }) {
       const next = { ...initial, ...result, payload }
       setOperation(next)
       localStorage.setItem(storageKey, JSON.stringify(next))
+      try {
+        const modelJob = JSON.parse(
+          localStorage.getItem(`${storageKey}.model-job`) || "null"
+        )
+        if (modelJob?.jobId) {
+          const linkResponse = await fetch(
+            `/api/owner/payment-jobs/${modelJob.jobId}`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ paymentOperationId: operationId }),
+            }
+          )
+          if (linkResponse.ok)
+            setModelJob((current) => ({ ...current, status: "submitted" }))
+        }
+      } catch {
+        setModelMessage(
+          "Payment submitted; job status will reconcile on refresh."
+        )
+      }
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -472,6 +626,38 @@ export function PaymentConsole({ address }) {
           }}
           className="space-y-5"
         >
+          <div className="space-y-3 rounded-xl border border-[#dce7dc] bg-[#f8fbf6] p-4">
+            <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
+              Extract a proposal from invoice text
+              <textarea
+                value={invoiceText}
+                onChange={(event) => setInvoiceText(event.target.value)}
+                disabled={lockedForRecovery || modelBusy}
+                maxLength={MAX_INVOICE_DOCUMENT_CHARACTERS}
+                rows={5}
+                className="w-full rounded-lg border border-[#d9e3d9] bg-white p-3 text-sm leading-6 text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-2 focus-visible:ring-[#88ad91]/40 focus-visible:outline-none"
+                placeholder="Paste the saved invoice text. The model proposes fields; the vault remains the authority."
+              />
+            </label>
+            <Button
+              type="button"
+              onClick={() => void extractInvoiceProposal()}
+              disabled={modelBusy || lockedForRecovery || !draftLoaded}
+              className="h-10 rounded-lg border border-[#b9cfbf] bg-white px-4 text-sm text-[#294b38] hover:bg-[#eef5ee]"
+            >
+              {modelBusy ? "Reading invoice…" : "Extract proposal"}
+            </Button>
+            {modelMessage && (
+              <p role="status" className="text-sm text-[#386449]">
+                {modelMessage}
+              </p>
+            )}
+            {modelJob?.jobId && (
+              <p className="text-xs text-[#66737D]">
+                Invoice job: {modelJob.status} · {modelJob.jobId}
+              </p>
+            )}
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-[#2a4234]">
               Approved payee ID

@@ -2,15 +2,33 @@ import { decodeFunctionData, getAddress } from "viem"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import { paymentIntentDigest } from "../../shared/typed-data.mjs"
 
-function isSameRequest(candidate, row, chainId, vault) {
+function requestIntent(candidate, vault) {
   try {
     if (!candidate.to || candidate.to.toLowerCase() !== vault.toLowerCase())
-      return false
+      return null
     const decoded = decodeFunctionData({ abi: vaultAbi, data: candidate.input })
-    if (decoded.functionName !== "requestPayment") return false
-    return (
-      paymentIntentDigest(chainId, vault, decoded.args[0]).toLowerCase() ===
+    return decoded.functionName === "requestPayment" ? decoded.args[0] : null
+  } catch {
+    return null
+  }
+}
+
+function isSameRequest(candidate, row, chainId, vault) {
+  const intent = requestIntent(candidate, vault)
+  return Boolean(
+    intent &&
+    paymentIntentDigest(chainId, vault, intent).toLowerCase() ===
       row.request_hash.toLowerCase()
+  )
+}
+
+function isCancellation(candidate, relayerAddress) {
+  try {
+    const input = candidate.input || candidate.data || "0x"
+    return (
+      candidate.to?.toLowerCase() === relayerAddress.toLowerCase() &&
+      input === "0x" &&
+      BigInt(candidate.value ?? 0n) === 0n
     )
   } catch {
     return false
@@ -139,12 +157,23 @@ async function updateReplacement(
   blockHash
 ) {
   const same = isSameRequest(transaction, row, chainId, deployment.vault)
+  const cancellation = isCancellation(transaction, row.relayer_address)
+  const modifiedPayment = Boolean(
+    !same && !cancellation && requestIntent(transaction, deployment.vault)
+  )
+  const transactionKind = same
+    ? "same-request-replacement"
+    : cancellation
+      ? "cancellation"
+      : modifiedPayment
+        ? "modified-request-replacement"
+        : "different-request-replacement"
   const original = row.tx_hash
   await rememberTransaction(
     db,
     row,
     transaction,
-    same ? "same-request-replacement" : "different-request-replacement",
+    transactionKind,
     original,
     blockNumber,
     blockHash
@@ -159,7 +188,11 @@ async function updateReplacement(
       same ? "submitted" : "replaced",
       same
         ? "A fee replacement with the same signed payment request was found."
-        : "A different transaction used this relayer nonce; this payment request was not submitted under that nonce.",
+        : cancellation
+          ? "A cancellation transaction used this relayer nonce; this payment request was not submitted under that nonce."
+          : modifiedPayment
+            ? "A modified payment request used this relayer nonce; this signed payment request was not submitted under that nonce."
+            : "A different transaction used this relayer nonce; this payment request was not submitted under that nonce.",
       Date.now(),
       row.operation_id,
       row.owner_address

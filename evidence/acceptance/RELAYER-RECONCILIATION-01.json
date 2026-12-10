@@ -1,0 +1,36 @@
+{
+  "id": "RELAYER-RECONCILIATION-01",
+  "tier": "P0",
+  "owner": "Payment flow",
+  "status": "PASS",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "recordedAtUtc": "2026-12-09T11:05:28Z",
+  "scope": "Deterministic reconciliation tests using a real local SQLite payment store and a mocked RPC client that returns canonical mined transactions. No network transaction was submitted.",
+  "command": "node --test tests/reconcile-submission.test.mjs",
+  "exitCode": 0,
+  "observed": {
+    "sameRequestFeeReplacement": {
+      "transactionKind": "same-request-replacement",
+      "status": "submitted",
+      "requestDigestPreserved": true
+    },
+    "modifiedPaymentReplacement": {
+      "transactionKind": "modified-request-replacement",
+      "status": "replaced",
+      "originalTransactionHashPreserved": true,
+      "replacementHashRecorded": true
+    },
+    "selfSendCancellation": {
+      "transactionKind": "cancellation",
+      "status": "replaced",
+      "originalTransactionHashPreserved": true,
+      "replacementHashRecorded": true,
+      "statusDetailExplainsCancellation": true
+    }
+  },
+  "artifactRefs": [
+    "tests/reconcile-submission.test.mjs",
+    "web/server/payments/reconcile-submission.mjs"
+  ],
+  "liveTransactionsSubmitted": []
+}

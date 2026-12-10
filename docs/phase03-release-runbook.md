@@ -6,6 +6,41 @@ The web server must not receive the agent or relayer private key. Keep those key
 
 Set `GUARDIAN_AGENT_SIGNER_ADDRESS` in the web environment to the public address of the agent signer key. Confirm it matches the signer worker before enrolling.
 
+## Phase 04 model job worker
+
+The model worker binds to loopback on port `4313`. Start it with
+`npm.cmd run guardian:jobs`; put the same `GUARDIAN_JOBS_AUTH_TOKEN` in
+`.guardian/jobs.env` and `.guardian/web-jobs.env`. The Next.js route reads only
+the shared worker token from the latter when its process env does not contain
+it. Put `GROQ_API_KEY` and
+`GUARDIAN_MODEL_ID` only in `.guardian/jobs.env`. That file also needs the
+worker's read-only chain configuration: `GUARDIAN_PROFILE`,
+`EXPECTED_EVM_CHAIN_ID`, `EVM_RPC_URL`, `GUARDIAN_EXPECTED_OWNER`,
+`GUARDIAN_ORIGIN`, `ME_ID_NETWORK`, and `ME_ID_LAYER`. Keep the state path
+shared with the payment signer and relayer so job records can link to the
+canonical payment operation. Do not expose port `4313` through an ingress or
+reverse proxy.
+
+The owner console sends invoice text to the authenticated job route. The
+worker stores an owner, chain, vault, and operation-ID scoped record before
+calling Groq. Retrying the same operation ID with different input returns a
+conflict. A completed model proposal only fills the owner form; the owner
+reviews it and separately confirms the payment request through the existing
+wallet-authenticated route.
+
+The checked-in invoice generator reads `.guardian/demo-invoices.env` and
+writes matching PDF and text files under `fixtures/demo/`:
+
+```powershell
+node scripts/generate-demo-invoices.mjs
+```
+
+The generated files are templates until every `[FILL ...]` field is replaced
+with synthetic, team-approved values. The changed-address version varies only
+the payout address. Regenerate and compare the PDFs with their text inputs
+after filling the env file; do not use these templates as live qualification
+fixtures before that review.
+
 ## Upgrade the testnet vault
 
 The vault is immutable. The approval guard in the current source applies only to a newly deployed vault. Existing vaults retain their funds, payees, policies and mandates. The supplier approval routes require a deployment manifest containing the current vault build and its verified runtime hash. Historical reads and owner recovery can continue against an old manifest.

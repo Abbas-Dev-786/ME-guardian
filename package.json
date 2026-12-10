@@ -14,6 +14,7 @@
     "start": "node scripts/next-with-root-env.mjs start",
     "guardian:signer": "node --env-file=.guardian/signer.env web/server/payments/signer-service.mjs",
     "guardian:relayer": "node --env-file=.guardian/relayer.env web/server/payments/relayer-service.mjs",
+    "guardian:jobs": "node --env-file=.guardian/jobs.env web/services/jobs/main.mjs",
     "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit && npm run typecheck --workspace @guardian/web",
     "lint": "eslint . --max-warnings 0",

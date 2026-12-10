@@ -176,6 +176,38 @@ export async function exerciseCloudflarePayments({
       await client.getBalance({ address: vendor.address, blockTag: "latest" }),
       101n,
     );
+
+    await client.request({
+      method: "anvil_setBalance",
+      params: [relayer.address, toHex(0n)],
+    });
+    const insufficientGasOperationId = randomUUID();
+    const insufficientGasResponse = await postCloudflarePayment(
+      new Request(`${config.origin}/api/owner/payment-operations`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          operationId: insufficientGasOperationId,
+          payeeId,
+          proposedRecipient: vendor.address,
+          amount: "0.000000000000000001",
+          purpose: "Insufficient gas test",
+        }),
+      }),
+      state,
+      config,
+    );
+    assert.equal(insufficientGasResponse.status, 400);
+    const insufficientGas = sqlite
+      .prepare(
+        "SELECT status,signature,relayer_nonce,signed_raw_tx FROM payment_operations WHERE operation_id=? AND owner_address=?",
+      )
+      .get(insufficientGasOperationId, owner.address.toLowerCase());
+    assert.equal(insufficientGas.status, "signed");
+    assert.ok(insufficientGas.signature);
+    assert.equal(insufficientGas.relayer_nonce, null);
+    assert.equal(insufficientGas.signed_raw_tx, null);
+    assert.equal(await client.getBalance({ address: vendor.address }), 101n);
   } finally {
     sqlite.close();
   }

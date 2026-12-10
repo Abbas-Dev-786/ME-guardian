@@ -367,7 +367,7 @@ export async function POST(request) {
         owner,
       })
       db.prepare(
-        "UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),updated_at=? WHERE operation_id=? AND owner_address=?"
+        "UPDATE payment_operations SET status=?,tx_hash=COALESCE(?,tx_hash),relayer_nonce=COALESCE(?,relayer_nonce),status_detail=NULL,updated_at=? WHERE operation_id=? AND owner_address=?"
       ).run(
         relayed.status,
         relayed.transactionHash || null,
@@ -568,23 +568,34 @@ export async function POST(request) {
   } catch (error) {
     if (db && operationIdForFailure && ownerForFailure) {
       try {
-        db.prepare(
-          "UPDATE payment_operations SET status=CASE WHEN signed_raw_tx IS NOT NULL OR relayer_nonce IS NOT NULL THEN 'submission-unknown' WHEN signature IS NOT NULL THEN 'signed' ELSE 'failed' END,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('queued','processing','signing-requested','signed','relaying')"
-        ).run(Date.now(), operationIdForFailure, ownerForFailure)
+        if (error?.statusCode === 409) {
+          db.prepare(
+            "UPDATE payment_operations SET status='signed',status_detail='An unresolved relayer nonce must be reconciled before retrying this operation.',updated_at=? WHERE operation_id=? AND owner_address=? AND signature IS NOT NULL AND relayer_nonce IS NULL"
+          ).run(Date.now(), operationIdForFailure, ownerForFailure)
+        } else {
+          db.prepare(
+            "UPDATE payment_operations SET status=CASE WHEN signed_raw_tx IS NOT NULL OR relayer_nonce IS NOT NULL THEN 'submission-unknown' WHEN signature IS NOT NULL THEN 'signed' ELSE 'failed' END,updated_at=? WHERE operation_id=? AND owner_address=? AND status IN ('queued','processing','signing-requested','signed','relaying')"
+          ).run(Date.now(), operationIdForFailure, ownerForFailure)
+        }
       } catch {}
     }
+    const nonceConflict = error?.statusCode === 409
     return json(
       {
         error:
           error?.message === "Session required" ||
           error?.message === "Owner session required"
             ? "Connect the configured vault owner wallet to continue."
-            : "Payment request could not be completed. Check the owner console configuration and operation status before creating another request.",
+            : nonceConflict
+              ? "Another relayer nonce is unresolved. Reconcile it, then retry this same operation."
+              : "Payment request could not be completed. Check the owner console configuration and operation status before creating another request.",
       },
       error?.message === "Session required" ||
         error?.message === "Owner session required"
         ? 401
-        : 400
+        : nonceConflict
+          ? 409
+          : 400
     )
   } finally {
     db?.close()

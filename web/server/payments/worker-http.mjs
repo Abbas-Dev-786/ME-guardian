@@ -32,7 +32,13 @@ function send(response, status, value) {
   response.end(body)
 }
 
-export function startWorker({ role, port, token, handler }) {
+export function startWorker({
+  role,
+  port,
+  token,
+  handler,
+  maxBodyBytes = 8192,
+}) {
   if (
     !Number.isInteger(port) ||
     port < 1024 ||
@@ -64,10 +70,16 @@ export function startWorker({ role, port, token, handler }) {
       )
         return send(response, 401, { error: "Unauthorized" })
       try {
-        const result = await handler(await readJson(request))
-        return send(response, 200, result || { ok: true })
-      } catch {
-        return send(response, 400, {
+        const result = await handler(await readJson(request, maxBodyBytes))
+        return send(response, 200, result === undefined ? { ok: true } : result)
+      } catch (error) {
+        const status =
+          error?.code === "IDEMPOTENCY_CONFLICT"
+            ? 409
+            : Number.isInteger(error?.statusCode)
+              ? error.statusCode
+              : 400
+        return send(response, status, {
           error: `${role} operation could not be completed`,
         })
       }
@@ -103,8 +115,13 @@ export async function callWorker(url, token, path, payload, timeoutMs = 30000) {
       signal: controller.signal,
     })
     const result = await response.json()
-    if (!response.ok)
-      throw new Error(result.error || "Payment worker rejected the operation")
+    if (!response.ok) {
+      const error = new Error(
+        result.error || "Payment worker rejected the operation"
+      )
+      error.statusCode = response.status
+      throw error
+    }
     return result
   } finally {
     clearTimeout(timer)

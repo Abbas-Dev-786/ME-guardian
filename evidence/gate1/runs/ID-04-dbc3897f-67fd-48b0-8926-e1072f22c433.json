@@ -1,0 +1,17 @@
+{
+  "id": "ID-04",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "startedAtUtc": "2026-12-09T16:31:05.177Z",
+  "command": "node web/scripts/gate1.mjs ID-04",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Cannot convert null to a BigInt",
+  "artifactRefs": [
+    "runs/ID-04-dbc3897f-67fd-48b0-8926-e1072f22c433.json"
+  ],
+  "environment": "live-me"
+}

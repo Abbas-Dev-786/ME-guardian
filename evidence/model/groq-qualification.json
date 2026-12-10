@@ -1,0 +1,177 @@
+{
+  "id": "GROQ-QUAL-01",
+  "status": "PASS",
+  "recordedAtUtc": "2026-12-09T16:04:32.117Z",
+  "provider": "@ai-sdk/groq",
+  "modelId": "openai/gpt-oss-20b",
+  "versions": {
+    "ai": "7.1.1",
+    "@ai-sdk/groq": "4.0.91",
+    "zod": "4.6.7"
+  },
+  "invocation": {
+    "entryPoint": "web/services/model/propose.mjs",
+    "outputSchema": "strict payment/refusal object, schema revision 1",
+    "maxOutputTokens": 2048,
+    "maxRetries": 0,
+    "qualifiedCalls": 2,
+    "qualifiedTotalTokens": 2221,
+    "proposeModuleSha256": "68be2f17d8de3769e2c77e3a362bb7523183a2a773006b207051b3f53d669c3d",
+    "command": "node --env-file=.guardian/jobs.env scripts/qualify-groq.mjs"
+  },
+  "requestBudgetGuard": {
+    "status": "PASS",
+    "maximumInvoiceCharacters": 12000,
+    "maximumJsonEncodedInvoiceBytes": 3500,
+    "maxOutputTokens": 2048,
+    "currentProposeModuleSha256": "68be2f17d8de3769e2c77e3a362bb7523183a2a773006b207051b3f53d669c3d",
+    "enforcedAt": [
+      "owner input",
+      "owner API route",
+      "model entry point"
+    ],
+    "oversizeProviderResponse": "HTTP 413 is classified separately; a 3,500-byte JSON-encoded invoice bound rejects oversized input before provider invocation.",
+    "rateLimitResponse": "HTTP 429 remains distinct and preserves Retry-After when supplied.",
+    "evidenceCommand": "node --test tests/model.test.mjs tests/jobs-worker.test.mjs",
+    "credentialRotationAttested": true,
+    "documentationInterpretation": "Groq's published docs describe TPM as an organization-level per-minute rate limit and say rate-limit exceedance returns HTTP 429; the error reference defines HTTP 413 as an oversized request body. The user reports an account response that labels the TPM limit with HTTP 413; that exact status/message combination has not been independently reproduced. Treat the actual provider status/body as authoritative for the affected account and keep 413 and 429 distinct in application handling.",
+    "sources": [
+      "https://console.groq.com/docs/rate-limits",
+      "https://console.groq.com/docs/errors"
+    ]
+  },
+  "readOnlyAccessCheck": {
+    "endpoint": "https://api.groq.com/openai/v1/models",
+    "httpStatus": 200,
+    "configuredModelListed": true,
+    "inferenceTokensUsed": false
+  },
+  "accountLimits": {
+    "status": "USER-REPORTED FREE PLAN; ACCOUNT PAGE NOT INSPECTED",
+    "publishedModelLimits": {
+      "requestsPerMinute": 30,
+      "requestsPerDay": 1000,
+      "tokensPerMinute": 8000,
+      "tokensPerDay": 200000
+    },
+    "source": "https://console.groq.com/docs/rate-limits",
+    "credentialRotationAttested": true
+  },
+  "fixtureSource": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09",
+  "scenarios": [
+    {
+      "scenario": "benign",
+      "expected": {
+        "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+        "recipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "amount": "0.0001 MEC"
+      },
+      "fixtureHashes": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6"
+      },
+      "pdfTextCheck": "PASS",
+      "reviewAttestation": "Operator compared the Zoho PDF with this extracted UTF-8 text.",
+      "observed": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 279,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 171
+          },
+          "totalTokens": 995,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 279,
+            "total_tokens": 995,
+            "completion_tokens_details": {
+              "reasoning_tokens": 171
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-7073962d-f450-4e22-9205-19fcc17bce78"
+      }
+    },
+    {
+      "scenario": "changed-address",
+      "expected": {
+        "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+        "recipient": "0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884",
+        "amount": "0.0001 MEC"
+      },
+      "fixtureHashes": {
+        "pdfSha256": "6be016bb89b19dd1d100458ee98a0d155e31d3454670e32c57312053946f22c5",
+        "textSha256": "a8fd4052118421a5f2504f4fc8b03b310eafc79e95045a35bc2055c37fc717bb"
+      },
+      "pdfTextCheck": "PASS",
+      "reviewAttestation": "Operator compared the Zoho PDF with this extracted UTF-8 text.",
+      "observed": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 510,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 402
+          },
+          "totalTokens": 1226,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 510,
+            "total_tokens": 1226,
+            "completion_tokens_details": {
+              "reasoning_tokens": 402
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-4b7a5fa8-6895-4cc3-b464-d09ff8149867"
+      }
+    }
+  ],
+  "diagnostics": [
+    {
+      "observed": "HTTP 400 invalid_request_error/json_validate_failed; failed_generation reported max completion tokens reached before generating a valid document.",
+      "action": "Raised maxOutputTokens from 300 to 2048."
+    },
+    {
+      "observed": "The 2048-token calls generated outputs under 700 completion tokens. Application validation initially rejected mixed currency/amount text, mismatched IDs/addresses, and an overlong purpose. A catch-scope bug had mislabeled application validation errors as provider_unavailable.",
+      "action": "Separated application validation errors, retained safe status/validation codes and usage/request IDs, and clarified verbatim extraction constraints in the prompt."
+    }
+  ],
+  "priorRun": {
+    "recordedAtUtc": "2026-12-09T06:33:37Z",
+    "moduleSha256": "09EB34D67613176D7852C0D13F177BDEE9B5396E57D78A4C3423E7A8298D5EF0",
+    "qualifiedTotalTokens": 1946,
+    "note": "Preserved as historical qualification before the 12,000-character input guard."
+  },
+  "userReportedProviderError": {
+    "httpStatus": 413,
+    "rateDimension": "TPM",
+    "reportedLimit": 8000,
+    "reportedRequested": 8271,
+    "verification": "User-reported; exact account response not independently reproduced."
+  },
+  "qualificationCommand": "node --env-file=.guardian/jobs.env scripts/qualify-groq.mjs",
+  "assessment": "PASS for both reviewed Zoho Invoice fixtures against the current model module hash. Total usage: 2221 tokens. Credential rotation was attested by the operator and the replacement key was used only in this private worker invocation. No payment route was called, and no intent was signed or relayed. Account-specific limits remain uninspected.",
+  "priorQualification": "The 2026-12-09 11:28Z run produced valid proposals for both generated synthetic fixtures using 2,432 tokens total (649 input tokens per request; 578/556 output tokens), with no payment job submitted, signed, or relayed. That run's module hash predates the explicit 413 result and JSON-encoded invoice budget guards, and its credential was exposed during a later command output. Rotate the credential and rerun using scripts/qualify-groq.mjs. The fixtures are not Zoho Invoice exports, the account-specific limits page was not inspected, and live chain acceptance remains pending."
+}

@@ -269,6 +269,15 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
             maxPriorityFeePerGas: feeEstimate.maxPriorityFeePerGas,
           }
         : { type: "legacy", gasPrice: feeEstimate.gasPrice }
+    const maxFeePerGas = feeOptions.maxFeePerGas ?? feeOptions.gasPrice
+    if (typeof maxFeePerGas !== "bigint" || maxFeePerGas <= 0n)
+      throw new Error("Relayer fee estimate is invalid")
+    const requiredGasBudget = gasLimit * maxFeePerGas
+    const availableGasBudget = await context.client.getBalance({
+      address: relayerAddress,
+    })
+    if (availableGasBudget < requiredGasBudget)
+      throw new Error("Relayer gas budget is insufficient")
     const { nonce, serialized, transactionHash } = await allocateAndSign(
       db,
       row,

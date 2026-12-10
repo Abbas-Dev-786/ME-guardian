@@ -1,0 +1,31 @@
+{
+  "url": "https://guardian-verifier.abbasbhp787.workers.dev/verify",
+  "reviewer": "Moiz",
+  "reviewedAt": "2026-12-09T16:37:39Z",
+  "mandateState": "Active",
+  "observation": {
+    "label": "ME ID association checked by Guardian (trusted attester)",
+    "checkedAt": "2026-12-05T13:33:47.250Z",
+    "assurance": "ME_ID_PRESENT — Guardian-observed account association"
+  },
+  "enrollment": {
+    "issuerId": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+    "epoch": "1",
+    "currentIssuerEpoch": "1",
+    "checkedAt": "1796477627",
+    "issuedAt": "1796477630",
+    "expiresAt": "1796481227",
+    "expired": true,
+    "revoked": false,
+    "quarantined": false,
+    "claimHash": "0x0eb44aa0f37cd52b893917f08071a3b4b377c310d6eafb20a81e43a7f45fd1e1"
+  },
+  "source": {
+    "blockNumber": "5758564",
+    "blockHash": "0x0d4b76494f10e9aa91ef47e19a7c3b38d1a956cf5d8494be0133516881874009",
+    "blockTimestamp": "1796834311",
+    "observedAt": "2026-12-09T16:38:38.623Z"
+  },
+  "agentId": "2",
+  "observationBasis": "derived from the on-chain claim and the public verifier checked time; no local Gate 1 record exists for this vault"
+}

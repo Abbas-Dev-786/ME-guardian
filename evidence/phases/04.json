@@ -1,0 +1,154 @@
+{
+  "phase": "04",
+  "status": "PASS",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "recordedAtUtc": "2026-12-10T07:52:35.666Z",
+  "checks": {
+    "projectChecks": {
+      "status": "PASS",
+      "command": "npm.cmd run check",
+      "observed": "On 2026-12-10 after the DEMO-01 runner, ID-04 and attribution changes: formatting, lint (0 warnings), typecheck and all 95 tests passed. Production build not rerun in this refresh; the owner app was served by npm start for the live runs."
+    },
+    "workerRestartRecovery": {
+      "status": "PASS",
+      "command": "node --test tests/agent-flow.test.mjs",
+      "observed": "A job remained durable after closing and reopening its SQLite database; one retry reclaimed it after the 120-second processing lease, while an immediate repeat claim was rejected."
+    },
+    "workerConfig": {
+      "status": "PASS",
+      "command": "node --env-file=.guardian/jobs.env loadWorkerContext()",
+      "observed": "Private worker configuration loaded and the configured RPC reported chain ID 400, matching the deployment manifest."
+    },
+    "browserAcceptance": {
+      "status": "PASS",
+      "command": "node --test tests/payment-confirmation-browser.test.mjs (outside sandbox)",
+      "observed": "The owner payment review closed when submission began; one submission was observed."
+    },
+    "productionBuild": {
+      "status": "PASS",
+      "command": "npm.cmd run build",
+      "observed": "Next.js production build after the jobs-worker handler extraction compiled, typechecked, and generated all static pages."
+    },
+    "invoiceTemplates": {
+      "status": "PASS",
+      "command": "node scripts/generate-demo-invoices.mjs",
+      "observed": "Generated paired one-page synthetic PDFs and text fixtures; all text lines matched the PDF contents. These are local generated fixtures, not Zoho exports."
+    },
+    "proposalValidation": {
+      "status": "PASS",
+      "command": "node --test tests/model.test.mjs",
+      "observed": "All 12 tests passed, including the 2,048-token output cap, 12,000-character invoice preflight bound (oversized text never reaches the provider), safe HTTP status retention, and application validation failure classification."
+    },
+    "jobIdempotency": {
+      "status": "PASS",
+      "command": "node --test tests/agent-flow.test.mjs",
+      "observed": "Identical operation retries return the original job; changed input conflicts; job status follows the owner-scoped canonical payment operation."
+    },
+    "jobWorkerConcurrency": {
+      "status": "PASS",
+      "command": "node --test tests/jobs-worker.test.mjs",
+      "observed": "Concurrent authenticated loopback requests with the same operation ID returned one job ID and invoked the model once; a completed retry reused the result and changed input returned 409. Mismatched owner, chain, and vault authority each returned 403 before model invocation. The model was faked; no signer, relayer, or chain was involved."
+    },
+    "localChainPrerequisite": {
+      "status": "PASS",
+      "command": "node --test tests/integration/mandate.test.mjs",
+      "observed": "A fresh Anvil chain deployed the registries and vault, enrolled an agent, exercised vault payment decisions and verifier agreement, and completed the existing Cloudflare payment integration. This does not exercise the Phase 04 jobs HTTP path through the native signer and relayer workers."
+    },
+    "job01LocalAcceptance": {
+      "status": "PASS",
+      "command": "node --test tests/integration/jobs-native-payments.test.mjs",
+      "artifactRefs": [
+        "evidence/acceptance/JOB-01.json",
+        "tests/integration/jobs-native-payments.test.mjs"
+      ],
+      "observed": "On disposable Anvil chain 31337, the owner HTTP routes created a job; the client dropped the response after durable creation; the jobs worker and SQLite store restarted; concurrent same-ID retries returned one job and one model invocation; changed input returned 409. An RPC proxy accepted the transaction then simulated a lost broadcast response; after relayer restart the same hash was recovered. While its nonce remained unresolved, a second signed operation returned an actionable 409 and allocated no nonce or raw transaction; the same operation succeeded after canonical reconciliation. The successful payment emitted PaymentExecuted with matching digest and exact 100-unit recipient/vault deltas. An alternate recipient was preserved in the signed intent and denied with reason 10 and no movement; stale policy was denied with reason 6; insufficient gas was refused before nonce/raw-transaction allocation. Unauthorized and malformed owner requests created no operation, and caller-supplied chain/vault overrides were ignored. The model was deterministic/fake; this was not ME testnet evidence."
+    },
+    "groqInputBudget": {
+      "status": "PASS",
+      "command": "node --test tests/model.test.mjs tests/jobs-worker.test.mjs",
+      "observed": "Invoice text above 12,000 characters or 3,500 JSON-encoded bytes is rejected before provider invocation. HTTP 413 has a distinct provider-request-too-large result and durable job status; HTTP 429 remains separate and preserves Retry-After. The 3,500-byte payload cap plus the 2,048-token output cap bounds each model call conservatively, while aggregate organization TPM can still be exhausted. Groq docs describe rate-limit exceedance as 429; the user-reported TPM/413 response has not been independently reproduced. A credential was exposed in command output; rotate it before qualification."
+    },
+    "relayerReplacementReconciliation": {
+      "status": "PASS",
+      "command": "node --test tests/reconcile-submission.test.mjs",
+      "artifactRefs": [
+        "evidence/acceptance/RELAYER-RECONCILIATION-01.json",
+        "evidence/acceptance/JOB-01.json"
+      ],
+      "observed": "A real local SQLite store and deterministic RPC fixtures distinguish a same-digest fee repricing (submitted, replacement digest preserved), a modified payment request (replaced, original transaction hash retained), and a zero-value self-send cancellation (cancellation transaction kind, original hash retained, replacement hash recorded, clear status detail). No network transaction was submitted."
+    },
+    "relayerSingleWriter": {
+      "status": "PASS",
+      "command": "node --test tests/integration/jobs-native-payments.test.mjs",
+      "artifactRefs": [
+        "evidence/acceptance/JOB-01.json"
+      ],
+      "observed": "After Anvil accepted a raw transaction while the RPC response was lost, a second signed operation received HTTP 409 and allocated neither a nonce nor raw transaction. Restart recovery found the same broadcast hash. Once the owner route reconciled the canonical receipt, retrying the exact second operation succeeded and cleared its diagnostic status detail."
+    },
+    "groqQualification": {
+      "status": "PASS",
+      "artifactRefs": [
+        "evidence/model/groq-qualification.json"
+      ],
+      "observed": "2026-12-09T16:04Z run with the rotated key against module hash 68be2f17... qualified both reviewed Zoho Invoice exports (benign and changed-address) on openai/gpt-oss-20b. Each produced a proposal with the expected supplier ID, recipient, amount and purpose (2,221 tokens total). No intent was signed or relayed. Account-specific limits page remains uninspected."
+    },
+    "demo01": {
+      "status": "PASS",
+      "artifactRefs": [
+        "evidence/acceptance/DEMO-01.json",
+        "evidence/model/groq-qualification.json"
+      ],
+      "observed": "Live ME (chain 400) with the real Groq model and reviewed Zoho Invoice exports. benign executed 0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5 (vault -0.0001, approved payee +0.0001, daily spend +0.0001). changed-address: the model proposed the altered address and the vault denied it with reason 10, 0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6, with no balance or spend change. revoked-mandate: owner revoked agent 2 in 0xa34027acf2d68a47d09047b9ee8afa0679f3fda4c8d4561f84a8f2f52f0476df, and the follow-up request was denied with reason 2, 0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940, with no movement. Relayer 0x46d4a1fabb5c850cA3b885789782D1f0c1e74545 paid gas, distinct from signer and recipients. Moiz reviewed all three hosted decision links without a wallet.",
+      "movementBasis": "block-balance-delta-with-unrelated-transactions: no trace RPC is available and ME testnet blocks rarely contain a single transaction, so the runner requires exact vault/recipient/spend deltas and that no other transaction in the block was sent by a watched recipient, called the vault or a watched recipient, or emitted a vault event. The residual assumption is recorded per run.",
+      "supersededRuns": "Earlier DEMO-01 runs on 2026-12-10 are retained as FAILED: two before signing (web app worker tokens and signer key did not match agent 2), two executed payments (0x9adac5c5..., 0x804eb7ce...) rejected only by the former single-transaction block rule, and two signed operations refused by the relayer for insufficient gas (never broadcast; deadlines expired)."
+    },
+    "gate1": {
+      "status": "PASS",
+      "artifactRefs": [
+        "evidence/gate1/status.json"
+      ],
+      "observed": "All eight Gate 1 checks PASS. ID-04 passed on 2026-12-09 against the hosted verifier for agent 2 with Moiz's wallet-free review. The current vault was enrolled through the owner console, so the ID-04 observation was rebuilt from the on-chain claim and the verifier's checked time, which must equal the claim time; the artifact records observationBasis."
+    }
+  },
+  "implemented": [
+    "Pinned the AI SDK, Groq provider, and Zod dependencies.",
+    "Added bounded structured proposal generation with strict application validation, timeout handling, refusal, invalid-output, rate-limit, and provider-unavailable outcomes.",
+    "Added a loopback jobs worker and persistent owner, chain, vault, and operation-ID scoped job storage with retry conflict detection.",
+    "Added authenticated owner job routes and connected invoice extraction to the existing owner-reviewed payment confirmation flow.",
+    "Linked model jobs to existing durable payment operations and canonical decision statuses.",
+    "Added a 120-second processing lease so an identical retry can resume a job left processing by a worker restart.",
+    "Extracted the jobs-worker handler and verified concurrent HTTP retries against a fake model and durable job store.",
+    "Raised the structured-output completion cap to 2,048 tokens and clarified exact supplier/address extraction, numeric-only amount, and bounded purpose instructions.",
+    "Separated model-generation errors from application validation failures and recorded safe provider status/validation codes with usage and request IDs.",
+    "Bound invoice input to 12,000 characters consistently at the UI, owner route, and model entry point; surface Groq HTTP 413 separately while retaining 429 Retry-After handling.",
+    "Added a 3,500-byte JSON-encoded invoice budget before provider invocation, with separate local request-too-large and provider HTTP 413 job states.",
+    "Added a reproducible private-worker Groq qualification script and a guarded DEMO-01 runner that requires current external evidence and typed per-scenario operator approval.",
+    "Classified mined relayer nonce replacements as same-request fee repricing, modified payment request, cancellation, or other replacement, with persisted transaction rows and operator-facing status detail.",
+    "Enforced one unresolved relayer nonce per relayer; concurrent new operations receive HTTP 409 with a reconciliation instruction, remain retryable under the same operation ID, and clear the status detail after successful retry.",
+    "Demo runner labels chain 400's native asset MEC, records the route label as routeSymbol, and passes the qualified label to the model.",
+    "Demo runner attributes block balance deltas when unrelated transactions share the block, with tests for each rejection case.",
+    "Gate 1 ID-04 can derive the attestation observation from chain and public verifier data when no local Gate 1 record exists for the vault (GUARDIAN_ID04_AGENT_ID)."
+  ],
+  "pending": [
+    "Optional: hide or reword the 'Denial reason' row for executed payments on the verifier decision page (requires a hosted redeploy).",
+    "Optional: correct the relayer gas-budget check to account for the observed per-transaction network fee.",
+    "Restore GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY in .env to the intended value after the demo."
+  ],
+  "transactionsSubmittedByImplementation": [],
+  "completedAtUtc": "2026-12-10T07:52:35.666Z",
+  "reviewer": "Moiz (wallet-free decision review, 2026-12-10 13:15 IST)",
+  "findings": [
+    "ME testnet charged the relayer 10,000,000,000 wei (0.00000001 MEC) per transaction, while receipts imply gasUsed x effectiveGasPrice = 1,750,000 wei. The relayer's gas-budget check uses the receipt-style estimate and can under-reserve; fund relayers by observed cost.",
+    "The verifier decision page shows a 'Denial reason' row reading 'No denial reason.' for executed payments; the wallet-free reviewer found this confusing.",
+    "Agent 2 is now revoked. Any further live payment requires enrolling a new agent through the owner console.",
+    "The owner payment-config route labels a native asset 'Native asset'; the demo runner maps chain 400's native asset to MEC to match the qualified invoices."
+  ],
+  "transactionsSubmittedByOperator": [
+    "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+    "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+    "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+    "0xa34027acf2d68a47d09047b9ee8afa0679f3fda4c8d4561f84a8f2f52f0476df",
+    "0x9adac5c5a989e0cfee5b4986541f187747b28f0aacb9cc12001cce2148e69f2b",
+    "0x804eb7ce95b79d32a11c48ffce67e4cb1457d8b58ae192c80c19112fd0c74fda"
+  ]
+}
