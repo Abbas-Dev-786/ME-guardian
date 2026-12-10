@@ -1,9 +1,9 @@
 {
   "phase": "02",
-  "status": "IN_PROGRESS",
-  "revision": "53d6e961cce59ab27ffd49e26db40028ac4153c3+dirty",
-  "completedAtUtc": "2026-12-05T03:43:42.237Z",
-  "updatedAtUtc": "2026-12-05T12:49:37.790Z",
+  "status": "PASS",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "completedAtUtc": "2026-12-10T08:10:12.121Z",
+  "updatedAtUtc": "2026-12-10T08:10:12.121Z",
   "reviewer": "Moiz (human peer review, reported by user); independent automated review also recorded",
   "checkIds": {
     "local-contract-and-web-verification": "PASS",
@@ -11,7 +11,7 @@
     "reproducible-build": "PASS",
     "automated-review": "PASS",
     "live-core-deployment": "PASS",
-    "live-payment-smoke": "IN_PROGRESS",
+    "live-payment-smoke": "PASS",
     "human-peer-review": "PASS"
   },
   "artifactRefs": [
@@ -58,8 +58,8 @@
     "runs/50a5303d-e065-4d45-9515-9ea9340fa68a/phase02-live-deployment.json"
   ],
   "scopeDecisions": [
-    "Gate 1 ID-04 remains NOT RUN, explicitly deferred by the user.",
-    "Corrected deployment and live smoke passed; earlier receipts remain historical.",
+    "Gate 1 ID-04 passed on 2026-12-09 (previously deferred).",
+    "Live payment smoke closed under option (a): current-vault receipts for execution, recipient-mismatch denial, revocation and revoked-mandate denial; freeze/recovery, mined revert and quarantine remain evidenced on earlier vault builds.",
     "Optional holds remain outside Phase 02.",
     "Human approval is reported by the user; detailed review notes and reviewed commit were not supplied."
   ],
@@ -74,5 +74,56 @@
     },
     "validation": "npm run check passed 36 tests plus formatting, lint and type checks; live smoke ran from the same source while uncommitted. Its original sourceDirty field is retained.",
     "smokeEvidence": "runs/10b83f48-ab4d-4df5-9a03-c237a36af280/phase02-live-smoke.json"
+  },
+  "history": [
+    {
+      "status": "IN_PROGRESS",
+      "checkIds": {
+        "local-contract-and-web-verification": "PASS",
+        "acceptance-ledger": "PASS",
+        "reproducible-build": "PASS",
+        "automated-review": "PASS",
+        "live-core-deployment": "PASS",
+        "live-payment-smoke": "IN_PROGRESS",
+        "human-peer-review": "PASS"
+      },
+      "scopeDecisions": [
+        "Gate 1 ID-04 remains NOT RUN, explicitly deferred by the user.",
+        "Corrected deployment and live smoke passed; earlier receipts remain historical.",
+        "Optional holds remain outside Phase 02.",
+        "Human approval is reported by the user; detailed review notes and reviewed commit were not supplied."
+      ],
+      "supersededAtUtc": "2026-12-10T08:10:12.121Z"
+    }
+  ],
+  "liveSmokeOnCurrentVault": {
+    "status": "PASS",
+    "decision": "Option (a), chosen by the operator on 2026-12-10: the current vault's live receipts stand in for a rerun of phase02-smoke.mjs, which would require a new agent enrollment because agent 2 is revoked.",
+    "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+    "runtimeHash": "0xa3a3d0387ec8bf1f676b746f3671a2e21bd72cee56d15f8c6f2a065c2cf077ff",
+    "runtimeHashMatchesManifest": true,
+    "receipts": {
+      "approvedPayment": [
+        "0xbd4781521a78d8f7c4cc870c59b31c47d995adfb7e7d6797529d51df2cdd0d69",
+        "0x3facf0c09cef93d1867f58b5d4a5e1d666a5c48df85fa683617762fa729a07ef",
+        "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5"
+      ],
+      "recipientMismatchDenial": [
+        "0x734a55c3c7f71691696908506c28c42085b095238b66baa0fc71211551aa8d29",
+        "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6"
+      ],
+      "mandateRevocation": [
+        "0xa34027acf2d68a47d09047b9ee8afa0679f3fda4c8d4561f84a8f2f52f0476df"
+      ],
+      "revokedMandateDenial": [
+        "0x1c7b4ca0c4ed95f489c2911c42e95484a59ed520e9f82853a43331a0faf26de2",
+        "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940"
+      ]
+    },
+    "artifactRefs": [
+      "evidence/acceptance/DEMO-01.json",
+      "docs/cloudflare-release-evidence.md"
+    ],
+    "coveredOnEarlierVaultsOnly": "Mined unauthorized-recovery revert, frozen denial and owner recovery, unfreeze, issuer rotation and epoch quarantine, and fresh-epoch enrollment were exercised live by phase02-smoke.mjs on vaults 0x1ac461dcBa6B0E2F9473E689148e025Dd0762124 and 0xC33671A5F9493CD1fc8f670fc9cf003816468966 (evidence/runs/10b83f48-.../phase02-live-smoke.json, evidence/runs/a7b856f7-.../phase02-live-smoke.json) and by Gate 1 ASSET-04. They were not rerun on 0x660d0E20..., whose build adds the payee-approval guard."
   }
 }

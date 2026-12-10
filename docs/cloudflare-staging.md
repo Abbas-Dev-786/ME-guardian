@@ -12,4 +12,16 @@ The relayer permits only one unconfirmed signed transaction at a time. Poll the 
 
 The application and its private services require separate, matching Cloudflare secrets for each service binding. The agent and relayer private keys belong only in their respective private workers; the issuer key belongs in the application as a Cloudflare secret. Never put these values in a Wrangler `vars` block, a build file, or this document. Before release, inspect all existing Worker routes and preview settings, verify each private Worker has no public route, and back up the existing D1 database before applying migrations.
 
-Prepare public settings with `node scripts/prepare-cloudflare-public-config.mjs` and, after the isolated build completes, run `node --env-file-if-exists=.env scripts/prepare-cloudflare-release.mjs <stage-directory>`. The second command copies only verified public deployment values and the configured numeric payment limits into the staged Wrangler configurations. It does not provision secrets or deploy. The application needs the issuer key plus three independently generated service tokens; each private Worker needs its own matching token, and the signer and relayer additionally need their own respective private keys. Review the staged configurations, D1 migration and backups, secret destinations, Worker routes, and release order before authorizing any remote changes.
+Prepare public settings with `node scripts/prepare-cloudflare-public-config.mjs` and, after the isolated build completes, run `node --env-file-if-exists=.env scripts/prepare-cloudflare-release.mjs <stage-directory>`. The second command copies only verified public deployment values and the configured numeric payment limits into the staged Wrangler configurations. It does not provision secrets or deploy. The application needs the issuer key plus four independently generated service tokens; each private Worker needs its own matching token, and the signer and relayer additionally need their own respective private keys. Review the staged configurations, D1 migration and backups, secret destinations, Worker routes, and release order before authorizing any remote changes.
+
+## Hosted model jobs
+
+The private `guardian-payment-jobs` Worker (`web/cloudflare/payment-jobs-wrangler.jsonc`) runs model proposals for the owner console. The app reaches it only through its `GUARDIAN_JOBS` service binding; the Worker has no public route. It stores jobs in the shared D1 database, so apply migration `0005_payment_jobs.sql` before deploying it.
+
+| Worker | Secret | Purpose |
+|---|---|---|
+| `guardian-payment-jobs` | `GROQ_API_KEY` | Groq key for the qualified model. Only this Worker holds it. |
+| `guardian-payment-jobs` | `GUARDIAN_JOBS_SERVICE_TOKEN` | Accepts calls from the app. |
+| `guardian-verifier` | `GUARDIAN_JOBS_SERVICE_TOKEN` | The same value, sent by the app to the jobs Worker. |
+
+The release script sets the Worker's public values: chain ID, expected owner, deployment manifest, and `GUARDIAN_MODEL_ID` taken from `evidence/model/groq-qualification.json`. The Worker needs no RPC, so proposals stay available during a chain RPC outage; the payment request that follows still needs the RPC. Deploy the jobs Worker before the app, because the app's service binding names it.

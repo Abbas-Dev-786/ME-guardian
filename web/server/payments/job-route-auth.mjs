@@ -8,11 +8,21 @@ import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import { openPaymentDatabase } from "@/server/payments/storage.mjs"
 import { callWorker } from "@/server/payments/worker-http.mjs"
+import { callJobsBinding } from "@/server/payments/jobs-binding.mjs"
+import { openOwnerState } from "@/server/owner-state.mjs"
 
 function openDatabase() {
   const cwd = process.cwd()
   const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
   return { root, db: openPaymentDatabase(root).db }
+}
+
+const cloudflareRuntime = () => process.env.GUARDIAN_RUNTIME === "cloudflare"
+
+async function openSessionStore() {
+  if (!cloudflareRuntime()) return { ...openDatabase(), env: process.env }
+  const state = await openOwnerState()
+  return { root: null, db: state.db, env: state.env }
 }
 
 export async function authorizeJobRequest(request, { write = false } = {}) {
@@ -22,19 +32,19 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
     (write && request.headers.get("origin") !== config.origin)
   )
     throw Object.assign(new Error("Origin rejected"), { status: 403 })
-  const { root, db } = openDatabase()
+  const { root, db, env } = await openSessionStore()
   try {
     const token = request.headers
       .get("cookie")
       ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)?.[1]
     if (!token)
       throw Object.assign(new Error("Session required"), { status: 401 })
-    const session = db
+    const session = await db
       .prepare(
         "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
       )
       .get(createHash("sha256").update(token).digest("hex"), Date.now())
-    const expectedOwner = process.env.GUARDIAN_EXPECTED_OWNER
+    const expectedOwner = env.GUARDIAN_EXPECTED_OWNER
     if (
       !session ||
       !expectedOwner ||
@@ -42,14 +52,26 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
     )
       throw Object.assign(new Error("Owner session required"), { status: 401 })
     const manifest =
-      process.env.GUARDIAN_DEPLOYMENT_JSON ||
-      (await readFile(
-        join(root, "deployments", `${config.profile}.json`),
-        "utf8"
-      ))
+      env.GUARDIAN_DEPLOYMENT_JSON ||
+      (root
+        ? await readFile(
+            join(root, "deployments", `${config.profile}.json`),
+            "utf8"
+          )
+        : null)
+    if (!manifest) throw new Error("Deployment configuration is unavailable")
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
-      transport: http(config.rpcUrl, { timeout: 15000, retryCount: 1 }),
+      transport: http(config.rpcUrl, {
+        fetchOptions: {
+          headers: {
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+          },
+        },
+        timeout: 15000,
+        retryCount: 1,
+      }),
     })
     if ((await client.getChainId()) !== config.chainId)
       throw new Error("Configured RPC chain mismatch")
@@ -71,6 +93,7 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
 }
 
 export async function callJobsWorker(payload) {
+  if (cloudflareRuntime()) return callHostedJobsWorker(payload)
   let token = process.env.GUARDIAN_JOBS_AUTH_TOKEN
   let workerUrl = process.env.GUARDIAN_JOBS_URL
   if (!token) {
@@ -102,13 +125,32 @@ export async function callJobsWorker(payload) {
   )
 }
 
+async function callHostedJobsWorker(payload) {
+  const { env } = await openOwnerState()
+  return callJobsBinding(
+    env.GUARDIAN_JOBS,
+    env.GUARDIAN_JOBS_SERVICE_TOKEN,
+    payload
+  )
+}
+
 export function jobError(error) {
   const status =
     error?.status ||
     error?.statusCode ||
     (error?.code === "IDEMPOTENCY_CONFLICT" ? 409 : 503)
+  // Only deliberate HTTP errors carry a client-facing message; unexpected
+  // internal errors return a generic message.
+  const expected = Boolean(
+    error?.status || error?.statusCode || error?.code === "IDEMPOTENCY_CONFLICT"
+  )
   return Response.json(
-    { error: error?.message || "Payment jobs unavailable." },
+    {
+      error:
+        expected && error?.message
+          ? error.message
+          : "Payment jobs unavailable.",
+    },
     {
       status,
       headers: { "Cache-Control": "no-store, private" },

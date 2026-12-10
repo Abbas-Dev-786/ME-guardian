@@ -58,6 +58,21 @@ const relayerPath = join(
   "cloudflare",
   "payment-relayer-wrangler.jsonc",
 );
+const jobsPath = join(
+  stage,
+  "web",
+  "cloudflare",
+  "payment-jobs-wrangler.jsonc",
+);
+const qualification = JSON.parse(
+  await readFile("evidence/model/groq-qualification.json", "utf8"),
+);
+if (
+  qualification.status !== "PASS" ||
+  typeof qualification.modelId !== "string" ||
+  !/^[\w./-]{1,100}$/.test(qualification.modelId)
+)
+  throw new Error("A passing Groq qualification with a model ID is required");
 function parseConfig(source) {
   let output = "",
     quoted = false,
@@ -78,8 +93,8 @@ function parseConfig(source) {
   }
   return JSON.parse(output);
 }
-const [app, signer, relayer] = await Promise.all(
-  [appPath, signerPath, relayerPath].map(async (path) =>
+const [app, signer, relayer, jobs] = await Promise.all(
+  [appPath, signerPath, relayerPath, jobsPath].map(async (path) =>
     parseConfig(await readFile(path, "utf8")),
   ),
 );
@@ -101,10 +116,17 @@ signer.vars = {
   GUARDIAN_PAYMENT_MAX_BASE_UNITS: amount,
 };
 relayer.vars = { ...shared, GUARDIAN_RELAYER_GAS_LIMIT: gas };
+jobs.vars = {
+  EXPECTED_EVM_CHAIN_ID: shared.EXPECTED_EVM_CHAIN_ID,
+  GUARDIAN_EXPECTED_OWNER: shared.GUARDIAN_EXPECTED_OWNER,
+  GUARDIAN_DEPLOYMENT_JSON: shared.GUARDIAN_DEPLOYMENT_JSON,
+  GUARDIAN_MODEL_ID: qualification.modelId,
+};
 for (const [path, config] of [
   [appPath, app],
   [signerPath, signer],
   [relayerPath, relayer],
+  [jobsPath, jobs],
 ])
   await writeFile(path, JSON.stringify(config, null, 2) + "\n");
 console.log(

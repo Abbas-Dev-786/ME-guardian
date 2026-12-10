@@ -44,6 +44,10 @@
       "binding": "GUARDIAN_RELAYER",
       "service": "guardian-payment-relayer",
     },
+    {
+      "binding": "GUARDIAN_JOBS",
+      "service": "guardian-payment-jobs",
+    },
   ],
   "assets": {
     "directory": ".open-next/assets",

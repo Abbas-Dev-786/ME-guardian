@@ -11,13 +11,13 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
     if (input?.action === "get") {
       if (input.owner?.toLowerCase() !== context.expectedOwner.toLowerCase())
         throw rejectAuthority()
-      return jobs.get({ jobId: input.jobId, owner: input.owner })
+      return await jobs.get({ jobId: input.jobId, owner: input.owner })
     }
     if (input?.action === "attach-payment") {
       if (input.owner?.toLowerCase() !== context.expectedOwner.toLowerCase())
         throw rejectAuthority()
       return {
-        attached: jobs.attachPaymentOperation(
+        attached: await jobs.attachPaymentOperation(
           input.jobId,
           input.owner,
           input.paymentOperationId
@@ -31,15 +31,15 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
       input.vault?.toLowerCase() !== context.deployment.vault.toLowerCase()
     )
       throw rejectAuthority()
-    const job = jobs.create({
+    const job = await jobs.create({
       owner: input.owner,
       chainId: input.chainId,
       vault: input.vault,
       operationId: input.operationId,
       input: input.proposalInput,
     })
-    if (job.status !== "queued" || !jobs.claim(job.jobId, input.owner))
-      return jobs.get({ jobId: job.jobId, owner: input.owner })
+    if (job.status !== "queued" || !(await jobs.claim(job.jobId, input.owner)))
+      return await jobs.get({ jobId: job.jobId, owner: input.owner })
     try {
       const result = await propose(input.proposalInput)
       const status = {
@@ -51,7 +51,7 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
         provider_rate_limited: "provider-rate-limited",
         provider_unavailable: "provider-unavailable",
       }[result.kind]
-      jobs.update(job.jobId, input.owner, status, {
+      await jobs.update(job.jobId, input.owner, status, {
         proposal: result.kind === "proposal" ? result.proposal : undefined,
         errorCode:
           result.kind === "provider_rate_limited"
@@ -62,14 +62,14 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
         result,
       })
       return {
-        ...jobs.get({ jobId: job.jobId, owner: input.owner }),
+        ...(await jobs.get({ jobId: job.jobId, owner: input.owner })),
         model: result,
       }
     } catch {
-      jobs.update(job.jobId, input.owner, "failed", {
+      await jobs.update(job.jobId, input.owner, "failed", {
         errorCode: "processing-failed",
       })
-      return jobs.get({ jobId: job.jobId, owner: input.owner })
+      return await jobs.get({ jobId: job.jobId, owner: input.owner })
     }
   }
 }
