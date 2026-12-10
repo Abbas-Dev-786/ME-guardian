@@ -1,0 +1,105 @@
+{
+  "chainId": 400,
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "contracts": {
+    "IdentityAttestationRegistry": {
+      "address": "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0",
+      "constructorArgs": [
+        "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x5f4399018a9383551e4ceb6a7cce6fe54b57d94d05c7160fb640c908c93bc266",
+      "artifactBytecodeHash": "0x66e7ffde77b5852020c69ea7e11aeb314ac4244777e988bed0c3e936a8c4c559",
+      "creationDataHash": "0xc7fd3ee42485a02567485bf6015cb2ca6e02f69fb10882a48bbf70f58401c62c",
+      "runtimeHash": "0x3b65a7d85a1da10318be2b283012dd7d4423deae49dd3d149ec3a10d5e58146b",
+      "receipt": {
+        "hash": "0xe807c01aeef7b09b4ee4387f48315a0bf4fcbc14634e8f68832ab7b7210b3c0a",
+        "status": "success",
+        "blockNumber": "5670372",
+        "blockHash": "0x2b48318a6791ac049ac12b89d18c1c82379106fe9c6040fa65e0f0dad51e9b0e",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "2620266",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "AgentPassportRegistry": {
+      "address": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+      "constructorArgs": [
+        "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x83ac91d88256d30ec5b6ccd0c71651d97ed1e5971d295a1d268c63907d64c646",
+      "artifactBytecodeHash": "0x9934c4d9b1c32bf90433eb5e6bf7568109aae12a7eb6c276ffd0f8e6f836c953",
+      "creationDataHash": "0x5c430039ef8db4e5c830b87e2029883405f00c5b5ac7757e222da8220609482e",
+      "runtimeHash": "0x20d2535871e36da5fc53df0bdfe42d0a8c0ffe764c5ff9f5ab672730c3c0012e",
+      "receipt": {
+        "hash": "0xd76b3ea2593e9bfe8fe908aa9b36b0c09bfdde39fd9638942593ff22820ff214",
+        "status": "success",
+        "blockNumber": "5670375",
+        "blockHash": "0x4b882f08de22c347601aaba1a0c37f003ab17327cb9a194f13b39f8126a6f553",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "1392396",
+        "effectiveGasPrice": "7"
+      }
+    },
+    "GuardianVault": {
+      "address": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+      "constructorArgs": [
+        "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+        "0x0000000000000000000000000000000000000000"
+      ],
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "sourceHash": "0x4d7f88de5578328dae0370744ded84001b4aae556393bb69c8d1925dc7be896a",
+      "artifactBytecodeHash": "0x9f495bc93488b209e1934f68a3713ef11fb0599ddb0e65366ba530e2498231fc",
+      "creationDataHash": "0x5cee40a20124d1a706ee7b897204fa44dbe955aa05e50383c2a29d859f6acb3a",
+      "runtimeHash": "0xd326e3c52f046155f5ba6c109c34f68683421dea430164e77557d758f059cff2",
+      "receipt": {
+        "hash": "0x620713d6def4df167ff2c1fd5061ea48035f9e351e6df62bc7f1f9252413df5b",
+        "status": "success",
+        "blockNumber": "5670384",
+        "blockHash": "0x5b67bb682c907c077e9a942b358e6c3adec71dc314e18bead81a9d269b024afe",
+        "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+        "to": null,
+        "gasUsed": "3099282",
+        "effectiveGasPrice": "7"
+      }
+    }
+  },
+  "identityRegistry": "0x2B04237a97ac6e70fD1dEAd8d2573c0461e732B0",
+  "passportRegistry": "0x55d83083fb076aA5CaD2954eB3440f18F1D8Ac1F",
+  "probe": {
+    "hash": "0xb7467151f86dcab847bf6b3bb9a786843dd34c0026dfbdd8e4693d67de309b3e",
+    "status": "success",
+    "blockNumber": "5670378",
+    "blockHash": "0x31190c4eef46babe2aec941297aedc7df20c1d42b02ba7470c8c364c857e97da",
+    "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+    "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+    "gasUsed": "48085",
+    "effectiveGasPrice": "7"
+  },
+  "issuer": {
+    "id": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+    "signer": "0x27D0079573b4Ba532a5f3Ac7a7412Ee826803fD3",
+    "epoch": "2",
+    "rotation": {
+      "hash": "0x9a222f2003e7379f8392dd531e74be3bc57e8dd9d6799bf9c757dff577d749d2",
+      "status": "success",
+      "blockNumber": "5678798",
+      "blockHash": "0x6d305c68574f49a54ef156f8ba379403bd59eed7d86a53a349185f3dabdc31a8",
+      "from": "0x4110b283ff6b1be31c48fcab84f47512ed7ab554",
+      "to": "0x2b04237a97ac6e70fd1dead8d2573c0461e732b0",
+      "gasUsed": "30757",
+      "effectiveGasPrice": "7"
+    }
+  },
+  "vault": "0x1ac461dcBa6B0E2F9473E689148e025Dd0762124",
+  "deploymentPhase": "02",
+  "revision": "a82041ae207ef6ce6faf414d8e21faf0e48c6bbe",
+  "labelPrefix": "Phase 02 0x0d8498c564b506c0378631bbddfe1ee647123b5a8c57a25468f88be9154124de "
+}

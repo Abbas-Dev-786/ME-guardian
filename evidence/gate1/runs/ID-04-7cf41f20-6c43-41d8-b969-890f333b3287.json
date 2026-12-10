@@ -1,0 +1,17 @@
+{
+  "id": "ID-04",
+  "status": "NOT RUN",
+  "profile": "live-me",
+  "owner": "unassigned",
+  "operator": "unassigned",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "startedAtUtc": "2026-12-09T16:33:26.732Z",
+  "command": "node web/scripts/gate1.mjs ID-04",
+  "exitCode": 1,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Public read passed. Wallet-free browser review required in .guardian/verifier-review.json",
+  "artifactRefs": [
+    "runs/ID-04-7cf41f20-6c43-41d8-b969-890f333b3287.json"
+  ],
+  "environment": "live-me"
+}

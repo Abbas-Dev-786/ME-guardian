@@ -37,7 +37,7 @@ contract AgentPassportRegistryTest is Test {
         vm.deal(owner, 2_000);
         vm.startPrank(owner);
         vault.setSpendingCaps(100, 150);
-        vault.approvePayee(PAYEE_ID, payout, keccak256("proof"));
+        vault.approvePayee(PAYEE_ID, payout, keccak256("proof"), 0, block.timestamp + 1 days);
         vault.depositNative{value: 500}();
         vm.stopPrank();
     }

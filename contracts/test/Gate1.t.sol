@@ -46,7 +46,7 @@ contract Gate1Test is Test {
         vm.deal(owner, 10 ether);
         vm.startPrank(owner);
         vault.setSpendingCaps(2 ether, 3 ether);
-        vault.approvePayee(PAYEE, RECIPIENT, keccak256("proof"));
+        vault.approvePayee(PAYEE, RECIPIENT, keccak256("proof"), 0, block.timestamp + 1 days);
         vault.depositNative{value: 5 ether}();
         IdentityAttestationRegistry.Claim memory value = IdentityAttestationRegistry.Claim({
             owner: owner,
@@ -156,7 +156,7 @@ contract Gate1Test is Test {
         RejectNative recipient = new RejectNative();
         vm.startPrank(owner);
         vault.revokePayee(PAYEE);
-        vault.approvePayee(PAYEE, address(recipient), keccak256("proof"));
+        vault.approvePayee(PAYEE, address(recipient), keccak256("proof"), 2, block.timestamp + 1 days);
         vm.stopPrank();
         GuardianVault.PaymentIntent memory value = intent(1);
         value.payeeVersion = 3;
@@ -176,7 +176,7 @@ contract Gate1Test is Test {
         vault = new GuardianVault(owner, address(passport), address(token));
         vm.startPrank(owner);
         vault.setSpendingCaps(2 ether, 3 ether);
-        vault.approvePayee(PAYEE, RECIPIENT, keccak256("proof"));
+        vault.approvePayee(PAYEE, RECIPIENT, keccak256("proof"), 0, block.timestamp + 1 days);
         token.approve(address(vault), 5 ether);
         vault.depositToken(5 ether);
         IdentityAttestationRegistry.Claim memory value = IdentityAttestationRegistry.Claim({

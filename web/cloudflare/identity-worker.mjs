@@ -1,8 +1,16 @@
 import { lookupMeAssociation } from "../server/identity/me-lookup.mjs"
+import { authorizedPaymentWorkerRequest } from "./payment-worker-auth.mjs"
 
 // This worker is intended only for a private service binding.
 const identityWorker = {
   async fetch(request, env) {
+    if (
+      !authorizedPaymentWorkerRequest(
+        request,
+        env.GUARDIAN_IDENTITY_SERVICE_TOKEN
+      )
+    )
+      return Response.json({ error: "Unauthorized" }, { status: 401 })
     try {
       if (request.method !== "POST") return new Response(null, { status: 405 })
       const { address, network, layer } = await request.json()

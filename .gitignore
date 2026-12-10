@@ -12,3 +12,5 @@ web/.open-next/
 web/.wrangler/
 web/cloudflare/.wrangler/
 web/cloudflare/.open-next/
+# Wrangler local secrets
+.dev.vars*

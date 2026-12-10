@@ -23,7 +23,11 @@ export async function identityHandlers() {
       layer: config.identityLayer,
       associationLookup: env.GUARDIAN_ME_IDENTITY
         ? (input) =>
-            lookupThroughIdentityService(env.GUARDIAN_ME_IDENTITY, input)
+            lookupThroughIdentityService(
+              env.GUARDIAN_ME_IDENTITY,
+              input,
+              env.GUARDIAN_IDENTITY_SERVICE_TOKEN
+            )
         : undefined,
     })
   }

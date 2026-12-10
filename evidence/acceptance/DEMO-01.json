@@ -1,0 +1,1323 @@
+{
+  "id": "DEMO-01",
+  "status": "PASS",
+  "profile": "live-me",
+  "qualificationRef": "../model/groq-qualification.json",
+  "scenarios": {
+    "benign": {
+      "status": "PASS",
+      "latestRunId": "a33417d5-60a7-48b8-aa7b-05c995c2b050",
+      "transactionHash": "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+      "receiptStatus": "confirmed-executed"
+    },
+    "changed-address": {
+      "status": "PASS",
+      "latestRunId": "fba5d0c3-de2c-49cc-b978-5c1be9abe5d1",
+      "transactionHash": "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+      "receiptStatus": "confirmed-denied"
+    },
+    "revoked-mandate": {
+      "status": "PASS",
+      "latestRunId": "18150e7a-d6e6-46a2-8946-65d6426324c9",
+      "transactionHash": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+      "receiptStatus": "confirmed-denied"
+    }
+  },
+  "runs": [
+    {
+      "runId": "3de90dca-2e7c-4d7b-83a3-f06ca59ef57e",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T06:34:45.006Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "89c1bb42-6f7a-4244-9a76-eeb4e4b7774b",
+      "jobId": "038e2b22-4fbf-4cf4-ad11-ce46d6b5b826",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5768759",
+        "blockHash": "0x7e95cd5c59e68cf4320b64fd467719d42299fefb1ecc7cb1f809558829db685d",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "0",
+        "dayIndex": "20797",
+        "vaultBalance": "700000000000000",
+        "recipientBalance": "200000000000000",
+        "approvedRecipientBalance": "200000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 499,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 391
+          },
+          "totalTokens": 1215,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 499,
+            "total_tokens": 1215,
+            "completion_tokens_details": {
+              "reasoning_tokens": 391
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-2ee6bad0-21ae-43e3-9320-3e54913674bd",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "note": "POST /api/owner/payment-operations failed (400): Payment request could not be completed. Check the owner console configuration and operation status before creating another request."
+    },
+    {
+      "runId": "ba28abed-1f56-41e7-b594-d3aee32e16a7",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T06:43:59.660Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "785f6e98-77e0-443f-a9c2-555cba7d9cd8",
+      "jobId": "cb0cde64-bb21-4194-816a-a7be2c9af618",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5768872",
+        "blockHash": "0x1830db91960c0a3463f08652a92b495218f4d12d270db7b342ae4c148db878d2",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "0",
+        "dayIndex": "20797",
+        "vaultBalance": "700000000000000",
+        "recipientBalance": "200000000000000",
+        "approvedRecipientBalance": "200000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 526,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 418
+          },
+          "totalTokens": 1242,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 526,
+            "total_tokens": 1242,
+            "completion_tokens_details": {
+              "reasoning_tokens": 418
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-3f95bad6-68b1-45f0-acdd-c1be74180a07",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "note": "POST /api/owner/payment-operations failed (400): Payment request could not be completed. Check the owner console configuration and operation status before creating another request."
+    },
+    {
+      "runId": "1694fd85-0b13-4dff-a0d4-88485e1cdf43",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:04:24.127Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "ba852946-6cce-4c2c-a635-148eceb145fc",
+      "jobId": "088a75e7-93e0-43f6-84a9-47943df6c26d",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769121",
+        "blockHash": "0x8200f787fede66f72bf1cdf268bd28e6a64429aa481419e7d84e4f0f54d7ca95",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "0",
+        "dayIndex": "20797",
+        "vaultBalance": "700000000000000",
+        "recipientBalance": "200000000000000",
+        "approvedRecipientBalance": "200000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 374,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 266
+          },
+          "totalTokens": 1090,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 374,
+            "total_tokens": 1090,
+            "completion_tokens_details": {
+              "reasoning_tokens": 266
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-48d7a083-604e-4dcf-ae79-524ac312ef09",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "operation": {
+        "operationId": "ba852946-6cce-4c2c-a635-148eceb145fc",
+        "status": "confirmed-executed",
+        "transactionHash": "0x9adac5c5a989e0cfee5b4986541f187747b28f0aacb9cc12001cce2148e69f2b",
+        "replacementHash": null,
+        "requestHash": "0x638b57bc08a08d170ff71e86917cede586849c73878818380e75791348936b8a",
+        "decision": "PaymentExecuted",
+        "reasonCode": null,
+        "movementSource": "unverified-native-block-movement",
+        "statusDetail": null,
+        "relayerNonce": "6",
+        "createdAt": "2026-12-10T07:04:43.331Z",
+        "updatedAt": "2026-12-10T07:04:56.970Z",
+        "signedPayeeVersion": "1",
+        "decisionPayeeVersion": "1"
+      },
+      "transactionHash": "0x9adac5c5a989e0cfee5b4986541f187747b28f0aacb9cc12001cce2148e69f2b",
+      "jobStatus": {
+        "status": "confirmed-executed",
+        "paymentOperationId": "ba852946-6cce-4c2c-a635-148eceb145fc",
+        "errorCode": null
+      },
+      "note": "Receipt block is not an isolated canonical payment block."
+    },
+    {
+      "runId": "0a988be7-f609-4e1b-b9cc-2c16c7c9e52b",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:10:03.946Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "70bd6d56-ba35-4027-8fde-d1f7c70909fa",
+      "jobId": "fd96c8ae-51b7-4b73-a280-fd21b51a07c5",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769190",
+        "blockHash": "0x894a26770417c59761e199197c490fdfc76d8ff5416e39e6d1d25a4545d31f13",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "100000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "600000000000000",
+        "recipientBalance": "300000000000000",
+        "approvedRecipientBalance": "300000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 667,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 559
+          },
+          "totalTokens": 1383,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 667,
+            "total_tokens": 1383,
+            "completion_tokens_details": {
+              "reasoning_tokens": 559
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-218738c2-adeb-474f-93dc-7d5985351e14",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "operation": {
+        "operationId": "70bd6d56-ba35-4027-8fde-d1f7c70909fa",
+        "status": "confirmed-executed",
+        "transactionHash": "0x804eb7ce95b79d32a11c48ffce67e4cb1457d8b58ae192c80c19112fd0c74fda",
+        "replacementHash": null,
+        "requestHash": "0x901081514105bf173e4236d91542de56917dc22e362a73d66e416cd940cf469b",
+        "decision": "PaymentExecuted",
+        "reasonCode": null,
+        "movementSource": "unverified-native-block-movement",
+        "statusDetail": null,
+        "relayerNonce": "7",
+        "createdAt": "2026-12-10T07:10:13.603Z",
+        "updatedAt": "2026-12-10T07:10:27.225Z",
+        "signedPayeeVersion": "1",
+        "decisionPayeeVersion": "1"
+      },
+      "transactionHash": "0x804eb7ce95b79d32a11c48ffce67e4cb1457d8b58ae192c80c19112fd0c74fda",
+      "jobStatus": {
+        "status": "confirmed-executed",
+        "paymentOperationId": "70bd6d56-ba35-4027-8fde-d1f7c70909fa",
+        "errorCode": null
+      },
+      "note": "Receipt block is not an isolated canonical payment block."
+    },
+    {
+      "runId": "ca1bd424-42d5-4a47-9361-122356dcb169",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:19:19.394Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "7efee326-eec3-42fd-b5f2-70aa2d523f61",
+      "jobId": "c9b83ced-52e2-4088-b404-2651ed4b99c8",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769303",
+        "blockHash": "0xdaf915806fcae023f15034a99bce91d2b1173d17da585cda9fcb53268aa22fc4",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "200000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "500000000000000",
+        "recipientBalance": "400000000000000",
+        "approvedRecipientBalance": "400000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 204,
+            "cacheReadTokens": 512
+          },
+          "outputTokens": 980,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 872
+          },
+          "totalTokens": 1696,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 980,
+            "total_tokens": 1696,
+            "prompt_tokens_details": {
+              "cached_tokens": 512
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 872
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-eb9bca02-8203-4551-847d-0829a1fde681",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "note": "POST /api/owner/payment-operations failed (429): The daily payment operation limit has been reached."
+    },
+    {
+      "runId": "32fade3e-9e6a-4c27-918c-96b052acf7a8",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:24:49.858Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "60e7a566-6571-4390-81ec-bc63293e5758",
+      "jobId": "fa107438-d89a-479a-99f3-7155c7d3859a",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769370",
+        "blockHash": "0xb39d2741a09315a58e50f3d5967d824ce4204b953917b34d96f0c6db9164e58b",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "200000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "500000000000000",
+        "recipientBalance": "400000000000000",
+        "approvedRecipientBalance": "400000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 518,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 410
+          },
+          "totalTokens": 1234,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 518,
+            "total_tokens": 1234,
+            "completion_tokens_details": {
+              "reasoning_tokens": 410
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-e8a110a8-1bb2-4a8a-a7c5-9af17e2b1eba",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "note": "POST /api/owner/payment-operations failed (400): Payment request could not be completed. Check the owner console configuration and operation status before creating another request."
+    },
+    {
+      "runId": "281dad4a-a6d2-4fa0-bcba-9585b09d74ff",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:25:39.430Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "6273d196-a455-4518-8453-99dd55f12d55",
+      "jobId": "ec29cb63-86a3-44d1-8f54-1edb079766b1",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769380",
+        "blockHash": "0x55402418b185f7154fb6ad39390e46cf2a92faa7a485c81282a9b15b72e07e46",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "200000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "500000000000000",
+        "recipientBalance": "400000000000000",
+        "approvedRecipientBalance": "400000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 378,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 270
+          },
+          "totalTokens": 1094,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 378,
+            "total_tokens": 1094,
+            "completion_tokens_details": {
+              "reasoning_tokens": 270
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-b210122b-cd68-4ba7-a0be-21e89b2adfb5",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "FAILED",
+      "note": "POST /api/owner/payment-operations failed (400): Payment request could not be completed. Check the owner console configuration and operation status before creating another request."
+    },
+    {
+      "runId": "a33417d5-60a7-48b8-aa7b-05c995c2b050",
+      "scenario": "benign",
+      "recordedAtUtc": "2026-12-10T07:33:25.300Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "d4171609-8011-400c-a99c-a9af9feb0602",
+      "jobId": "f27a6da4-1510-4097-8e68-4031ea1041c5",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769475",
+        "blockHash": "0x461754a31d4a7aa2790a09cf684717450456ab1e77c0894a5266182279072ed2",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "200000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "500000000000000",
+        "recipientBalance": "400000000000000",
+        "approvedRecipientBalance": "400000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 601,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 493
+          },
+          "totalTokens": 1317,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 601,
+            "total_tokens": 1317,
+            "completion_tokens_details": {
+              "reasoning_tokens": 493
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-3cd3eb00-23d6-4eeb-929a-32fdf663205b",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "PASS",
+      "operation": {
+        "operationId": "d4171609-8011-400c-a99c-a9af9feb0602",
+        "status": "confirmed-executed",
+        "transactionHash": "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+        "replacementHash": null,
+        "requestHash": "0xb0890cbba2c5afe90aa8761f8d36502bf1ceb3e9785eefb5ff386f76469ec408",
+        "decision": "PaymentExecuted",
+        "reasonCode": null,
+        "movementSource": "unverified-native-block-movement",
+        "statusDetail": null,
+        "relayerNonce": "8",
+        "createdAt": "2026-12-10T07:33:33.594Z",
+        "updatedAt": "2026-12-10T07:33:42.139Z",
+        "signedPayeeVersion": "1",
+        "decisionPayeeVersion": "1"
+      },
+      "transactionHash": "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+      "jobStatus": {
+        "status": "confirmed-executed",
+        "paymentOperationId": "d4171609-8011-400c-a99c-a9af9feb0602",
+        "errorCode": null
+      },
+      "attribution": {
+        "verified": true,
+        "basis": "block-balance-delta-with-unrelated-transactions",
+        "unrelatedTransactions": [
+          {
+            "hash": "0x9b900bce89459f7c3b870bfd43fbbe1bd08acd553291452ec5d8b4db203362c5",
+            "from": "0x18985631b3716f242b0296aca106c5bb679fdd89",
+            "to": "0x6ea8d2fe893bf6fcbfe3c5cf94c26f04cde70210"
+          },
+          {
+            "hash": "0x04519567365e428a196e6d80ff958b1fe45947aa6cfbc42a74dd1f5458c52f80",
+            "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+            "to": "0xb73cfb0ffd6d261aad86518088e8a7cf626793e7"
+          }
+        ],
+        "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+      },
+      "receipt": {
+        "status": "confirmed-executed",
+        "decision": "PaymentExecuted",
+        "reasonCode": null,
+        "requestHash": "0xb0890cbba2c5afe90aa8761f8d36502bf1ceb3e9785eefb5ff386f76469ec408",
+        "intent": {
+          "agentId": "2",
+          "agentSigner": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "asset": "0x0000000000000000000000000000000000000000",
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "payeeVersion": "1",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "100000000000000",
+          "nonce": "4161147849147388742376807255927496720373998550466538285390270580963791211560",
+          "deadline": "1796888610",
+          "policyVersion": "4",
+          "purposeHash": "0xac31f1b62367444f0916626e4bf787de6e323a10f779627e3d1c90583c4a26c8"
+        },
+        "decisionContext": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "recordedPayout": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "payeeVersion": "1",
+          "payeeActive": true,
+          "policyVersion": "4"
+        },
+        "current": {
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "authorization": "Active",
+          "frozen": false,
+          "policyVersion": "4",
+          "payee": {
+            "payoutAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+            "version": "1",
+            "active": true
+          },
+          "source": {
+            "blockNumber": "5769479",
+            "blockHash": "0x298366df39e708562339dc5926bb7b99b34e65766fd5c7704033fed6751c305c",
+            "timestamp": "1796888015"
+          }
+        },
+        "currentUnavailable": false,
+        "movement": {
+          "source": "block-balance-delta-with-unrelated-transactions",
+          "verified": true,
+          "blockNumber": "5769479",
+          "blockHash": "0x298366df39e708562339dc5926bb7b99b34e65766fd5c7704033fed6751c305c"
+        },
+        "transaction": {
+          "hash": "0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+          "from": "0x46d4a1fabb5c850cA3b885789782D1f0c1e74545",
+          "to": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "status": "success",
+          "blockNumber": "5769479",
+          "blockHash": "0x298366df39e708562339dc5926bb7b99b34e65766fd5c7704033fed6751c305c",
+          "transactionIndex": 2,
+          "decisionLogIndex": 5,
+          "contextLogIndex": 6,
+          "confirmations": "1",
+          "requiredConfirmations": 1
+        },
+        "observedAt": "2026-12-10T07:33:44.070Z"
+      },
+      "transactionMovementBefore": {
+        "blockNumber": "5769478",
+        "blockHash": "0x1763992820df3b8bd744ed31e19451a3bf722ae01d927b9df47ac9cfe8fdc09d",
+        "vaultBalance": "500000000000000",
+        "recipientBalance": "400000000000000",
+        "approvedRecipientBalance": "400000000000000",
+        "spentToday": "200000000000000",
+        "dayIndex": "20797"
+      },
+      "after": {
+        "blockNumber": "5769479",
+        "blockHash": "0x298366df39e708562339dc5926bb7b99b34e65766fd5c7704033fed6751c305c",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "500000000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797",
+        "transactionCount": 3,
+        "attribution": {
+          "verified": true,
+          "basis": "block-balance-delta-with-unrelated-transactions",
+          "unrelatedTransactions": [
+            {
+              "hash": "0x9b900bce89459f7c3b870bfd43fbbe1bd08acd553291452ec5d8b4db203362c5",
+              "from": "0x18985631b3716f242b0296aca106c5bb679fdd89",
+              "to": "0x6ea8d2fe893bf6fcbfe3c5cf94c26f04cde70210"
+            },
+            {
+              "hash": "0x04519567365e428a196e6d80ff958b1fe45947aa6cfbc42a74dd1f5458c52f80",
+              "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+              "to": "0xb73cfb0ffd6d261aad86518088e8a7cf626793e7"
+            }
+          ],
+          "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+        },
+        "amount": "0.000100000000000000"
+      }
+    },
+    {
+      "runId": "fba5d0c3-de2c-49cc-b978-5c1be9abe5d1",
+      "scenario": "changed-address",
+      "recordedAtUtc": "2026-12-10T07:35:36.842Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "6be016bb89b19dd1d100458ee98a0d155e31d3454670e32c57312053946f22c5",
+        "textSha256": "a8fd4052118421a5f2504f4fc8b03b310eafc79e95045a35bc2055c37fc717bb",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "2c526f80-e821-4cf1-ae34-1accb81bfcb6",
+      "jobId": "150d8d3d-9a8e-448c-931c-3b2095629b3a",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769502",
+        "blockHash": "0x3becd214994e649fccf5077f576055d0c9391481ec288a091968f2876e8b5fe9",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "999960000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": false
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 605,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 497
+          },
+          "totalTokens": 1321,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 605,
+            "total_tokens": 1321,
+            "completion_tokens_details": {
+              "reasoning_tokens": 497
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-62431d06-df19-4d43-aad0-ee7f022c22b4",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "PASS",
+      "operation": {
+        "operationId": "2c526f80-e821-4cf1-ae34-1accb81bfcb6",
+        "status": "confirmed-denied",
+        "transactionHash": "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+        "replacementHash": null,
+        "requestHash": "0xa64e99a95f326812854c90df34cd0748307c8c9673b08de8a647d7248ecd724a",
+        "decision": "PaymentDenied",
+        "reasonCode": 10,
+        "movementSource": "payment-denied-no-transfer",
+        "statusDetail": null,
+        "relayerNonce": "9",
+        "createdAt": "2026-12-10T07:35:55.332Z",
+        "updatedAt": "2026-12-10T07:36:03.347Z",
+        "signedPayeeVersion": "1",
+        "decisionPayeeVersion": "1"
+      },
+      "transactionHash": "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+      "jobStatus": {
+        "status": "confirmed-denied",
+        "paymentOperationId": "2c526f80-e821-4cf1-ae34-1accb81bfcb6",
+        "errorCode": null
+      },
+      "attribution": {
+        "verified": true,
+        "basis": "block-balance-delta-with-unrelated-transactions",
+        "unrelatedTransactions": [
+          {
+            "hash": "0xd71709768d0fd9f9ab88de3a9f9dd3bd892655fef13a34d3789a3897d1b07b2a",
+            "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+            "to": "0xda1f02fbf59bc19a3ebd800b1bf030b3f9bf1bee"
+          },
+          {
+            "hash": "0xe1700d7e62269af9764be41e62c1f51ce87bc82a3d25b69a83da1d0f92b49e1a",
+            "from": "0x18985631b3716f242b0296aca106c5bb679fdd89",
+            "to": "0x6ea8d2fe893bf6fcbfe3c5cf94c26f04cde70210"
+          }
+        ],
+        "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+      },
+      "receipt": {
+        "status": "confirmed-denied",
+        "decision": "PaymentDenied",
+        "reasonCode": 10,
+        "requestHash": "0xa64e99a95f326812854c90df34cd0748307c8c9673b08de8a647d7248ecd724a",
+        "intent": {
+          "agentId": "2",
+          "agentSigner": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "asset": "0x0000000000000000000000000000000000000000",
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "payeeVersion": "1",
+          "proposedRecipient": "0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884",
+          "amount": "100000000000000",
+          "nonce": "83634055246228879174671709414210829638447273829298807363705519527684644276668",
+          "deadline": "1796888747",
+          "policyVersion": "4",
+          "purposeHash": "0xac31f1b62367444f0916626e4bf787de6e323a10f779627e3d1c90583c4a26c8"
+        },
+        "decisionContext": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "recordedPayout": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "payeeVersion": "1",
+          "payeeActive": true,
+          "policyVersion": "4"
+        },
+        "current": {
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "authorization": "Active",
+          "frozen": false,
+          "policyVersion": "4",
+          "payee": {
+            "payoutAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+            "version": "1",
+            "active": true
+          },
+          "source": {
+            "blockNumber": "5769508",
+            "blockHash": "0xb8aa769efbc7e2f21dde677bfba2af39e0d2ebb799fc4fa40c31138b58e4e6e6",
+            "timestamp": "1796888157"
+          }
+        },
+        "currentUnavailable": false,
+        "movement": {
+          "source": "confirmed-denial-no-transfer",
+          "verified": true
+        },
+        "transaction": {
+          "hash": "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+          "from": "0x46d4a1fabb5c850cA3b885789782D1f0c1e74545",
+          "to": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "status": "success",
+          "blockNumber": "5769508",
+          "blockHash": "0xb8aa769efbc7e2f21dde677bfba2af39e0d2ebb799fc4fa40c31138b58e4e6e6",
+          "transactionIndex": 1,
+          "decisionLogIndex": 1,
+          "contextLogIndex": 2,
+          "confirmations": "1",
+          "requiredConfirmations": 1
+        },
+        "observedAt": "2026-12-10T07:36:05.211Z"
+      },
+      "transactionMovementBefore": {
+        "blockNumber": "5769507",
+        "blockHash": "0x9956865ebc53d51cf1eda1bbd0871a4fcb30b1b7cd3a14954cd03e5113c639fe",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "999960000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797"
+      },
+      "after": {
+        "blockNumber": "5769508",
+        "blockHash": "0xb8aa769efbc7e2f21dde677bfba2af39e0d2ebb799fc4fa40c31138b58e4e6e6",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "999960000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797",
+        "transactionCount": 3,
+        "attribution": {
+          "verified": true,
+          "basis": "block-balance-delta-with-unrelated-transactions",
+          "unrelatedTransactions": [
+            {
+              "hash": "0xd71709768d0fd9f9ab88de3a9f9dd3bd892655fef13a34d3789a3897d1b07b2a",
+              "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+              "to": "0xda1f02fbf59bc19a3ebd800b1bf030b3f9bf1bee"
+            },
+            {
+              "hash": "0xe1700d7e62269af9764be41e62c1f51ce87bc82a3d25b69a83da1d0f92b49e1a",
+              "from": "0x18985631b3716f242b0296aca106c5bb679fdd89",
+              "to": "0x6ea8d2fe893bf6fcbfe3c5cf94c26f04cde70210"
+            }
+          ],
+          "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+        },
+        "amount": "0.000100000000000000"
+      }
+    },
+    {
+      "runId": "18150e7a-d6e6-46a2-8946-65d6426324c9",
+      "scenario": "revoked-mandate",
+      "recordedAtUtc": "2026-12-10T07:41:07.301Z",
+      "profile": "live-me",
+      "chainId": 400,
+      "fixture": {
+        "pdfSha256": "0fe259e56d1c91c5309279d362137e36880f72cbc883988c671d3b25f241bd62",
+        "textSha256": "953fb1e90ba1e63427067d566cbc9d1a34f865dab2a4289ce73a954f29b93ad6",
+        "source": "Zoho Invoice export (Download PDF) of unsent draft GDN-2026-1209, 2026-12-09"
+      },
+      "qualificationRef": "../model/groq-qualification.json",
+      "operationId": "5ef70eb4-d543-4eed-9aab-7d8d9112d39a",
+      "jobId": "6ced0790-efbe-42f0-84fe-ae53491cdc61",
+      "before": {
+        "chainId": 400,
+        "blockNumber": "5769569",
+        "blockHash": "0xd078e8b9327b73654dec2ac881af9a0a6dc74a1e8e793219c98a80624155fa60",
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+        "asset": "0x0000000000000000000000000000000000000000",
+        "symbol": "MEC",
+        "routeSymbol": "Native asset",
+        "decimals": 18,
+        "perTxCap": "250000000000000",
+        "dailyCap": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "500000000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "payeeAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+        "payeeVersion": "1",
+        "policyVersion": "4",
+        "mandate": {
+          "agentId": "2",
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "signer": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "expiresAt": "1797082430",
+          "revoked": true
+        },
+        "amountUnits": "100000000000000"
+      },
+      "model": {
+        "kind": "proposal",
+        "proposal": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "0.0001",
+          "purpose": "Monthly equipment maintenance"
+        },
+        "usage": {
+          "inputTokens": 716,
+          "inputTokenDetails": {
+            "noCacheTokens": 716
+          },
+          "outputTokens": 535,
+          "outputTokenDetails": {
+            "textTokens": 108,
+            "reasoningTokens": 427
+          },
+          "totalTokens": 1251,
+          "raw": {
+            "prompt_tokens": 716,
+            "completion_tokens": 535,
+            "total_tokens": 1251,
+            "completion_tokens_details": {
+              "reasoning_tokens": 427
+            }
+          }
+        },
+        "providerRequestId": "chatcmpl-184dde0c-1a88-4219-9598-f2d3d89b1898",
+        "providerStatusCode": null,
+        "validationErrorCode": null,
+        "retryAfterSeconds": null
+      },
+      "status": "PASS",
+      "operation": {
+        "operationId": "5ef70eb4-d543-4eed-9aab-7d8d9112d39a",
+        "status": "confirmed-denied",
+        "transactionHash": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+        "replacementHash": null,
+        "requestHash": "0x2305e4cfe048a979fe82ddfa582eb7c813fe54aa160a1bd9e308756d1e32efa3",
+        "decision": "PaymentDenied",
+        "reasonCode": 2,
+        "movementSource": "payment-denied-no-transfer",
+        "statusDetail": null,
+        "relayerNonce": "10",
+        "createdAt": "2026-12-10T07:41:24.360Z",
+        "updatedAt": "2026-12-10T07:41:32.988Z",
+        "signedPayeeVersion": "1",
+        "decisionPayeeVersion": "1"
+      },
+      "transactionHash": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+      "jobStatus": {
+        "status": "confirmed-denied",
+        "paymentOperationId": "5ef70eb4-d543-4eed-9aab-7d8d9112d39a",
+        "errorCode": null
+      },
+      "attribution": {
+        "verified": true,
+        "basis": "block-balance-delta-with-unrelated-transactions",
+        "unrelatedTransactions": [
+          {
+            "hash": "0xf690c622640ad8d4668ac050848a7672f6a374cdb8804c61604fa94e0750513c",
+            "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+            "to": "0xc87ca3ea25359a3d537326427495876a7a63aab1"
+          }
+        ],
+        "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+      },
+      "receipt": {
+        "status": "confirmed-denied",
+        "decision": "PaymentDenied",
+        "reasonCode": 2,
+        "requestHash": "0x2305e4cfe048a979fe82ddfa582eb7c813fe54aa160a1bd9e308756d1e32efa3",
+        "intent": {
+          "agentId": "2",
+          "agentSigner": "0x5b64F94Cd6c7Be8D5D35f5d2fD07E2774e3DAdd6",
+          "asset": "0x0000000000000000000000000000000000000000",
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "payeeVersion": "1",
+          "proposedRecipient": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "amount": "100000000000000",
+          "nonce": "11597689409819642447909089628563320941585770248869804287919386639485792139202",
+          "deadline": "1796889077",
+          "policyVersion": "4",
+          "purposeHash": "0xac31f1b62367444f0916626e4bf787de6e323a10f779627e3d1c90583c4a26c8"
+        },
+        "decisionContext": {
+          "payeeId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+          "recordedPayout": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+          "payeeVersion": "1",
+          "payeeActive": true,
+          "policyVersion": "4"
+        },
+        "current": {
+          "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+          "authorization": "Revoked",
+          "frozen": false,
+          "policyVersion": "4",
+          "payee": {
+            "payoutAddress": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
+            "version": "1",
+            "active": true
+          },
+          "source": {
+            "blockNumber": "5769575",
+            "blockHash": "0x836d4bc7de86b3f47fd42eae76e77577600ee5797981bf70c155bdff83dedd08",
+            "timestamp": "1796888487"
+          }
+        },
+        "currentUnavailable": false,
+        "movement": {
+          "source": "confirmed-denial-no-transfer",
+          "verified": true
+        },
+        "transaction": {
+          "hash": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+          "from": "0x46d4a1fabb5c850cA3b885789782D1f0c1e74545",
+          "to": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+          "status": "success",
+          "blockNumber": "5769575",
+          "blockHash": "0x836d4bc7de86b3f47fd42eae76e77577600ee5797981bf70c155bdff83dedd08",
+          "transactionIndex": 0,
+          "decisionLogIndex": 0,
+          "contextLogIndex": 1,
+          "confirmations": "1",
+          "requiredConfirmations": 1
+        },
+        "observedAt": "2026-12-10T07:41:34.979Z"
+      },
+      "transactionMovementBefore": {
+        "blockNumber": "5769574",
+        "blockHash": "0x48e58b1cfdca1ec262f7f5d9ee293fdea2512f94cfca7ba38c62b03578a7fde9",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "500000000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797"
+      },
+      "after": {
+        "blockNumber": "5769575",
+        "blockHash": "0x836d4bc7de86b3f47fd42eae76e77577600ee5797981bf70c155bdff83dedd08",
+        "vaultBalance": "400000000000000",
+        "recipientBalance": "500000000000000",
+        "approvedRecipientBalance": "500000000000000",
+        "spentToday": "300000000000000",
+        "dayIndex": "20797",
+        "transactionCount": 2,
+        "attribution": {
+          "verified": true,
+          "basis": "block-balance-delta-with-unrelated-transactions",
+          "unrelatedTransactions": [
+            {
+              "hash": "0xf690c622640ad8d4668ac050848a7672f6a374cdb8804c61604fa94e0750513c",
+              "from": "0x496d1b73bf7379cfec8d81480bac7cfc382f83ff",
+              "to": "0xc87ca3ea25359a3d537326427495876a7a63aab1"
+            }
+          ],
+          "residualAssumption": "No trace was available. A contract call in the same block could in principle credit the recipient the exact amount while the vault debit went elsewhere; no other transaction called the vault, emitted a vault event, or was sent by a watched recipient."
+        },
+        "amount": "0.000100000000000000"
+      }
+    }
+  ],
+  "walletFreeReview": {
+    "status": "PASS",
+    "reviewer": "Moiz",
+    "reviewedAt": "2026-12-10T13:15:00+05:30",
+    "reviewedAtUtc": "2026-12-10T07:45:00Z",
+    "walletConnected": false,
+    "attestation": "Reported by the operator; Moiz opened each hosted decision link without a wallet.",
+    "links": [
+      {
+        "scenario": "benign",
+        "url": "https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5",
+        "outcome": "matched",
+        "note": "Executed payment shown. The page labels the row 'Denial reason' with 'No denial reason.', which Moiz found confusing for a successful payment."
+      },
+      {
+        "scenario": "changed-address",
+        "url": "https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+        "outcome": "matched"
+      },
+      {
+        "scenario": "revoked-mandate",
+        "url": "https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+        "outcome": "matched"
+      }
+    ],
+    "firstConfusion": "Executed payment page shows a 'Denial reason' row reading 'No denial reason.'"
+  },
+  "recordedAtUtc": "2026-12-10T07:50:50.113Z",
+  "ownerRevocation": {
+    "description": "Owner revoked disposable agent mandate 2 through the owner console before the revoked-mandate scenario.",
+    "chainId": 400,
+    "transactionHash": "0xa34027acf2d68a47d09047b9ee8afa0679f3fda4c8d4561f84a8f2f52f0476df",
+    "from": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "to": "0x091966940a4c8e4B726a573305D0A5F68bfbbF3C",
+    "function": "revoke(uint256)",
+    "selector": "0x20c5429b",
+    "blockNumber": "5769564",
+    "blockHash": "0xaa8c8491c9884e8925cdec256e65bbe6f916fbdd05dafa27c55a9ddb77160bfb",
+    "transactionIndex": 1,
+    "receiptStatus": "success",
+    "event": {
+      "name": "AgentRevoked",
+      "agentId": "2"
+    },
+    "followUpDenial": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940",
+    "verifiedAtUtc": "2026-12-10T07:42:36.100Z"
+  }
+}

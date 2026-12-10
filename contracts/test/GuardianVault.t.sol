@@ -94,7 +94,7 @@ contract GuardianVaultTest is Test {
         vm.deal(owner, 10_000);
         vm.startPrank(owner);
         vault.setSpendingCaps(100, 150);
-        vault.approvePayee(PAYEE_A, PAYOUT_A, keccak256("vendor proof A"));
+        vault.approvePayee(PAYEE_A, PAYOUT_A, keccak256("vendor proof A"), 0, block.timestamp + 1 days);
         vault.depositNative{value: 1_000}();
         vm.stopPrank();
 
@@ -348,7 +348,9 @@ contract GuardianVaultTest is Test {
         RejectNative recipient = new RejectNative();
         vm.startPrank(owner);
         vault.revokePayee(PAYEE_A);
-        vault.approvePayee(PAYEE_A, address(recipient), keccak256("rejecting vendor proof"));
+        vault.approvePayee(
+            PAYEE_A, address(recipient), keccak256("rejecting vendor proof"), 2, block.timestamp + 1 days
+        );
         vm.stopPrank();
 
         GuardianVault.PaymentIntent memory intent = makeIntent(1);
@@ -380,7 +382,7 @@ contract GuardianVaultTest is Test {
         vm.etch(owner, address(callback).code);
         vm.startPrank(owner);
         vault.revokePayee(PAYEE_A);
-        vault.approvePayee(PAYEE_A, owner, keccak256("owner contract proof"));
+        vault.approvePayee(PAYEE_A, owner, keccak256("owner contract proof"), 2, block.timestamp + 1 days);
         vm.stopPrank();
         GuardianVault.PaymentIntent memory intent = makeIntent(1);
         intent.payeeVersion = 3;
@@ -444,7 +446,7 @@ contract GuardianVaultTest is Test {
         vm.prank(owner);
         vault.setFrozen(false);
         vm.prank(owner);
-        vault.approvePayee(PAYEE_A, PAYOUT_B, keccak256("replacement proof"));
+        vault.approvePayee(PAYEE_A, PAYOUT_B, keccak256("replacement proof"), 2, block.timestamp + 1 days);
         (address currentPayout, uint64 currentVersion, bool currentActive,) = vault.approvedPayees(PAYEE_A);
         assertEq(currentPayout, PAYOUT_B);
         assertEq(currentVersion, 3);
@@ -454,11 +456,11 @@ contract GuardianVaultTest is Test {
     function test_zeroPayeeIdAddressAndProofDigestAreRejected() public {
         vm.startPrank(owner);
         vm.expectRevert(GuardianVault.InvalidInput.selector);
-        vault.approvePayee(bytes32(0), PAYOUT_B, keccak256("proof"));
+        vault.approvePayee(bytes32(0), PAYOUT_B, keccak256("proof"), 0, block.timestamp + 1 days);
         vm.expectRevert(GuardianVault.InvalidInput.selector);
-        vault.approvePayee(PAYEE_B, address(0), keccak256("proof"));
+        vault.approvePayee(PAYEE_B, address(0), keccak256("proof"), 0, block.timestamp + 1 days);
         vm.expectRevert(GuardianVault.InvalidInput.selector);
-        vault.approvePayee(PAYEE_B, PAYOUT_B, bytes32(0));
+        vault.approvePayee(PAYEE_B, PAYOUT_B, bytes32(0), 0, block.timestamp + 1 days);
         vm.stopPrank();
     }
 
@@ -493,7 +495,7 @@ contract GuardianVaultTest is Test {
         GuardianVault tokenVault = new GuardianVault(owner, address(passport), address(token));
         vm.startPrank(owner);
         tokenVault.setSpendingCaps(100, 150);
-        tokenVault.approvePayee(PAYEE_A, PAYOUT_A, keccak256("token vendor proof"));
+        tokenVault.approvePayee(PAYEE_A, PAYOUT_A, keccak256("token vendor proof"), 0, block.timestamp + 1 days);
         token.approve(address(tokenVault), 500);
         tokenVault.depositToken(500);
         vm.stopPrank();
@@ -540,7 +542,7 @@ contract GuardianVaultTest is Test {
 
     function test_poisonedInvoiceAddressCannotCrossPayeeId() public {
         vm.prank(owner);
-        vault.approvePayee(PAYEE_B, PAYOUT_B, keccak256("vendor proof B"));
+        vault.approvePayee(PAYEE_B, PAYOUT_B, keccak256("vendor proof B"), 0, block.timestamp + 1 days);
         GuardianVault.PaymentIntent memory poisoned = makeIntent(1);
         poisoned.proposedRecipient = PAYOUT_B;
         assertDenied(poisoned, 10);
@@ -568,7 +570,7 @@ contract GuardianVaultTest is Test {
         PaymentReentryRecipient recipient = new PaymentReentryRecipient();
         vm.startPrank(owner);
         vault.revokePayee(PAYEE_A);
-        vault.approvePayee(PAYEE_A, address(recipient), keccak256("callback proof"));
+        vault.approvePayee(PAYEE_A, address(recipient), keccak256("callback proof"), 2, block.timestamp + 1 days);
         vm.stopPrank();
 
         GuardianVault.PaymentIntent memory intent = makeIntent(1);
@@ -616,7 +618,7 @@ contract GuardianVaultTest is Test {
     function test_agentCannotApproveOrRevokeAndFrozenApprovalFails() public {
         vm.startPrank(vm.addr(AGENT_KEY));
         vm.expectRevert(GuardianVault.Unauthorized.selector);
-        vault.approvePayee(PAYEE_B, PAYOUT_B, keccak256("proof"));
+        vault.approvePayee(PAYEE_B, PAYOUT_B, keccak256("proof"), 0, block.timestamp + 1 days);
         vm.expectRevert(GuardianVault.Unauthorized.selector);
         vault.revokePayee(PAYEE_A);
         vm.stopPrank();
@@ -624,7 +626,7 @@ contract GuardianVaultTest is Test {
         vault.setFrozen(true);
         vault.revokePayee(PAYEE_A);
         vm.expectRevert(GuardianVault.InvalidInput.selector);
-        vault.approvePayee(PAYEE_A, PAYOUT_B, keccak256("proof"));
+        vault.approvePayee(PAYEE_A, PAYOUT_B, keccak256("proof"), 2, block.timestamp + 1 days);
         vm.stopPrank();
     }
 

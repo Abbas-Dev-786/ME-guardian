@@ -273,11 +273,36 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
       paymentAmount,
       depositAmount,
     ])
-    approval = await write("Approve synthetic test payee", "approvePayee", [
-      payeeId,
-      recipient,
-      purposeHash,
-    ])
+    const approvalAbi = ctx.artifacts.vault.abi.find(
+      (item) => item.type === "function" && item.name === "approvePayee"
+    )
+    const approvalArgs = [payeeId, recipient, purposeHash]
+    if (approvalAbi?.inputs.length === 5) {
+      const key = labelPrefix + id + ":approvalParameters"
+      let parameters = state.get(key)
+      if (!parameters) {
+        const block = await client.getBlock()
+        const payee = await read(
+          ctx,
+          "vault",
+          vault,
+          "approvedPayees",
+          [payeeId],
+          block.number
+        )
+        if (payee[2]) throw new Error("Synthetic payee is already active")
+        parameters = state.put(key, {
+          version: payee[1].toString(),
+          deadline: (block.timestamp + 3600n).toString(),
+        })
+      }
+      approvalArgs.push(BigInt(parameters.version), BigInt(parameters.deadline))
+    }
+    approval = await write(
+      "Approve synthetic test payee",
+      "approvePayee",
+      approvalArgs
+    )
     const budget = BigInt(
       state.get("relayGasBudget") ||
         state.put(

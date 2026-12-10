@@ -1,0 +1,23 @@
+{
+  "id": "ID-04",
+  "status": "PASS",
+  "profile": "live-me",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "operator": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "startedAtUtc": "2026-12-09T16:38:35.539Z",
+  "command": "node web/scripts/gate1.mjs ID-04",
+  "exitCode": 0,
+  "expected": "The check must satisfy its published Gate 1 criteria.",
+  "observed": "Wallet-free HTTPS read and reviewer observation agree with the on-chain mandate.",
+  "artifactRefs": [
+    "runs/2ba3145b-34f9-4a58-b573-320b79b2bff8/verifier-snapshot.json",
+    "runs/ID-04-a02812f7-9d9f-4d2f-8e10-b61dac5d5e3b.json"
+  ],
+  "proof": {
+    "chainId": 400,
+    "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
+    "agentId": "2"
+  },
+  "environment": "live-me"
+}

@@ -1,0 +1,24 @@
+Food Store
+Madhya Pradesh
+India
++916266144120
+logkyakahenge7@gmail.com
+TAX INVOICE
+# : GDN-2026-1209
+Invoice Date : 09 Dec 2026
+Terms : Custom
+Due Date : 10 Dec 2026
+# Item & Description Qty Rate Amount
+1 Monthly equipment maintenance 1.00 0.00 0.00
+Sub Total 0.00
+Total ₹0.00
+Balance Due ₹0.00
+Total In Words: Indian Rupee Zero Only
+Notes
+Guardian testnet demo. Synthetic invoice only; no real-world payment requested.
+Invoice number: GDN-2026-1209
+Supplier: Guardian Demo Supplies
+Supplier ID: 0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9
+Description: Monthly equipment maintenance
+Settlement amount: 0.0001 MEC
+Supplier payout address: 0xD6678D08b2394dDDB3caC8e37757A5C84529c457

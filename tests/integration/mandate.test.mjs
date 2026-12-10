@@ -22,6 +22,7 @@ import {
 } from "../../web/shared/typed-data.mjs";
 import { readMandate } from "../../web/server/verification/mandate.mjs";
 import { exerciseGateRunner } from "./gate-runner.mjs";
+import { exerciseCloudflarePayments } from "./cloudflare-payments.mjs";
 
 const account = (byte) => privateKeyToAccount(`0x${byte.repeat(64)}`);
 
@@ -161,6 +162,8 @@ test(
         payeeId,
         vendor.address,
         issuerId,
+        0n,
+        (await client.getBlock()).timestamp + 3600n,
       ]);
       await write(
         ownerWallet,
@@ -270,6 +273,16 @@ test(
         args: [1n, 2n],
       });
       assert.equal(used, true);
+      await exerciseCloudflarePayments({
+        client,
+        address,
+        chain,
+        owner,
+        agent,
+        vendor,
+        payeeId,
+        deployment,
+      });
       await exerciseGateRunner(client, artifacts, chain.id);
     } finally {
       node.kill();

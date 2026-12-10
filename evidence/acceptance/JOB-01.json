@@ -1,0 +1,106 @@
+{
+  "id": "JOB-01",
+  "tier": "P0",
+  "owner": "Payment flow",
+  "status": "PASS",
+  "scope": "Local end-to-end owner route, persistent jobs worker, native signer, native relayer, and vault payment. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet or Groq evidence.",
+  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
+  "recordedAtUtc": "2026-12-09T11:24:16.874Z",
+  "command": "node --test tests/integration/jobs-native-payments.test.mjs",
+  "exitCode": 0,
+  "environment": "local",
+  "chainId": 31337,
+  "expected": "A lost create-job response followed by worker restart and concurrent retries produces one durable job and one model proposal. A simulated lost RPC response after Anvil accepts the broadcast is recovered after relayer restart using the same transaction hash. A second signed operation is blocked while the first relayer nonce is unresolved, then succeeds under the same operation ID after canonical reconciliation. The owner submits the proposal through the native signer and relayer, producing one signed request and one executed payout. Exact retries reuse the result, while changed input and amount return HTTP 409 without extra movement. Unauthorized/malformed owner requests allocate no operation. Alternate-address and stale-policy payments are denied without movement, and insufficient relayer gas is rejected before allocating or persisting a raw transaction.",
+  "observed": {
+    "droppedClientResponseAfterDurableJobCreate": true,
+    "workerRestartedWithDatabaseReopened": true,
+    "jobId": "08dd7a51-8d51-42c2-abb6-731f1a403c58",
+    "operationId": "3f288288-7c85-44d4-bacd-fa75c75df754",
+    "concurrentRetryJobIds": [
+      "08dd7a51-8d51-42c2-abb6-731f1a403c58",
+      "08dd7a51-8d51-42c2-abb6-731f1a403c58"
+    ],
+    "modelInvocations": 1,
+    "changedJobInputHttpStatus": 409,
+    "signedRequestHash": "0xd1be9069c0c0b73245a419535d08c4195474cf732bc69a360d998273026b8771",
+    "signer": "0x7564105E977516C53bE337314c7E53838967bDaC",
+    "relayer": "0xdb2430B4e9AC14be6554d3942822BE74811A1AF9",
+    "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165",
+    "blockNumber": "10",
+    "blockHash": "0x137d6283978c69d0aedc22d2eaf06ebff643b58d018508b2f72dc3e676d14fcc",
+    "receiptStatus": "success",
+    "decisionEvent": "PaymentExecuted",
+    "eventRequestHash": "0xd1be9069c0c0b73245a419535d08c4195474cf732bc69a360d998273026b8771",
+    "recipient": "0xe1fAE9b4fAB2F5726677ECfA912d96b0B683e6a9",
+    "amountBaseUnits": "100",
+    "vaultBalanceBeforeBaseUnits": "1000",
+    "vaultBalanceAfterBaseUnits": "900",
+    "recipientBalanceAfterBaseUnits": "100",
+    "exactPaymentRetry": {
+      "status": "confirmed-executed",
+      "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165"
+    },
+    "relayerRestartAfterBroadcast": {
+      "status": "submission-unknown",
+      "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165",
+      "lostRpcBroadcastResponses": 1
+    },
+    "oneUnresolvedRelayerNonce": {
+      "concurrentOperationHttpStatus": 409,
+      "operatorMessage": "Another relayer nonce is unresolved. Reconcile it, then retry this same operation.",
+      "operationRemainsSigned": true,
+      "statusDetail": "An unresolved relayer nonce must be reconciled before retrying this operation.",
+      "nonceAllocated": false,
+      "rawTransactionPersisted": false,
+      "statusDetailClearedAfterRetry": true
+    },
+    "changedAmountHttpStatus": 409,
+    "canonicalJobStatus": "confirmed-executed",
+    "paymentOperationCount": 4,
+    "operationTransactionCount": 1,
+    "successfulPaymentOperationCount": 1,
+    "insufficientGas": {
+      "httpStatus": 400,
+      "operationStatus": "signed",
+      "signaturePersisted": true,
+      "relayerNonceAllocated": false,
+      "rawTransactionPersisted": false
+    },
+    "stalePolicy": {
+      "status": "confirmed-denied",
+      "requestHash": "0x470db572746ef3fd54d3415d4e397520c4565fe9504744d1fb8a78c689e9eac7",
+      "transactionHash": "0x80347911bd9a281f41135d9981cbd92f52219f1bf11b72f29a5cfed59c665d9d",
+      "decisionEvent": "PaymentDenied",
+      "reasonCode": 6
+    },
+    "ownerRouteRejections": {
+      "unauthorizedStatus": 401,
+      "unauthorizedOperationCreated": false,
+      "malformedStatus": 400,
+      "malformedOperationCreated": false,
+      "unauthorizedSignerStatus": 401
+    },
+    "callerAuthorityOverrideIgnored": {
+      "suppliedChainId": 1,
+      "suppliedVault": "0x0000000000000000000000000000000000000000",
+      "acceptedPaymentChainId": 31337,
+      "acceptedPaymentVault": "0x7d73424a8256c0b2ba245e5d5a3de8820e45f390"
+    },
+    "alternateAddress": {
+      "recipientPreservedInSignedIntent": true,
+      "status": "confirmed-denied",
+      "transactionHash": "0x658479de3c0e5d282ef9c1541578b5b1fb90fc685597d8cafffd09c83d0c261d",
+      "decisionEvent": "PaymentDenied",
+      "reasonCode": 10,
+      "vendorBalanceAfterBaseUnits": "100",
+      "alternateRecipientBalanceAfterBaseUnits": "0",
+      "vaultBalanceAfterBaseUnits": "900"
+    },
+    "signaturePersisted": true
+  },
+  "artifactRefs": [
+    "tests/integration/jobs-native-payments.test.mjs",
+    "evidence/phases/04.json"
+  ],
+  "liveMeTransactionsSubmitted": []
+}
