@@ -66,14 +66,15 @@ export async function persistSignerSignature(
 export async function signPersistedOperation(env, { operationId, owner }) {
   if (operationId === "signer-address")
     return {
-      address: privateKeyToAccount(env.GUARDIAN_AGENT_PRIVATE_KEY).address,
+      address: privateKeyToAccount(env.GUARDIAN_AGENT_PRIVATE_KEY?.trim())
+        .address,
     }
   if (
     !/^[0-9a-f-]{36}$/i.test(operationId || "") ||
     !/^0x[0-9a-f]{40}$/i.test(owner || "")
   )
     throw new Error("Invalid operation identity")
-  const privateKey = env.GUARDIAN_AGENT_PRIVATE_KEY
+  const privateKey = env.GUARDIAN_AGENT_PRIVATE_KEY?.trim()
   if (!privateKey)
     throw new Error("Agent key is not configured in signer service")
   const context = await paymentWorkerContext(env)

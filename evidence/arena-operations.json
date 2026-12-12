@@ -1,0 +1,79 @@
+{
+  "revision": "74f4debd07c3f2888dd055d00d2652acc4f3b137+dirty",
+  "status": "APPROVED_FOR_BOUNDED_DISPOSABLE_TESTNET_CONFIGURATION_ONLY",
+  "storage": "Cloudflare D1 binding GUARDIAN_IDENTITY_DB",
+  "review": {
+    "reviewedAtUtc": "2026-12-11T08:20:29Z",
+    "approvedScope": "bounded disposable ME testnet configuration only",
+    "observedTestnetGasPriceWei": "7",
+    "gasFeePolicy": "1,000,000 gas at a 10,000 wei per gas ceiling; the relayer refuses estimates above the ceiling; live writes remain disabled"
+  },
+  "userAuthorization": {
+    "recordedAtUtc": "2026-12-12T16:31:38Z",
+    "scope": "Bounded acceptance transactions on the existing disposable ME testnet arena vault, using only the caps in this record; release bounded public writes only after every Phase 05 gate passes.",
+    "publicWritesMayOpenAfterAcceptance": true
+  },
+  "input": {
+    "contentType": "text/plain; charset=utf-8",
+    "maxBytes": 3500,
+    "rawTextRetention": "none; persist only SHA-256 and sanitized model fields"
+  },
+  "limits": {
+    "sessionLifetimeSeconds": 1800,
+    "sessionsPerIpPerUtcDay": 5,
+    "submissionsPerSessionPerUtcDay": 5,
+    "submissionsPerIpPerUtcDay": 10,
+    "submissionsGlobalPerUtcDay": 30,
+    "maxConcurrentModelCalls": 1,
+    "modelCallsPerSubmission": 1,
+    "maxOutputTokensPerCall": 2048,
+    "maxModelCallsPerUtcDay": 20,
+    "ownerDemoReservedModelCallsPerUtcDay": 10,
+    "combinedModelCallsPerUtcDayCeiling": 30,
+    "groqAccountSpecificLimits": {
+      "status": "RESPONSE_HEADERS_OBSERVED; ACCOUNT_LIMITS_PAGE_AND_TPD_NOT_EXPOSED",
+      "observedAtUtc": "2026-12-12T16:51:07.030Z",
+      "model": "openai/gpt-oss-20b",
+      "requestsPerDay": 1000,
+      "tokensPerMinute": 8000,
+      "arenaCallsPerDay": 20,
+      "ownerDemoCallsReservedPerDay": 10,
+      "combinedCallsPerDayCeiling": 30,
+      "maxConcurrentCalls": 1,
+      "providerRequestId": "chatcmpl-d626e680-c7df-4494-879b-a349c915e8f9",
+      "evidence": "evidence/model/groq-limits.json"
+    },
+    "maxPerPaymentBaseUnits": "1000000000000",
+    "maxArenaOutflowBaseUnits": "10000000000000",
+    "maxGasLimitPerTransaction": "1000000",
+    "maxFeePerGasWei": "10000",
+    "maxGasWeiPerSubmission": "10000000000",
+    "maxArenaGasWeiPerUtcDay": "300000000000"
+  },
+  "funding": {
+    "chainId": 400,
+    "asset": "native MEC",
+    "arenaVault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+    "fundedBalanceBaseUnits": "10000000000000",
+    "automaticReplenishment": false,
+    "state": "FUNDED_BOUNDED_TESTNET_VAULT"
+  },
+  "admission": {
+    "defaultWritesEnabled": false,
+    "operatorStopPersistedInD1": true,
+    "ownerFreezeRequiredAfterStop": true,
+    "captcha": "Cloudflare Turnstile managed widget; verify server-side siteverify success, arena_session action, and the configured workers.dev hostname before session creation; fail closed when configuration or verification is unavailable",
+    "widgetHostname": "guardian-verifier.abbasbhp787.workers.dev",
+    "widgetName": "Guardian Phase 05 Arena",
+    "widgetSitekey": "0x4AAAAAAGqeQQm2r_mTJyEy",
+    "widgetMode": "managed",
+    "secretBindingStaged": false,
+    "secretBindingActive": true,
+    "publicWritesReleased": false
+  },
+  "settlement": {
+    "modelTokens": "reserve maximum output tokens before provider invocation; settle actual usage when provider returns; retain reservation on unknown outcome",
+    "chainSpend": "reserve per-payment and aggregate outflow before signing; settle from confirmed canonical receipt; retain reservation on pending or unknown broadcast",
+    "blockedOnChain": "canonical status-1 receipt plus authentic PaymentDenied event, keyed by chain, arena vault, and request hash"
+  }
+}

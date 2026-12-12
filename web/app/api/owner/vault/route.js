@@ -77,15 +77,23 @@ export async function GET(request) {
         functionName,
         blockNumber: block.number,
       })
-    const [owner, asset, frozen, perTxCap, dailyCap, policyVersion] =
-      await Promise.all([
-        readVault("owner"),
-        readVault("supportedAsset"),
-        readVault("frozen"),
-        readVault("perTxCap"),
-        readVault("dailyCap"),
-        readVault("policyVersion"),
-      ])
+    const [
+      owner,
+      asset,
+      frozen,
+      perTxCap,
+      dailyCap,
+      reviewThreshold,
+      policyVersion,
+    ] = await Promise.all([
+      readVault("owner"),
+      readVault("supportedAsset"),
+      readVault("frozen"),
+      readVault("perTxCap"),
+      readVault("dailyCap"),
+      readVault("reviewThreshold"),
+      readVault("policyVersion"),
+    ])
     if (getAddress(owner) !== getAddress(session.address))
       return Response.json(
         { error: "Current vault owner authorization required" },
@@ -205,6 +213,48 @@ export async function GET(request) {
         proofDigest: record[3],
       }
     }
+    const heldHash = new URL(request.url).searchParams.get("heldHash")
+    let heldPayment = null
+    if (heldHash && /^0x[0-9a-f]{64}$/i.test(heldHash)) {
+      const held = await client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName: "getHeldPayment",
+        args: [heldHash],
+        blockNumber: block.number,
+      })
+      if (Number(held[1]) !== 0)
+        heldPayment = {
+          requestHash: heldHash,
+          intent: Object.fromEntries(
+            [
+              "agentId",
+              "agentSigner",
+              "asset",
+              "payeeId",
+              "payeeVersion",
+              "proposedRecipient",
+              "amount",
+              "nonce",
+              "deadline",
+              "policyVersion",
+              "purposeHash",
+            ].map((key) => {
+              const value = held[0][key]
+              return [key, typeof value === "bigint" ? value.toString() : value]
+            })
+          ),
+          status: [
+            "none",
+            "pending",
+            "approved",
+            "declined",
+            "executed",
+            "expired",
+          ][Number(held[1])],
+          heldAt: held[2].toString(),
+        }
+    }
     const finalBlock = await client.getBlock({ blockNumber: block.number })
     if (finalBlock.hash !== block.hash)
       return Response.json(
@@ -224,6 +274,7 @@ export async function GET(request) {
         allowance: allowance?.toString() ?? null,
         perTxCap: perTxCap.toString(),
         dailyCap: dailyCap.toString(),
+        reviewThreshold: reviewThreshold.toString(),
         spentToday: spent.toString(),
         dayIndex: dayIndex.toString(),
         resetsAtUtc: new Date((Number(dayIndex) + 1) * 86400000).toISOString(),
@@ -240,6 +291,7 @@ export async function GET(request) {
             }
           : null,
         payee,
+        heldPayment,
         source: {
           blockNumber: block.number.toString(),
           blockHash: block.hash,

@@ -80,10 +80,18 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
   const context = await paymentWorkerContext(env)
   const db = env.GUARDIAN_IDENTITY_DB
   try {
-    const relayerKey = env.GUARDIAN_RELAYER_PRIVATE_KEY
+    const relayerKey = env.GUARDIAN_RELAYER_PRIVATE_KEY?.trim()
     if (!relayerKey)
       throw new Error("Relayer key is not configured in relayer service")
     const account = privateKeyToAccount(relayerKey)
+    if (
+      env.GUARDIAN_EXPECTED_RELAYER_ADDRESS &&
+      getAddress(env.GUARDIAN_EXPECTED_RELAYER_ADDRESS) !==
+        getAddress(account.address)
+    )
+      throw new Error(
+        "Configured relayer key does not match its released address"
+      )
     const row = await db
       .prepare(
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
@@ -272,7 +280,19 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
     const maxFeePerGas = feeOptions.maxFeePerGas ?? feeOptions.gasPrice
     if (typeof maxFeePerGas !== "bigint" || maxFeePerGas <= 0n)
       throw new Error("Relayer fee estimate is invalid")
+    if (
+      env.GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI &&
+      (!/^\d+$/.test(env.GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI) ||
+        maxFeePerGas > BigInt(env.GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI))
+    )
+      throw new Error("Relayer fee estimate exceeds its configured ceiling")
     const requiredGasBudget = gasLimit * maxFeePerGas
+    if (
+      env.GUARDIAN_RELAYER_MAX_COST_WEI &&
+      (!/^\d+$/.test(env.GUARDIAN_RELAYER_MAX_COST_WEI) ||
+        requiredGasBudget > BigInt(env.GUARDIAN_RELAYER_MAX_COST_WEI))
+    )
+      throw new Error("Relayer transaction exceeds its reserved gas ceiling")
     const availableGasBudget = await context.client.getBalance({
       address: relayerAddress,
     })

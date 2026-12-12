@@ -1,0 +1,36 @@
+{
+  "id": "GROQ-LIMITS-01",
+  "status": "PASS",
+  "observedAtUtc": "2026-12-12T16:51:07.030Z",
+  "model": "openai/gpt-oss-20b",
+  "method": "one synthetic Chat Completions request, max_completion_tokens=16",
+  "httpStatus": 200,
+  "providerRequestId": "chatcmpl-d626e680-c7df-4494-879b-a349c915e8f9",
+  "usage": {
+    "inputTokens": 75,
+    "outputTokens": 16,
+    "totalTokens": 91
+  },
+  "observedHeaders": {
+    "requestsPerDayLimit": "1000",
+    "requestsPerDayRemaining": "999",
+    "tokensPerMinuteLimit": "8000",
+    "tokensPerMinuteRemaining": "7909",
+    "resetRequests": "1m26.4s",
+    "resetTokens": "682ms"
+  },
+  "arenaBudget": {
+    "maxCallsPerUtcDay": 20,
+    "ownerDemoReserveCallsPerUtcDay": 10,
+    "combinedCallCeilingPerUtcDay": 30,
+    "maxConcurrentModelCalls": 1,
+    "maxInputBytesPerCall": 3500,
+    "maxOutputTokensPerCall": 2048
+  },
+  "notExposedByResponseHeaders": [
+    "requestsPerMinute",
+    "tokensPerDay"
+  ],
+  "apiKeyRecorded": false,
+  "promptOrCompletionRecorded": false
+}

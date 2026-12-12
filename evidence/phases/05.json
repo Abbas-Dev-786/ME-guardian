@@ -1,0 +1,84 @@
+{
+  "phase": "05",
+  "revision": "74f4debd07c3f2888dd055d00d2652acc4f3b137+dirty",
+  "status": "IN_PROGRESS",
+  "implementation": {
+    "arena": {
+      "status": "IMPLEMENTED_CLOSED_BY_DEFAULT",
+      "storage": "Cloudflare D1 via GUARDIAN_IDENTITY_DB",
+      "migrations": [
+        "web/migrations/0006_arena.sql",
+        "web/migrations/0007_arena_payment_lifecycle.sql",
+        "web/migrations/0008_arena_deployment.sql",
+        "web/migrations/0009_arena_enrollment_challenges.sql",
+        "web/migrations/0010_arena_model_reservations.sql"
+      ],
+      "api": "web/app/api/arena/[...segments]/route.js",
+      "limits": "evidence/arena-operations.json",
+      "persistedOperatorStop": true,
+      "directSqliteRuntime": false,
+      "captcha": "Cloudflare Turnstile server-side verification",
+      "liveSignerAndRelayer": "DEDICATED_CLOUDFLARE_SERVICE_BINDINGS_CLOSED_BY_DEFAULT",
+      "budgetReservationAndReconciliation": "D1_ATOMIC_RESERVATION_CANONICAL_RECEIPT_SETTLEMENT",
+      "cloudflareDeployment": {
+        "application": "DEPLOYED_CLOSED_BY_DEFAULT",
+        "applicationVersion": "c6a6cd8e-e480-4497-9876-ccd6a609cacb",
+        "jobsWorker": "DEPLOYED_NO_PUBLIC_ROUTE",
+        "jobsWorkerVersion": "de410f3d-a116-496e-a2b9-4e245c5685eb",
+        "jobsSecretVersion": "edea9afe-29e9-4caf-84bd-2aab63bd2925",
+        "arenaSignerWorker": "DEPLOYED_NO_PUBLIC_ROUTE_ARENA_KEY_INSTALLED_RELEASE_DISABLED",
+        "arenaSignerVersion": "40ef6715-d615-439d-8e9e-18c49f6100f2",
+        "arenaRelayerWorker": "DEPLOYED_NO_PUBLIC_ROUTE_ARENA_KEY_INSTALLED_RELEASE_DISABLED",
+        "arenaRelayerVersion": "d90d47db-9bea-44fd-bf0c-0b6cb2009e8e",
+        "arenaControl": "CLOSED",
+        "liveReleaseEnabled": false,
+        "turnstile": "ACTIVE_AND_REQUIRED",
+        "reconciler": "DEPLOYED_PRIVATE_CRON_EVERY_5_MINUTES_RELEASE_DISABLED",
+        "reconcilerVersion": "afddb78e-1b48-422f-8756-cf130d07eadd"
+      },
+      "ownerDeploymentWizard": "LIVE; DEPLOYMENT_AND_BOUNDED_VAULT_SETUP_VERIFIED_IN_D1",
+      "ownerWallet": "EXISTING_CONFIGURED_OWNER; REGISTRIES_VAULT_AGENT_PAYEE_CAPS_AND_TEST_FUNDING_CONFIRMED",
+      "roleKeys": "ARENA_ONLY_KEYS_INSTALLED_ON_CLOUDFLARE; PRODUCTION_KEYS_NOT_REUSED",
+      "deployment": "deployments/arena.json"
+    },
+    "adapter": {
+      "status": "LOCAL_IMPLEMENTATION",
+      "client": "web/shared/guardian-client.mjs",
+      "secondAgent": "web/scripts/second-agent.mjs",
+      "liveRun": "NOT_RUN"
+    },
+    "heldPayments": {
+      "status": "LOCAL_IMPLEMENTATION",
+      "contractTests": "contracts/test/GuardianVaultHold.t.sol",
+      "disposableMeDeployment": "NOT_RUN"
+    }
+  },
+  "verification": {
+    "arenaBudgetTests": "PASS 4/4 using Wrangler local D1",
+    "arenaIsolationTests": "PASS 2/2",
+    "fullNodeSuite": "PASS 118/118",
+    "adapterTests": "PASS within full suite",
+    "heldPaymentFocusedForgeTests": "PASS 7/7",
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "format": "BLOCKED_BY_111_PRE_EXISTING_FORMAT_WARNINGS; changed files formatted",
+    "cloudflareStageBuild": "PASS in isolated staged build against the final local configuration",
+    "remoteD1Migration": "PASS; migrations 0006 through 0010 applied to the existing GUARDIAN_IDENTITY_DB",
+    "turnstile": "Managed widget created; secret provisioned to the app and live status confirms required verification and site key",
+    "applicationDeployment": "PASS; closed-by-default production Worker deployed from isolated stage; public status endpoint verified",
+    "jobsWorkerDeployment": "PASS; D1-bound Worker uploaded without a public route",
+    "arenaPaymentWorkers": "PASS; private Workers deployed with D1 and internal auth; no private keys or public routes",
+    "ownerDeploymentWizard": "PASS; owner-signed manifest, agent enrollment, caps, synthetic payee, and bounded funding all verified and stored in D1",
+    "remoteDeployment": "PARTIAL; isolated app and private workers deployed, D1 and closed state verified; live payment/recovery acceptance remains pending owner-wallet and Turnstile interaction",
+    "closedReleaseStatus": "PASS; public endpoint reports deployment ready for bounded live acceptance, writes closed, Turnstile required",
+    "liveAcceptance": "BLOCKED_PENDING_INTERACTIVE_OWNER_WALLET_SIGNATURES_AND_TURNSTILE; no acceptance transactions submitted",
+    "arenaRelayerGasBalance": "0 wei observed by read-only chain-400 RPC query; funding requires an owner-originated transaction"
+  },
+  "releaseGates": [
+    "Fund the separate arena relayer from the configured owner wallet, then confirm its balance covers the reviewed transaction gas ceiling.",
+    "Prove live stop, in-flight reconciliation, owner freeze, recovery, and canonical metrics on the disposable arena.",
+    "Run the second-agent flow and held-payment lifecycle on disposable ME deployments and record receipts.",
+    "Review all Phase 05 acceptance evidence and explicitly release each optional feature; public writes remain disabled."
+  ],
+  "updatedAt": "2026-12-12"
+}

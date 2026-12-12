@@ -250,7 +250,7 @@ export async function readPaymentReceipt(
     )
     const events = decodeMatchingLogs(receipt, deployment.vault, requestHash)
     const decisions = events.filter((event) =>
-      ["PaymentExecuted", "PaymentDenied"].includes(event.name)
+      ["PaymentExecuted", "PaymentDenied", "PaymentHeld"].includes(event.name)
     )
     const contexts = events.filter(
       (event) => event.name === "PaymentDecisionContext"
@@ -268,6 +268,10 @@ export async function readPaymentReceipt(
       context.args.payeeId.toLowerCase() !== intent.payeeId.toLowerCase() ||
       (decision.name === "PaymentDenied" &&
         BigInt(decision.args.agentId) !== BigInt(intent.agentId)) ||
+      (decision.name === "PaymentHeld" &&
+        (BigInt(decision.args.agentId) !== BigInt(intent.agentId) ||
+          BigInt(decision.args.amount) !== BigInt(intent.amount) ||
+          BigInt(decision.args.deadline) !== BigInt(intent.deadline))) ||
       (decision.name === "PaymentExecuted" &&
         (BigInt(context.args.payeeVersion) !== BigInt(intent.payeeVersion) ||
           decision.args.payeeId.toLowerCase() !==
@@ -293,6 +297,8 @@ export async function readPaymentReceipt(
     let movement = { source: "unverified", verified: false }
     if (decision.name === "PaymentDenied") {
       movement = { source: "confirmed-denial-no-transfer", verified: true }
+    } else if (decision.name === "PaymentHeld") {
+      movement = { source: "confirmed-held-no-transfer", verified: true }
     } else if (intent.asset.toLowerCase() === zeroAddress.toLowerCase()) {
       const verified = await nativeTrace(
         client,
@@ -346,9 +352,11 @@ export async function readPaymentReceipt(
       }
     return {
       status:
-        decision.name === "PaymentExecuted"
-          ? "confirmed-executed"
-          : "confirmed-denied",
+        decision.name === "PaymentHeld"
+          ? "held"
+          : decision.name === "PaymentExecuted"
+            ? "confirmed-executed"
+            : "confirmed-denied",
       decision: decision.name,
       reasonCode:
         decision.args.reasonCode === undefined

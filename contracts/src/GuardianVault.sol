@@ -34,10 +34,28 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         bytes32 proofDigest;
     }
 
+    enum HoldStatus {
+        None,
+        Pending,
+        Approved,
+        Declined,
+        Executed,
+        Expired
+    }
+
+    struct HeldPayment {
+        PaymentIntent intent;
+        bytes signature;
+        HoldStatus status;
+        uint256 heldAt;
+    }
+
     error Unauthorized();
     error InvalidInput();
     error InvalidRequest();
     error TransferFailed();
+    error InvalidHold();
+    error HeldPaymentNoLongerValid(uint16 reasonCode);
 
     bytes32 private constant INTENT_TYPEHASH = keccak256(
         "PaymentIntent(uint256 agentId,address agentSigner,address asset,bytes32 payeeId,uint64 payeeVersion,address proposedRecipient,uint256 amount,uint256 nonce,uint256 deadline,uint64 policyVersion,bytes32 purposeHash)"
@@ -49,9 +67,12 @@ contract GuardianVault is EIP712, ReentrancyGuard {
     uint64 public policyVersion = 1;
     uint256 public perTxCap;
     uint256 public dailyCap;
+    /// @notice Zero disables owner review. Otherwise qualifying payments are held.
+    uint256 public reviewThreshold;
     mapping(uint256 => uint256) public spent;
     mapping(bytes32 => ApprovedPayee) public approvedPayees;
     mapping(uint256 => mapping(uint256 => bool)) public usedNonces;
+    mapping(bytes32 => HeldPayment) private heldPayments;
 
     event PaymentDenied(bytes32 indexed requestHash, uint256 indexed agentId, uint16 reasonCode);
     event PaymentExecuted(bytes32 indexed requestHash, bytes32 indexed payeeId, address payout, uint256 amount);
@@ -67,6 +88,9 @@ contract GuardianVault is EIP712, ReentrancyGuard {
     event PayeeRevoked(bytes32 indexed payeeId, uint64 version);
     event VaultFrozen(bool frozen);
     event SpendingCapsChanged(uint256 perTxCap, uint256 dailyCap, uint64 policyVersion);
+    event ReviewThresholdChanged(uint256 threshold, uint64 policyVersion);
+    event PaymentHeld(bytes32 indexed requestHash, uint256 indexed agentId, uint256 amount, uint256 deadline);
+    event HeldPaymentUpdated(bytes32 indexed requestHash, HoldStatus status);
     event OwnerRecovered(address asset, address recipient, uint256 amount);
 
     constructor(address initialOwner, address registry, address asset) EIP712("GuardianVault", "1") {
@@ -103,6 +127,17 @@ contract GuardianVault is EIP712, ReentrancyGuard {
             dailyCap = perDay;
             policyVersion++;
             emit SpendingCapsChanged(perTransaction, perDay, policyVersion);
+        }
+    }
+
+    /// @notice Set the amount at which a valid payment requires owner review.
+    /// @dev Zero disables holds. Threshold changes invalidate previously signed intents.
+    function setReviewThreshold(uint256 threshold) external onlyOwner {
+        if (frozen) revert InvalidInput();
+        if (reviewThreshold != threshold) {
+            reviewThreshold = threshold;
+            policyVersion++;
+            emit ReviewThresholdChanged(threshold, policyVersion);
         }
     }
 
@@ -172,6 +207,14 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         usedNonces[intent.agentId][intent.nonce] = true;
         if (reason != 0) {
             emit PaymentDenied(digest, intent.agentId, reason);
+        } else if (reviewThreshold != 0 && intent.amount >= reviewThreshold) {
+            HeldPayment storage held = heldPayments[digest];
+            if (held.status != HoldStatus.None) revert InvalidRequest();
+            held.intent = intent;
+            held.signature = signature;
+            held.status = HoldStatus.Pending;
+            held.heldAt = block.timestamp;
+            emit PaymentHeld(digest, intent.agentId, intent.amount, intent.deadline);
         } else {
             spent[block.timestamp / 1 days] += intent.amount;
             _transfer(payee.payoutAddress, intent.amount);
@@ -182,8 +225,97 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         );
     }
 
+    /// @notice Approve one exact held request. Approval does not itself transfer funds.
+    function approveHeld(bytes32 requestHash) external onlyOwner {
+        HeldPayment storage held = heldPayments[requestHash];
+        if (held.status != HoldStatus.Pending || block.timestamp >= held.intent.deadline) revert InvalidHold();
+        held.status = HoldStatus.Approved;
+        emit HeldPaymentUpdated(requestHash, HoldStatus.Approved);
+    }
+
+    /// @notice Decline one exact held request.
+    function declineHeld(bytes32 requestHash) external onlyOwner {
+        HeldPayment storage held = heldPayments[requestHash];
+        if (held.status != HoldStatus.Pending || block.timestamp >= held.intent.deadline) revert InvalidHold();
+        held.status = HoldStatus.Declined;
+        emit HeldPaymentUpdated(requestHash, HoldStatus.Declined);
+    }
+
+    /// @notice Execute an approved hold after rechecking every current hard policy condition.
+    /// @dev Any caller may relay the transfer; the destination remains the current approved payee.
+    function finalizeHeld(bytes32 requestHash) external nonReentrant {
+        HeldPayment storage held = heldPayments[requestHash];
+        if (held.status != HoldStatus.Approved) revert InvalidHold();
+        PaymentIntent memory intent = held.intent;
+        AgentPassportRegistry registry = AgentPassportRegistry(passportRegistry);
+        AgentPassportRegistry.Mandate memory mandate = registry.getMandate(intent.agentId);
+        ApprovedPayee memory payee = approvedPayees[intent.payeeId];
+        uint16 reason = _denialReasonMemory(intent, mandate, payee, registry);
+        if (reason != 0) revert HeldPaymentNoLongerValid(reason);
+
+        held.status = HoldStatus.Executed;
+        spent[block.timestamp / 1 days] += intent.amount;
+        _transfer(payee.payoutAddress, intent.amount);
+        emit PaymentExecuted(requestHash, intent.payeeId, payee.payoutAddress, intent.amount);
+        emit PaymentDecisionContext(
+            requestHash, intent.payeeId, payee.payoutAddress, payee.version, payee.active, policyVersion
+        );
+        emit HeldPaymentUpdated(requestHash, HoldStatus.Executed);
+    }
+
+    /// @notice Close a hold after its exclusive deadline without transferring funds.
+    function closeExpiredHold(bytes32 requestHash) external {
+        HeldPayment storage held = heldPayments[requestHash];
+        if (
+            (held.status != HoldStatus.Pending && held.status != HoldStatus.Approved)
+                || block.timestamp < held.intent.deadline
+        ) revert InvalidHold();
+        held.status = HoldStatus.Expired;
+        emit HeldPaymentUpdated(requestHash, HoldStatus.Expired);
+    }
+
+    /// @notice Read the stored state of a held payment.
+    function getHeldPayment(bytes32 requestHash)
+        external
+        view
+        returns (PaymentIntent memory intent, HoldStatus status, uint256 heldAt)
+    {
+        HeldPayment storage held = heldPayments[requestHash];
+        return (held.intent, held.status, held.heldAt);
+    }
+
     function _denialReason(
         PaymentIntent calldata intent,
+        AgentPassportRegistry.Mandate memory mandate,
+        ApprovedPayee memory payee,
+        AgentPassportRegistry registry
+    ) internal view returns (uint16) {
+        uint256 balance = supportedAsset == address(0)
+            ? address(this).balance
+            : IERC20(supportedAsset).balanceOf(address(this));
+        return PolicyChecks.firstFailure(
+            PolicyChecks.Input({
+                frozen: frozen,
+                mandateRevoked: mandate.revoked,
+                mandateExpired: block.timestamp >= mandate.expiresAt,
+                epochQuarantined: registry.identityRegistry().isEpochQuarantined(mandate.issuerId, mandate.epoch),
+                intentExpired: block.timestamp >= intent.deadline,
+                stalePolicy: intent.policyVersion != policyVersion,
+                unsupportedAsset: intent.asset != supportedAsset,
+                payeeActive: payee.active,
+                payeeVersionMatches: intent.payeeVersion == payee.version,
+                recipientMatches: intent.proposedRecipient == payee.payoutAddress,
+                amount: intent.amount,
+                perTxCap: perTxCap,
+                spentToday: spent[block.timestamp / 1 days],
+                dailyCap: dailyCap,
+                vaultBalance: balance
+            })
+        );
+    }
+
+    function _denialReasonMemory(
+        PaymentIntent memory intent,
         AgentPassportRegistry.Mandate memory mandate,
         ApprovedPayee memory payee,
         AgentPassportRegistry registry

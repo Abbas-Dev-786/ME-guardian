@@ -1,0 +1,27 @@
+{
+  "id": "ARENA-DEPLOYMENT-CLOSED-01",
+  "status": "PASS",
+  "observedAtUtc": "2026-12-12T17:16:23.143Z",
+  "origin": "https://guardian-verifier.abbasbhp787.workers.dev",
+  "deploymentStatus": "ready-for-bounded-live-acceptance",
+  "chainId": 400,
+  "vault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+  "control": {
+    "enabled": false,
+    "mode": "closed",
+    "reason": "Operator has not opened arena writes.",
+    "updatedAt": 0
+  },
+  "turnstileRequired": true,
+  "turnstileSiteKeyConfigured": true,
+  "liveWritesEnabled": false,
+  "metricsSummary": {
+    "submissions": 0,
+    "simulations": 0,
+    "pending": 0,
+    "confirmedOnChainDecisions": 0,
+    "blockedOnChain": 0,
+    "allowedOnChain": 0,
+    "unknownModelOutcomes": 0
+  }
+}

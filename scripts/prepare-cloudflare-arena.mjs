@@ -1,0 +1,186 @@
+import { readFile, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, sep } from "node:path";
+
+let appRoot = join(process.cwd(), "web");
+if (process.argv[2]) {
+  const stage = await realpath(process.argv[2]);
+  const temporaryRoot = await realpath(tmpdir());
+  if (
+    !stage.startsWith(temporaryRoot + sep) ||
+    !basename(stage).startsWith("guardian-cloudflare-stage-")
+  )
+    throw new Error("Use a verified isolated Cloudflare stage");
+  appRoot = join(stage, "web");
+}
+
+const endpoint =
+  process.env.GUARDIAN_ARENA_DEPLOYMENT_ENDPOINT ||
+  "https://guardian-verifier.abbasbhp787.workers.dev/api/arena/deployment";
+const response = await fetch(endpoint, {
+  headers: { accept: "application/json" },
+});
+const result = await response.json();
+if (
+  !response.ok ||
+  result.deployment?.status !== "ready-for-bounded-live-acceptance"
+)
+  throw new Error(
+    "A D1-verified arena deployment and bounded vault setup are required",
+  );
+
+function parseJsonc(source) {
+  let output = "";
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (quoted) {
+      output += char;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') {
+      quoted = true;
+      output += char;
+    } else if (char === "," && /^\s*[}\]]/.test(source.slice(index + 1))) {
+      continue;
+    } else {
+      output += char;
+    }
+  }
+  return JSON.parse(output);
+}
+
+const appPath = join(appRoot, "wrangler.jsonc");
+const signerPath = join(
+  appRoot,
+  "cloudflare/arena-payment-signer-wrangler.jsonc",
+);
+const relayerPath = join(
+  appRoot,
+  "cloudflare/arena-payment-relayer-wrangler.jsonc",
+);
+const reconcilerPath = join(
+  appRoot,
+  "cloudflare/arena-reconciler-wrangler.jsonc",
+);
+const publicConfig = JSON.parse(
+  await readFile(".guardian/cloudflare-public-config.json", "utf8"),
+);
+const [app, signer, relayer, reconciler] = await Promise.all(
+  [appPath, signerPath, relayerPath, reconcilerPath].map(async (path) =>
+    parseJsonc(await readFile(path, "utf8")),
+  ),
+);
+const deployment = result.deployment;
+const owner = deployment.owner;
+const arenaDeployment = JSON.stringify({
+  chainId: deployment.chainId,
+  owner,
+  identityRegistry: deployment.identityRegistry,
+  passportRegistry: deployment.passportRegistry,
+  vault: deployment.vault,
+  confirmations: deployment.confirmations,
+});
+const productionDeployment = JSON.parse(publicConfig.GUARDIAN_DEPLOYMENT_JSON);
+if (
+  productionDeployment.chainId !== deployment.chainId ||
+  productionDeployment.vault.toLowerCase() === deployment.vault.toLowerCase() ||
+  app.vars.EXPECTED_EVM_CHAIN_ID !== String(deployment.chainId) ||
+  publicConfig.GUARDIAN_EXPECTED_OWNER?.toLowerCase() !== owner.toLowerCase()
+)
+  throw new Error(
+    "Production separation or configured arena owner check failed",
+  );
+
+const limit = (key) => {
+  const value = app.vars[key];
+  if (!/^\d{1,30}$/.test(value || ""))
+    throw new Error(`Missing reviewed numeric setting: ${key}`);
+  return value;
+};
+const arenaVars = {
+  GUARDIAN_ARENA_CHAIN_ID: String(deployment.chainId),
+  GUARDIAN_ARENA_RPC_URL: app.vars.EVM_RPC_URL,
+  GUARDIAN_ARENA_DEPLOYMENT_JSON: arenaDeployment,
+  GUARDIAN_ARENA_OWNER: owner,
+  GUARDIAN_ARENA_AGENT_ID: String(deployment.agentId),
+  GUARDIAN_ARENA_AGENT_SIGNER: deployment.agentSignerAddress,
+  GUARDIAN_ARENA_RELAYER_ADDRESS: deployment.relayerAddress,
+  GUARDIAN_ARENA_PAYEE_ID: deployment.setup.payeeId,
+  GUARDIAN_ARENA_PAYEE_ADDRESS: deployment.setup.payeeAddress,
+  GUARDIAN_ARENA_MAX_PAYMENT_BASE_UNITS:
+    deployment.setup.limits.maxPaymentBaseUnits,
+  GUARDIAN_ARENA_MAX_OUTFLOW_BASE_UNITS:
+    deployment.setup.limits.maxOutflowBaseUnits,
+  GUARDIAN_ARENA_GAS_LIMIT: limit("GUARDIAN_ARENA_GAS_LIMIT"),
+  GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI: limit(
+    "GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI",
+  ),
+  GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION: limit(
+    "GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION",
+  ),
+  GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY: limit(
+    "GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY",
+  ),
+  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: "false",
+};
+app.vars = { ...app.vars, ...arenaVars };
+
+const workerVars = {
+  EXPECTED_EVM_CHAIN_ID: String(deployment.chainId),
+  EVM_RPC_URL: app.vars.EVM_RPC_URL,
+  GUARDIAN_EXPECTED_OWNER: owner,
+  GUARDIAN_DEPLOYMENT_JSON: arenaDeployment,
+  GUARDIAN_ARENA_DEPLOYMENT_JSON: arenaDeployment,
+  GUARDIAN_PRODUCTION_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
+  GUARDIAN_ARENA_OWNER: owner,
+  GUARDIAN_ARENA_AGENT_ID: String(deployment.agentId),
+  GUARDIAN_ARENA_AGENT_SIGNER: deployment.agentSignerAddress,
+  GUARDIAN_ARENA_RELAYER_ADDRESS: deployment.relayerAddress,
+  GUARDIAN_ARENA_PAYEE_ID: deployment.setup.payeeId,
+  GUARDIAN_ARENA_PAYEE_ADDRESS: deployment.setup.payeeAddress,
+  GUARDIAN_ARENA_MAX_PAYMENT_BASE_UNITS:
+    deployment.setup.limits.maxPaymentBaseUnits,
+  GUARDIAN_ARENA_MAX_OUTFLOW_BASE_UNITS:
+    deployment.setup.limits.maxOutflowBaseUnits,
+  GUARDIAN_ARENA_GAS_LIMIT: arenaVars.GUARDIAN_ARENA_GAS_LIMIT,
+  GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI:
+    arenaVars.GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI,
+  GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION:
+    arenaVars.GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION,
+  GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY:
+    arenaVars.GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY,
+  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: "false",
+  GUARDIAN_EXPECTED_RELAYER_ADDRESS: deployment.relayerAddress,
+  GUARDIAN_AGENT_ID: String(deployment.agentId),
+  GUARDIAN_PAYMENT_MAX_BASE_UNITS: deployment.setup.limits.maxPaymentBaseUnits,
+  GUARDIAN_RELAYER_GAS_LIMIT: arenaVars.GUARDIAN_ARENA_GAS_LIMIT,
+  GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI:
+    arenaVars.GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI,
+  GUARDIAN_RELAYER_MAX_COST_WEI:
+    arenaVars.GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION,
+};
+signer.vars = { ...signer.vars, ...workerVars };
+relayer.vars = { ...relayer.vars, ...workerVars };
+reconciler.vars = {
+  ...reconciler.vars,
+  GUARDIAN_ARENA_CHAIN_ID: String(deployment.chainId),
+  GUARDIAN_ARENA_RPC_URL: app.vars.EVM_RPC_URL,
+  GUARDIAN_ARENA_OWNER: owner,
+  GUARDIAN_ARENA_DEPLOYMENT_JSON: arenaDeployment,
+  GUARDIAN_ARENA_CONFIRMATIONS: String(deployment.confirmations),
+};
+
+for (const [path, config] of [
+  [appPath, app],
+  [signerPath, signer],
+  [relayerPath, relayer],
+  [reconcilerPath, reconciler],
+])
+  await writeFile(path, JSON.stringify(config, null, 2) + "\n");
+
+console.log(
+  "Arena-only public settings prepared for app, signer, relayer, and reconciler. Live release remains disabled; no secrets were read or changed.",
+);

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "deploymentStatus": "DEPLOYED_READY_FOR_BOUNDED_ACCEPTANCE",
+  "writesEnabled": false,
+  "chainId": 400,
+  "asset": {
+    "address": "0x0000000000000000000000000000000000000000",
+    "symbol": "MEC",
+    "decimals": 18
+  },
+  "implementationBuild": "web/shared/abi/build.json",
+  "vault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+  "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+  "identityRegistry": "0x9A15d65B9d0c0C067022c18aD4766eAa20Bb6e04",
+  "passportRegistry": "0x50BD5293C09113913f04EF7262bc2d1277c8A1FF",
+  "agentId": "1",
+  "agentSigner": "0xFDF65B6fdC6990ab32bd04A748AB6D81c09cBca5",
+  "relayer": "0xFde5cf0D03Ba668aa156e127D958421cca733C4a",
+  "approvedSyntheticPayees": [
+    {
+      "payeeId": "0x4df71337880eac25c3e10f3d5f4f3d9f4d385eaea96c116cb465c24ce27b2c24",
+      "payout": "0x27Cf931BA52C9444f927214637959153545e64fc",
+      "version": 1,
+      "evidence": "Verified through D1 deployment setup; synthetic test payee only"
+    }
+  ],
+  "fundedBalanceBaseUnits": "10000000000000",
+  "aggregateOutflowLimitBaseUnits": "10000000000000",
+  "maxPerPaymentBaseUnits": "1000000000000",
+  "reviewThresholdBaseUnits": "0",
+  "deploymentTransactions": {
+    "identityRegistry": "0x0efc48545b6f7ff50fc5ab52828a529d90b324d43e50e02bf239041f4b59b0df",
+    "passportRegistry": "0xade8ea202b4468ddd01b98800dc39cb823c120b77b218ff0640d995152d7b37d",
+    "linkPassportRegistry": "0xfa9019ab7eb3647732ea27dd59f54c40b073a004e0b9c768e973d55ea269bd5e",
+    "rotateIssuer": "0xdb994a14db19ebd834af86fff5538fd4cc06be9c60493a6d0836f39ade06f2f6",
+    "vault": "0x436c59a5a314be610160bfec36daa531bdd5d4ba4dc75537bb72ad23effe2a31"
+  },
+  "verifiedContracts": {
+    "identityRegistryRuntimeHash": "0x98a1574c3f1af3b0c628db276a773cc73556e7f576764b19fc9f4f66faf6ef85",
+    "passportRegistryRuntimeHash": "0xf694e0edb7eefd8d97c7d637c267113ee0ca339d4a93ec9c74c6bb41c512b836",
+    "vaultRuntimeHash": "0xc1c3e347decebb7b60b53213f3c8b19d480657bca031d6f81cc31e7e99e281d1",
+    "compiler": "0.8.39+commit.ce47f2c8",
+    "evmVersion": "paris",
+    "confirmations": 1,
+    "verifiedAt": "2026-12-11T14:09:16.214Z"
+  },
+  "agentRegistration": {
+    "transactionHash": "0x4a8134500c6543b455f45bd7e8fa89d4bb0bad28323a4b378062eadbc5d117ef",
+    "blockNumber": "5791953",
+    "blockHash": "0xdc24071d98eac6cf01c098e82e0b4b4ea11d29cf88c092d108845d70d0772027",
+    "claimHash": "0x88a940dae1108758e452237e6203da038df56b717f89569ba6947fe9cbf3b06d"
+  },
+  "setupTransactions": {
+    "caps": "0x27b38847a1b3f65fb7cd7253b45851966b15df0650ba23f13e09cca835f6e605",
+    "payee": "0x9209f1ada60cca23267c5f4ebd57e5cef8d7d38688753c4099827c1fd1f74b13",
+    "funding": "0xbfd9617431ce02fef021410ef2856301f0d226b37c768dd4628ef22ed73ecadc"
+  },
+  "acceptanceSetup": {
+    "maxPaymentBaseUnits": "1000000000000",
+    "maxOutflowBaseUnits": "10000000000000",
+    "fundedBalanceBaseUnits": "10000000000000",
+    "verifiedAt": "2026-12-11T14:18:53.429Z"
+  },
+  "notes": "The configured existing owner deployed and registered the isolated ME testnet registries and vault, enrolled arena agent 1, approved the synthetic payee, set the reviewed spending caps, and funded the bounded test ceiling. Cloudflare D1 verified canonical receipts, runtime hashes, mandate, events, vault state, and balance. Live arena writes remain disabled pending bounded payment and recovery acceptance. Never point arena configuration at deployments/live-me.json."
+}

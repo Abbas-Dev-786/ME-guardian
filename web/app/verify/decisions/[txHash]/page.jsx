@@ -46,6 +46,7 @@ export default async function DecisionPage({ params }) {
   const stateLabels = {
     "confirmed-executed": "Payment executed",
     "confirmed-denied": "Payment denied",
+    held: "Awaiting owner review",
     confirming: "Waiting for confirmations",
     pending: "Transaction not found yet",
     dropped: "Transaction no longer found in the RPC pool",
@@ -60,6 +61,7 @@ export default async function DecisionPage({ params }) {
   }
   const success = evidence.status === "confirmed-executed"
   const denied = evidence.status === "confirmed-denied"
+  const held = evidence.status === "held"
   return (
     <main className="mx-auto max-w-5xl space-y-7 px-5 pt-10 pb-20 sm:px-8 sm:pt-14">
       <Link
@@ -85,12 +87,14 @@ export default async function DecisionPage({ params }) {
             {stateLabels[evidence.status] || evidence.status}
           </Badge>
         </div>
-        {(success || denied) && (
+        {(success || denied || held) && (
           <div className="mt-6 max-w-2xl space-y-2 text-sm leading-6 text-[#dceadd]">
             <p>
               {denied
                 ? "The vault rejected this request. No funds were transferred by it."
-                : "The vault recorded this payment as executed."}
+                : held
+                  ? "The vault stored this request for owner review. No funds moved and daily spend was not reserved. Approval alone will not transfer funds."
+                  : "The vault recorded this payment as executed."}
             </p>
             {success && !evidence.movement?.verified && (
               <p>
@@ -177,11 +181,11 @@ export default async function DecisionPage({ params }) {
             <EvidenceRow label="Outcome">
               {success ? "Executed" : denied ? "Denied" : evidence.decision}
             </EvidenceRow>
-            <EvidenceRow label="Denial reason">
-              {denied
-                ? displayReason(evidence.reasonCode)
-                : "No denial reason."}
-            </EvidenceRow>
+            {denied && (
+              <EvidenceRow label="Denial reason">
+                {displayReason(evidence.reasonCode)}
+              </EvidenceRow>
+            )}
             <EvidenceRow label="Recorded payout">
               <span className="font-mono">
                 {evidence.decisionContext.recordedPayout}

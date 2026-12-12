@@ -121,6 +121,38 @@ test("a denial after payee revocation preserves signed and decision-time version
   assert.equal(result.movement.source, "confirmed-denial-no-transfer");
 });
 
+test("a held request is awaiting owner review and has no transfer evidence", async () => {
+  const { client, transaction, receipt, intent } = fixture();
+  const requestHash = paymentIntentDigest(deployment.chainId, vault, intent);
+  const held = {
+    address: vault,
+    topics: encodeEventTopics({
+      abi: vaultAbi,
+      eventName: "PaymentHeld",
+      args: { requestHash, agentId: intent.agentId },
+    }),
+    data: encodeAbiParameters(
+      [{ type: "uint256" }, { type: "uint256" }],
+      [intent.amount, intent.deadline],
+    ),
+    logIndex: 2,
+  };
+  receipt.logs = [held, fixture().context];
+  transaction.input = encodeFunctionData({
+    abi: vaultAbi,
+    functionName: "requestPayment",
+    args: [intent, `0x${"11".repeat(65)}`],
+  });
+  const result = await readPaymentReceipt(client, deployment, txHash, 1);
+  assert.equal(result.status, "held");
+  assert.equal(result.decision, "PaymentHeld");
+  assert.equal(result.reasonCode, null);
+  assert.deepEqual(result.movement, {
+    source: "confirmed-held-no-transfer",
+    verified: true,
+  });
+});
+
 test("an unrelated reverted transaction is not presented as a vault payment", async () => {
   const { client, transaction, receipt } = fixture();
   transaction.to = recipient;

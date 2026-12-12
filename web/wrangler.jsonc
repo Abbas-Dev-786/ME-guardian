@@ -3,7 +3,9 @@
   "name": "guardian-verifier",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-03",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "GUARDIAN_RUNTIME": "cloudflare",
     "GUARDIAN_PROFILE": "live-me",
@@ -13,45 +15,77 @@
     "EVM_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
     "EXPECTED_EVM_CHAIN_ID": "400",
     "CONFIRMATIONS": "1",
+    "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGqeQQm2r_mTJyEy",
+    "GUARDIAN_ARENA_TURNSTILE_HOSTNAMES": "guardian-verifier.abbasbhp787.workers.dev",
+    "GUARDIAN_ARENA_ISSUER_ADDRESS": "0x75194C4eb055067bc33dEd74A0FF5A7fDfFBC00f",
+    "GUARDIAN_ARENA_AGENT_SIGNER_ADDRESS": "0xFDF65B6fdC6990ab32bd04A748AB6D81c09cBca5",
+    "GUARDIAN_ARENA_RELAYER_ADDRESS": "0xFde5cf0D03Ba668aa156e127D958421cca733C4a",
+    "GUARDIAN_ARENA_PAYEE_ID": "0x4df71337880eac25c3e10f3d5f4f3d9f4d385eaea96c116cb465c24ce27b2c24",
+    "GUARDIAN_ARENA_PAYEE_ADDRESS": "0x27Cf931BA52C9444f927214637959153545e64fc",
+    "GUARDIAN_ARENA_MAX_PAYMENT_BASE_UNITS": "1000000000000",
+    "GUARDIAN_ARENA_MAX_OUTFLOW_BASE_UNITS": "10000000000000",
+    "GUARDIAN_ARENA_GAS_LIMIT": "1000000",
+    "GUARDIAN_ARENA_MAX_FEE_PER_GAS_WEI": "10000",
+    "GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION": "10000000000",
+    "GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY": "300000000000",
+    "GUARDIAN_ARENA_LIVE_RELEASE_ENABLED": "false",
+    "GUARDIAN_ARENA_CHAIN_ID": "400",
+    "GUARDIAN_ARENA_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
+    "GUARDIAN_ARENA_DEPLOYMENT_JSON": "{\"chainId\":400,\"owner\":\"0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554\",\"identityRegistry\":\"0x9A15d65B9d0c0C067022c18aD4766eAa20Bb6e04\",\"passportRegistry\":\"0x50BD5293C09113913f04EF7262bc2d1277c8A1FF\",\"vault\":\"0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC\",\"confirmations\":1}",
+    "GUARDIAN_ARENA_OWNER": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "GUARDIAN_ARENA_AGENT_ID": "1",
+    "GUARDIAN_ARENA_AGENT_SIGNER": "0xFDF65B6fdC6990ab32bd04A748AB6D81c09cBca5"
   },
   "d1_databases": [
     {
       "binding": "GUARDIAN_IDENTITY_DB",
       "database_name": "guardian-identity",
       "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
-      "migrations_dir": "migrations",
-    },
+      "migrations_dir": "migrations"
+    }
   ],
   "observability": {
     "logs": {
       "enabled": true,
-      "invocation_logs": true,
-    },
+      "invocation_logs": true
+    }
   },
   "placement": {
-    "mode": "smart",
+    "mode": "smart"
   },
   "services": [
     {
       "binding": "GUARDIAN_ME_IDENTITY",
-      "service": "guardian-phase3-identity",
+      "service": "guardian-phase3-identity"
     },
     {
       "binding": "GUARDIAN_SIGNER",
-      "service": "guardian-payment-signer",
+      "service": "guardian-payment-signer"
     },
     {
       "binding": "GUARDIAN_RELAYER",
-      "service": "guardian-payment-relayer",
+      "service": "guardian-payment-relayer"
     },
     {
       "binding": "GUARDIAN_JOBS",
-      "service": "guardian-payment-jobs",
+      "service": "guardian-payment-jobs"
     },
+    {
+      "binding": "GUARDIAN_ARENA_JOBS",
+      "service": "guardian-payment-jobs"
+    },
+    {
+      "binding": "GUARDIAN_ARENA_SIGNER",
+      "service": "guardian-arena-payment-signer"
+    },
+    {
+      "binding": "GUARDIAN_ARENA_RELAYER",
+      "service": "guardian-arena-payment-relayer"
+    }
   ],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS",
+    "binding": "ASSETS"
   },
-  "workers_dev": true,
+  "workers_dev": true
 }

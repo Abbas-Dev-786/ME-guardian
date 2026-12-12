@@ -41,6 +41,61 @@ function exposeModelSettings(env) {
 export function createJobsWorker({ propose = proposePayment } = {}) {
   return {
     async fetch(request, env) {
+      const url = new URL(request.url)
+      if (request.method !== "POST")
+        return Response.json({ error: "Not found" }, { status: 404 })
+      if (url.pathname === "/arena-proposal") {
+        if (
+          !authorizedPaymentWorkerRequest(
+            request,
+            env.GUARDIAN_ARENA_SERVICE_TOKEN
+          )
+        )
+          return Response.json({ error: "Unauthorized" }, { status: 401 })
+        try {
+          if (!env.GROQ_API_KEY) throw new Error("Model unavailable")
+          const bytes = new Uint8Array(await request.arrayBuffer())
+          if (bytes.byteLength > 4096)
+            return Response.json(
+              { error: "Request too large" },
+              { status: 413 }
+            )
+          const input = JSON.parse(new TextDecoder().decode(bytes))
+          if (typeof input?.documentText !== "string")
+            return Response.json(
+              { error: "Invalid document text" },
+              { status: 400 }
+            )
+          if (new TextEncoder().encode(input.documentText).byteLength > 3500)
+            return Response.json(
+              { error: "Request too large" },
+              { status: 413 }
+            )
+          if (
+            !env.GUARDIAN_ARENA_PAYEE_ID ||
+            !env.GUARDIAN_ARENA_CURRENCY_LABEL ||
+            !/^\d{1,3}$/.test(env.GUARDIAN_ARENA_ASSET_DECIMALS || "")
+          )
+            throw new Error("Arena proposal settings are incomplete")
+          exposeModelSettings(env)
+          const result = await propose({
+            documentText: input.documentText,
+            supplierDisplayId: env.GUARDIAN_ARENA_PAYEE_ID,
+            currencyLabel: env.GUARDIAN_ARENA_CURRENCY_LABEL,
+            decimals: Number(env.GUARDIAN_ARENA_ASSET_DECIMALS),
+          })
+          return Response.json(result, {
+            headers: { "cache-control": "no-store" },
+          })
+        } catch {
+          return Response.json(
+            { error: "Arena proposal unavailable" },
+            { status: 503 }
+          )
+        }
+      }
+      if (url.pathname !== "/jobs")
+        return Response.json({ error: "Not found" }, { status: 404 })
       if (
         !authorizedPaymentWorkerRequest(
           request,
@@ -48,9 +103,6 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
         )
       )
         return Response.json({ error: "Unauthorized" }, { status: 401 })
-      const url = new URL(request.url)
-      if (request.method !== "POST" || url.pathname !== "/jobs")
-        return Response.json({ error: "Not found" }, { status: 404 })
       if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES)
         return Response.json({ error: "Request too large" }, { status: 413 })
       let context, jobs

@@ -116,6 +116,8 @@ export function VaultControls({ wallet, address }) {
   const [depositAmount, setDepositAmount] = useState("")
   const [perTxInput, setPerTxInput] = useState("")
   const [dailyInput, setDailyInput] = useState("")
+  const [reviewThresholdInput, setReviewThresholdInput] = useState("")
+  const [heldHash, setHeldHash] = useState("")
   const [recoveryRecipient, setRecoveryRecipient] = useState("")
   const [recoveryAmount, setRecoveryAmount] = useState("")
   const [payeeId, setPayeeId] = useState("")
@@ -124,9 +126,12 @@ export function VaultControls({ wallet, address }) {
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const loadState = useCallback(async () => {
-    const suffix = /^0x[0-9a-f]{64}$/i.test(payeeId.trim())
-      ? `?payeeId=${encodeURIComponent(payeeId.trim())}`
-      : ""
+    const params = new URLSearchParams()
+    if (/^0x[0-9a-f]{64}$/i.test(payeeId.trim()))
+      params.set("payeeId", payeeId.trim())
+    if (/^0x[0-9a-f]{64}$/i.test(heldHash.trim()))
+      params.set("heldHash", heldHash.trim())
+    const suffix = params.size ? `?${params}` : ""
     const response = await fetch(`/api/owner/vault${suffix}`, {
       cache: "no-store",
     })
@@ -136,7 +141,10 @@ export function VaultControls({ wallet, address }) {
     setPayee(result.payee || null)
     setPerTxInput(shortAmount(result.perTxCap, result.assetDecimals))
     setDailyInput(shortAmount(result.dailyCap, result.assetDecimals))
-  }, [payeeId])
+    setReviewThresholdInput(
+      shortAmount(result.reviewThreshold || "0", result.assetDecimals)
+    )
+  }, [heldHash, payeeId])
 
   useEffect(() => {
     let active = true
@@ -268,6 +276,70 @@ export function VaultControls({ wallet, address }) {
           abi: vaultAbi,
           functionName: "setSpendingCaps",
           args: [perTx, daily],
+        })
+      } else if (action === "review-threshold") {
+        if (controlsFrozen)
+          throw new Error("Unfreeze the vault before changing policy.")
+        const threshold = exactBaseUnits(
+          reviewThresholdInput.trim() || "0",
+          decimals
+        )
+        queueTransaction({
+          title:
+            threshold === 0n
+              ? "Disable payment review holds"
+              : "Set payment review threshold",
+          to: state.vault,
+          abi: vaultAbi,
+          functionName: "setReviewThreshold",
+          args: [threshold],
+        })
+      } else if (action.startsWith("held-")) {
+        if (!/^0x[0-9a-f]{64}$/i.test(heldHash.trim()))
+          throw new Error("Enter the held request hash from its verifier link.")
+        const held = state.heldPayment
+        if (
+          !held ||
+          held.requestHash.toLowerCase() !== heldHash.trim().toLowerCase()
+        )
+          throw new Error("Load the held request before choosing an action.")
+        const actionConfig = {
+          "held-approve": ["Approve held payment", "pending", "approveHeld"],
+          "held-decline": ["Decline held payment", "pending", "declineHeld"],
+          "held-finalize": [
+            "Finalize approved payment",
+            "approved",
+            "finalizeHeld",
+          ],
+          "held-expire": ["Close expired hold", "pending", "closeExpiredHold"],
+        }[action]
+        if (!actionConfig) throw new Error("Unknown held payment action.")
+        if (
+          action === "held-expire"
+            ? !["pending", "approved"].includes(held.status)
+            : held.status !== actionConfig[1]
+        )
+          throw new Error(
+            `This request is ${held.status} and cannot use that action.`
+          )
+        if (
+          action === "held-expire" &&
+          BigInt(state.source.timestamp) < BigInt(held.intent.deadline)
+        )
+          throw new Error("This hold has not reached its exclusive deadline.")
+        if (
+          action === "held-approve" &&
+          BigInt(state.source.timestamp) >= BigInt(held.intent.deadline)
+        )
+          throw new Error("This hold has reached its exclusive deadline.")
+        queueTransaction({
+          title: actionConfig[0],
+          to: state.vault,
+          abi: vaultAbi,
+          functionName: actionConfig[2],
+          args: [heldHash.trim()],
+          amount: BigInt(held.intent.amount),
+          recipient: held.intent.proposedRecipient,
         })
       } else if (action === "freeze") {
         queueTransaction({
@@ -561,6 +633,141 @@ export function VaultControls({ wallet, address }) {
 
       <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
         <h3 className="text-base font-semibold text-[#263e2d]">
+          Owner review threshold
+        </h3>
+        <p className="mt-1 text-xs leading-5 text-[#66737D]">
+          Valid payments at or above this amount wait for your approval. They do
+          not reserve daily spend. Set zero to disable holds. Changing the
+          threshold advances the policy version and invalidates older intents.
+        </p>
+        <label className="mt-3 block max-w-sm space-y-2 text-sm font-medium text-[#516254]">
+          Review from ({state.assetSymbol})
+          <Input
+            value={reviewThresholdInput}
+            onChange={(event) => setReviewThresholdInput(event.target.value)}
+            inputMode="decimal"
+            disabled={controlsFrozen}
+            className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm disabled:bg-[#f2f5f0]"
+          />
+        </label>
+        <Button
+          variant="outline"
+          className="mt-4 h-10 rounded-lg border-[#cbdaca] px-4"
+          disabled={busy || controlsFrozen}
+          onClick={() => prepare("review-threshold")}
+        >
+          Review threshold change
+        </Button>
+      </div>
+
+      <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
+        <h3 className="text-base font-semibold text-[#263e2d]">
+          Held payments
+        </h3>
+        <p className="mt-1 text-xs leading-5 text-[#66737D]">
+          Enter a request hash from its verifier link. Approval does not move
+          funds; finalization rechecks the current mandate, payee, policy,
+          balance, freeze state, deadline, and daily cap.
+        </p>
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+          <Input
+            value={heldHash}
+            onChange={(event) => setHeldHash(event.target.value)}
+            aria-label="Held payment request hash"
+            placeholder="0x request hash"
+            className="h-11 min-w-0 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-xs"
+          />
+          <Button
+            variant="outline"
+            className="h-11 shrink-0 rounded-lg border-[#cbdaca] px-4"
+            onClick={() =>
+              loadState().catch((loadError) => setError(loadError.message))
+            }
+          >
+            Load request
+          </Button>
+        </div>
+        {state.heldPayment && (
+          <div className="mt-4 space-y-3 rounded-lg bg-[#f6f8f4] p-4 text-sm">
+            <p className="font-semibold capitalize">
+              {state.heldPayment.status}
+            </p>
+            <dl className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-[#66737D]">Amount</dt>
+                <dd>
+                  {shortAmount(
+                    state.heldPayment.intent.amount,
+                    state.assetDecimals
+                  )}{" "}
+                  {state.assetSymbol}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#66737D]">Approved destination</dt>
+                <dd className="font-mono text-xs break-all">
+                  {state.heldPayment.intent.proposedRecipient}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#66737D]">Deadline</dt>
+                <dd>
+                  {new Date(
+                    Number(state.heldPayment.intent.deadline) * 1000
+                  ).toISOString()}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#66737D]">Request hash</dt>
+                <dd className="font-mono text-xs break-all">
+                  {state.heldPayment.requestHash}
+                </dd>
+              </div>
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              {state.heldPayment.status === "pending" && (
+                <>
+                  <Button
+                    disabled={busy}
+                    onClick={() => prepare("held-approve")}
+                  >
+                    Review approval
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => prepare("held-decline")}
+                  >
+                    Review decline
+                  </Button>
+                </>
+              )}
+              {state.heldPayment.status === "approved" && (
+                <Button
+                  disabled={busy}
+                  onClick={() => prepare("held-finalize")}
+                >
+                  Review finalization
+                </Button>
+              )}
+              {["pending", "approved"].includes(state.heldPayment.status) &&
+                BigInt(state.source.timestamp) >=
+                  BigInt(state.heldPayment.intent.deadline) && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => prepare("held-expire")}
+                  >
+                    Review expired hold closure
+                  </Button>
+                )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
+        <h3 className="text-base font-semibold text-[#263e2d]">
           Spending limits
         </h3>
         <p className="mt-1 text-xs leading-5 text-[#66737D]">
@@ -785,6 +992,16 @@ export function VaultControls({ wallet, address }) {
                     <dd>{shortAmount(pending.args[1], state.assetDecimals)}</dd>
                   </div>
                 </>
+              )}
+              {pending.functionName === "setReviewThreshold" && (
+                <div>
+                  <dt>Review threshold</dt>
+                  <dd>
+                    {BigInt(pending.args[0]) === 0n
+                      ? "Disabled"
+                      : `${shortAmount(pending.args[0], state.assetDecimals)} ${state.assetSymbol}`}
+                  </dd>
+                </div>
               )}
               {pending.functionName === "revokePayee" && (
                 <div className="break-all">

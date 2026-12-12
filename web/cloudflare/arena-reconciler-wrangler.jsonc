@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "guardian-arena-reconciler",
+  "main": "arena-reconciler-worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "vars": {
+    "GUARDIAN_ARENA_CHAIN_ID": "400",
+    "GUARDIAN_ARENA_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
+    "GUARDIAN_ARENA_OWNER": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "GUARDIAN_ARENA_DEPLOYMENT_JSON": "{\"chainId\":400,\"owner\":\"0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554\",\"identityRegistry\":\"0x9A15d65B9d0c0C067022c18aD4766eAa20Bb6e04\",\"passportRegistry\":\"0x50BD5293C09113913f04EF7262bc2d1277c8A1FF\",\"vault\":\"0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC\",\"confirmations\":1}",
+    "GUARDIAN_ARENA_CONFIRMATIONS": "1"
+  },
+  "d1_databases": [
+    {
+      "binding": "GUARDIAN_IDENTITY_DB",
+      "database_name": "guardian-identity",
+      "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
+      "migrations_dir": "../migrations"
+    }
+  ]
+}
