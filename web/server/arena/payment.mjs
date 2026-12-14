@@ -412,6 +412,12 @@ export function createArenaPublicClient(env) {
   arenaPaymentContext(env)
   return createPublicClient({
     transport: http(env.GUARDIAN_ARENA_RPC_URL, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
       timeout: 15_000,
       retryCount: 1,
     }),

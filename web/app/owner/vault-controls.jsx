@@ -108,7 +108,11 @@ function shortAmount(value, decimals) {
   }
 }
 
-export function VaultControls({ wallet, address }) {
+export function VaultControls({
+  wallet,
+  address,
+  stateEndpoint = "/api/owner/vault",
+}) {
   const [state, setState] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -131,8 +135,9 @@ export function VaultControls({ wallet, address }) {
       params.set("payeeId", payeeId.trim())
     if (/^0x[0-9a-f]{64}$/i.test(heldHash.trim()))
       params.set("heldHash", heldHash.trim())
-    const suffix = params.size ? `?${params}` : ""
-    const response = await fetch(`/api/owner/vault${suffix}`, {
+    const endpoint = new URL(stateEndpoint, window.location.origin)
+    for (const [key, value] of params) endpoint.searchParams.set(key, value)
+    const response = await fetch(endpoint, {
       cache: "no-store",
     })
     const result = await response.json()
@@ -144,7 +149,7 @@ export function VaultControls({ wallet, address }) {
     setReviewThresholdInput(
       shortAmount(result.reviewThreshold || "0", result.assetDecimals)
     )
-  }, [heldHash, payeeId])
+  }, [heldHash, payeeId, stateEndpoint])
 
   useEffect(() => {
     let active = true

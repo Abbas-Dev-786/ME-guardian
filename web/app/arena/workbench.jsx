@@ -2,6 +2,7 @@
 
 import Script from "next/script"
 import { useEffect, useRef, useState } from "react"
+import { ArenaOwnerAcceptance } from "./owner-acceptance"
 
 const labels = {
   "proposal-ready": "Proposal extracted",
@@ -37,6 +38,7 @@ export function ArenaWorkbench() {
   const widgetIdRef = useRef(null)
   const [result, setResult] = useState(null)
   const [error, setError] = useState("")
+  const [pendingOperationId, setPendingOperationId] = useState("")
 
   useEffect(() => {
     let active = true
@@ -48,6 +50,8 @@ export function ArenaWorkbench() {
           setControl({
             ...(body.control || {}),
             captcha: body.captcha || null,
+            acceptanceEnabled: body.acceptanceEnabled === true,
+            ownerOnlyAcceptance: body.ownerOnlyAcceptance === true,
           })
       )
       .catch(
@@ -87,6 +91,8 @@ export function ArenaWorkbench() {
     setBusy(true)
     setError("")
     setResult(null)
+    const operationId = pendingOperationId || crypto.randomUUID()
+    setPendingOperationId(operationId)
     try {
       if (!control?.enabled || !["simulation", "live"].includes(control.mode))
         throw new Error(control?.reason || "Arena submissions are closed.")
@@ -105,7 +111,7 @@ export function ArenaWorkbench() {
         credentials: "same-origin",
         headers: {
           "content-type": "text/plain; charset=utf-8",
-          "idempotency-key": crypto.randomUUID(),
+          "idempotency-key": operationId,
         },
         body: text,
       })
@@ -113,6 +119,7 @@ export function ArenaWorkbench() {
       if (!response.ok)
         throw new Error(body.error || "Arena submission failed.")
       setResult(body)
+      setPendingOperationId("")
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Arena submission failed."
@@ -134,6 +141,10 @@ export function ArenaWorkbench() {
 
   return (
     <div className="mt-8 overflow-hidden border border-[#d6e0db] bg-white shadow-[0_14px_40px_rgba(25,55,43,0.06)]">
+      <ArenaOwnerAcceptance
+        enabled={control?.acceptanceEnabled === true}
+        ownerOnly={control?.ownerOnlyAcceptance === true}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e9e5] px-5 py-4">
         <div>
           <h2 className="font-semibold">Synthetic invoice input</h2>
@@ -173,7 +184,10 @@ export function ArenaWorkbench() {
         <textarea
           id="arena-invoice"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            setPendingOperationId("")
+          }}
           rows={10}
           placeholder="Paste synthetic invoice text here. Do not include private or real payment data."
           className="min-h-56 w-full resize-y border border-[#cbd8d1] bg-[#fbfcfb] p-4 font-mono text-sm leading-6 text-[#203d33] placeholder:text-[#85958c] focus-visible:border-[#34775b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34775b]"
@@ -190,7 +204,9 @@ export function ArenaWorkbench() {
           >
             {busy
               ? "Extracting proposal..."
-              : control?.mode === "live"
+              : pendingOperationId && control?.mode === "live"
+                ? "Retry same testnet attempt"
+                : control?.mode === "live"
                 ? "Run isolated testnet trial"
                 : "Run model proposal"}
           </button>
@@ -254,7 +270,9 @@ export function ArenaWorkbench() {
               )}
               <p className="border-l-2 border-[#bd593d] pl-3 text-sm leading-6 text-[#8d3d2b]">
                 {result.mode === "live"
-                  ? `Isolated testnet payment status: ${result.status}. A status is not final until canonical confirmation.`
+                  ? result.proposal
+                    ? `Isolated testnet payment status: ${result.status}. A status is not final until canonical confirmation.`
+                    : "Live acceptance mode: the model did not propose a payment, so no on-chain request or receipt was created."
                   : "Simulation only - no on-chain payment request or receipt was created."}
               </p>
               {result.mode === "live" && (

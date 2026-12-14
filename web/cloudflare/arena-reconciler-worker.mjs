@@ -33,6 +33,12 @@ export async function runArenaReconciliation(env) {
   const owner = getAddress(env.GUARDIAN_ARENA_OWNER)
   const client = createPublicClient({
     transport: http(env.GUARDIAN_ARENA_RPC_URL, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
       timeout: 15_000,
       retryCount: 1,
     }),

@@ -58,6 +58,15 @@
     "automaticReplenishment": false,
     "state": "FUNDED_BOUNDED_TESTNET_VAULT"
   },
+  "relayerGasFunding": {
+    "chainId": 400,
+    "asset": "native MEC",
+    "relayer": "0xFde5cf0D03Ba668aa156e127D958421cca733C4a",
+    "observedBalanceWei": "700000000000000000",
+    "observedAtUtc": "2026-12-13T06:48:24Z",
+    "dailyArenaGasBudgetWei": "300000000000",
+    "state": "FUNDED_FOR_BOUNDED_ACCEPTANCE"
+  },
   "admission": {
     "defaultWritesEnabled": false,
     "operatorStopPersistedInD1": true,

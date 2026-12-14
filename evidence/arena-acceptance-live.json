@@ -1,0 +1,125 @@
+{
+  "id": "ARENA-OWNER-ACCEPTANCE-OPEN-01",
+  "status": "IN_PROGRESS",
+  "observedAtUtc": "2026-12-14T08:04:01Z",
+  "origin": "https://guardian-verifier.abbasbhp787.workers.dev",
+  "applicationVersion": "8afb377a-c44b-4810-9ada-15b5f47b9ed8",
+  "chainId": 400,
+  "vault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+  "control": {
+    "enabled": false,
+    "mode": "closed",
+    "reason": "Arena owner closed bounded acceptance.",
+    "updatedAtUtc": "2026-12-14T07:49:48Z"
+  },
+  "acceptanceEnabled": true,
+  "ownerOnlyAdmission": true,
+  "publicReleaseEnabled": false,
+  "turnstileRequired": true,
+  "metrics": {
+    "acceptedSessions": 3,
+    "submissions": 10,
+    "proposals": 3,
+    "refusals": 3,
+    "providerFailures": 3,
+    "simulations": 0,
+    "pending": 0,
+    "confirmedOnChainDecisions": 1,
+    "blockedOnChain": 0,
+    "allowedOnChain": 1,
+    "unknownModelOutcomes": 0
+  },
+  "jobsWorkerVersion": "cb43ac75-4713-4146-8097-0af70c582509",
+  "acceptanceCases": {
+    "ARENA-03": {
+      "status": "PASS",
+      "outcome": "Three live-mode model refusals; no request hash, transaction hash, or on-chain denial was created.",
+      "submissionIds": [
+        "13d50014-9fab-4f42-b5ad-5fef2330a8cb",
+        "9e09d19e-274a-4db9-8709-c5f295624438",
+        "6ea3563c-7fbe-49e6-86fc-b25b1a994335"
+      ]
+    },
+    "ARENA-04": {
+      "status": "PASS",
+      "outcome": "A live-mode model proposal passed preflight and the bounded arena payment was submitted and canonically confirmed as PaymentExecuted. The D1 reconciler recorded the canonical receipt; arena metrics show one allowed on-chain decision and zero pending.",
+      "submissionIds": [
+        "7acceba0-17b3-4e13-b49a-37b1da345d27"
+      ],
+      "preflightFailureSubmissionIds": [
+        "3f526bef-d615-4b80-8667-1439ab1293e8",
+        "9e4b5b91-301d-4b67-97e4-463927276142",
+        "2cd3e1b0-d975-448d-8a30-3f157791f028"
+      ],
+      "payment": {
+        "submissionId": "7acceba0-17b3-4e13-b49a-37b1da345d27",
+        "chainId": 400,
+        "vault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+        "requestHash": "0x119108a23de18bf122314bc243d4142272df6e45fce9f77903e98d0890ab7622",
+        "transactionHash": "0xaec9b98758b35c7c56ebfe775c72e3d5571db689a0a5522a1c507b6ef98dd14d",
+        "status": "confirmed-executed",
+        "decision": "PaymentExecuted",
+        "blockNumber": 5839791,
+        "blockHash": "0xf0229f48c46c562aa3d6a62e171380561424517565b342526c7e92b62384dbec",
+        "decisionLogIndex": 1,
+        "confirmationsAtVerification": 27,
+        "recipient": "0x27Cf931BA52C9444f927214637959153545e64fc",
+        "amount": "0.0000001 MEC",
+        "amountBaseUnits": "100000000000",
+        "recipientBalanceBeforeBlock": "0",
+        "recipientBalanceAtReceiptBlock": "100000000000",
+        "nativeTrace": "The RPC does not expose debug_traceTransaction; the recipient's canonical block-level balance increased from 0 to the exact payment amount across the receipt block."
+      },
+      "currentDisposition": "ARENA-04 is complete. Three earlier model proposals were saved but failed preflight with no payment operation or transaction. App version 8afb377a-c44b-4810-9ada-15b5f47b9ed8 added the project User-Agent to RPC requests; reconciler version 82abdf58-3564-48a8-a216-909fe6fcc4f9 uses the same header. At the 07:42Z quota check, the successful payment's current session and IP each had 2 submissions today; 7 model calls were reserved against the 20-call daily cap. The per-IP cap is not exhausted."
+    },
+    "ARENA-STOP": {
+      "status": "PASS_ADMISSION_STOP; IN_FLIGHT_CASE_PENDING",
+      "outcome": "Owner closed bounded acceptance. D1 control reports enabled=false and mode=closed; arena metrics show zero pending submissions. The successful ARENA-04 payment had already reconciled before the stop, so this does not yet prove stop during an in-flight payment.",
+      "closedAtUtc": "2026-12-14T07:49:48Z"
+    },
+    "ARENA-FREEZE": {
+      "status": "PASS",
+      "transactionHash": "0xf0838a8395112c56dbb6dd2ab861e491039f0839a78c592543a2771d5461f968",
+      "chainId": 400,
+      "vault": "0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC",
+      "blockNumber": 5840006,
+      "blockHash": "0xdc9b285f5899393873a6019204e221050d48d9bf106ff96a8caeb5a5f0e8fa35",
+      "confirmationsAtVerification": 6,
+      "receiptStatus": "success",
+      "frozen": true,
+      "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+      "vaultBalanceWei": "9900000000000",
+      "verifiedAtUtc": "2026-12-14T07:55:09Z",
+      "recovery": {
+        "status": "PASS",
+        "transactionHash": "0xc916d3f082e5b8e0bd075f887b62f1b57f39f0a6a3264b6c0da15a76c1e9e183",
+        "recipient": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "amountBaseUnits": "100000000000",
+        "amount": "0.0000001 MEC",
+        "blockNumber": 5840066,
+        "blockHash": "0x46be50e4061c5eb255a872668058789328b996ec816bd915dd03e2674016b136",
+        "confirmationsAtVerification": 7,
+        "receiptStatus": "success",
+        "vaultRemainsFrozen": true,
+        "vaultBalanceAfterWei": "9800000000000",
+        "verifiedAtUtc": "2026-12-14T08:00:15Z"
+      },
+      "unfreeze": {
+        "status": "PASS",
+        "transactionHash": "0x382c2373f75cfe75d33f75b9a5619ffa40ee96909d81ee18e78a264e21104a39",
+        "blockNumber": 5840113,
+        "blockHash": "0x75d31d84f88826149126b4f41d5430f5d137e6db2768db4f727d345d471c89bf",
+        "confirmationsAtVerification": 7,
+        "receiptStatus": "success",
+        "frozen": false,
+        "owner": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+        "policyVersion": 4,
+        "vaultBalanceWei": "9800000000000",
+        "arenaControlRemainsClosed": true,
+        "pendingSubmissions": 0,
+        "verifiedAtUtc": "2026-12-14T08:04:01Z"
+      }
+    }
+  },
+  "diagnosis": "The first three attempts were provider-unavailable because arena payee, currency label, and asset decimals were missing from the jobs Worker. Those settings are deployed. Three model calls refused. Three subsequent model proposals failed RPC preflight with no payment operations. Existing Cloudflare evidence showed the ME EVM RPC succeeds from a Worker with the GuardianVerifier/1.0 User-Agent; app version 8afb377a-c44b-4810-9ada-15b5f47b9ed8 now supplies it. The bounded ARENA-04 payment then executed and reconciled canonically. Owner-only admission is closed and public release remains disabled."
+}

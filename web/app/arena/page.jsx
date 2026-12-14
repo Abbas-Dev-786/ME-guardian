@@ -37,17 +37,17 @@ export default function ArenaPage() {
         </section>
         <aside className="space-y-4 lg:pt-10">
           <section className="border-l-2 border-[#bd593d] bg-white p-5 shadow-sm shadow-[#2244380d]">
-            <h2 className="font-semibold">Current release: simulation only</h2>
+            <h2 className="font-semibold">Bounded arena acceptance</h2>
             <p className="mt-2 text-sm leading-6 text-[#60746a]">
-              This page does not send an on-chain payment request. No result
-              here counts as a blocked or allowed on-chain payment.
+              Live acceptance is restricted to the configured arena owner wallet
+              while the public release remains closed. Turnstile is required for
+              every arena session.
             </p>
           </section>
           <ArenaMetrics />
           <p className="px-1 text-xs leading-5 text-[#71837b]">
-            Public writes remain closed until the separate vault, signer,
-            relayer, spending budget, and stop procedure pass their release
-            checks.
+            Public writes remain closed until all acceptance records pass and
+            the owner and operator complete the separate release approvals.
           </p>
         </aside>
       </div>

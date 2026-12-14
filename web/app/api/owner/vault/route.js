@@ -14,9 +14,22 @@ export const dynamic = "force-dynamic"
 export async function GET(request) {
   let db
   try {
-    const config = loadConfig()
+    const defaultConfig = loadConfig()
     const state = await openOwnerState()
     db = state.db
+    const arenaScope = new URL(request.url).searchParams.get("arena") === "1"
+    const arenaManifest = arenaScope
+      ? state.env.GUARDIAN_ARENA_DEPLOYMENT_JSON
+      : null
+    const arenaData = arenaManifest ? JSON.parse(arenaManifest) : null
+    const config = arenaScope
+      ? {
+          ...defaultConfig,
+          chainId: Number(state.env.GUARDIAN_ARENA_CHAIN_ID),
+          confirmations: Number(arenaData?.confirmations || 1),
+          rpcUrl: state.env.GUARDIAN_ARENA_RPC_URL,
+        }
+      : defaultConfig
     const cookie = request.headers
       .get("cookie")
       ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
@@ -31,17 +44,20 @@ export async function GET(request) {
         "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
       )
       .get(tokenHash, Date.now())
+    const expectedOwner = arenaScope
+      ? state.env.GUARDIAN_ARENA_OWNER
+      : state.env.GUARDIAN_EXPECTED_OWNER
     if (
       !session ||
-      !state.env.GUARDIAN_EXPECTED_OWNER ||
-      getAddress(session.address) !==
-        getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
+      !expectedOwner ||
+      getAddress(session.address) !== getAddress(expectedOwner)
     )
       return Response.json(
         { error: "Owner session required" },
         { status: 401, headers: { "Cache-Control": "no-store" } }
       )
     const manifest =
+      arenaManifest ||
       state.env.GUARDIAN_DEPLOYMENT_JSON ||
       (await import("node:fs/promises").then(({ readFile }) =>
         readFile(
@@ -100,11 +116,9 @@ export async function GET(request) {
         { status: 403, headers: { "Cache-Control": "no-store" } }
       )
     const dayIndex = BigInt(block.timestamp) / 86400n
-    const agentIdValue = await ownerAgentId(
-      state,
-      owner,
-      state.env.GUARDIAN_AGENT_ID
-    )
+    const agentIdValue = arenaScope
+      ? state.env.GUARDIAN_ARENA_AGENT_ID
+      : await ownerAgentId(state, owner, state.env.GUARDIAN_AGENT_ID)
     const mandate =
       agentIdValue && /^\d+$/.test(agentIdValue)
         ? await client.readContract({

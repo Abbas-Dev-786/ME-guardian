@@ -20,6 +20,7 @@ const endpoint =
 const response = await fetch(endpoint, {
   headers: { accept: "application/json" },
 });
+const ownerAcceptance = process.argv.includes("--owner-acceptance");
 const result = await response.json();
 if (
   !response.ok ||
@@ -57,6 +58,7 @@ const signerPath = join(
   appRoot,
   "cloudflare/arena-payment-signer-wrangler.jsonc",
 );
+const jobsPath = join(appRoot, "cloudflare/payment-jobs-wrangler.jsonc");
 const relayerPath = join(
   appRoot,
   "cloudflare/arena-payment-relayer-wrangler.jsonc",
@@ -68,9 +70,9 @@ const reconcilerPath = join(
 const publicConfig = JSON.parse(
   await readFile(".guardian/cloudflare-public-config.json", "utf8"),
 );
-const [app, signer, relayer, reconciler] = await Promise.all(
-  [appPath, signerPath, relayerPath, reconcilerPath].map(async (path) =>
-    parseJsonc(await readFile(path, "utf8")),
+const [app, jobs, signer, relayer, reconciler] = await Promise.all(
+  [appPath, jobsPath, signerPath, relayerPath, reconcilerPath].map(
+    async (path) => parseJsonc(await readFile(path, "utf8")),
   ),
 );
 const deployment = result.deployment;
@@ -124,9 +126,17 @@ const arenaVars = {
   GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY: limit(
     "GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY",
   ),
-  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: "false",
+  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: String(ownerAcceptance),
+  GUARDIAN_ARENA_ACCEPTANCE_ENABLED: String(ownerAcceptance),
+  GUARDIAN_ARENA_PUBLIC_RELEASE_ENABLED: "false",
 };
 app.vars = { ...app.vars, ...arenaVars };
+jobs.vars = {
+  ...jobs.vars,
+  GUARDIAN_ARENA_PAYEE_ID: deployment.setup.payeeId,
+  GUARDIAN_ARENA_CURRENCY_LABEL: deployment.asset.symbol,
+  GUARDIAN_ARENA_ASSET_DECIMALS: String(deployment.asset.decimals),
+};
 
 const workerVars = {
   EXPECTED_EVM_CHAIN_ID: String(deployment.chainId),
@@ -152,7 +162,7 @@ const workerVars = {
     arenaVars.GUARDIAN_ARENA_MAX_GAS_WEI_PER_SUBMISSION,
   GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY:
     arenaVars.GUARDIAN_ARENA_MAX_GAS_WEI_PER_UTC_DAY,
-  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: "false",
+  GUARDIAN_ARENA_LIVE_RELEASE_ENABLED: String(ownerAcceptance),
   GUARDIAN_EXPECTED_RELAYER_ADDRESS: deployment.relayerAddress,
   GUARDIAN_AGENT_ID: String(deployment.agentId),
   GUARDIAN_PAYMENT_MAX_BASE_UNITS: deployment.setup.limits.maxPaymentBaseUnits,
@@ -175,6 +185,7 @@ reconciler.vars = {
 
 for (const [path, config] of [
   [appPath, app],
+  [jobsPath, jobs],
   [signerPath, signer],
   [relayerPath, relayer],
   [reconcilerPath, reconciler],
@@ -182,5 +193,7 @@ for (const [path, config] of [
   await writeFile(path, JSON.stringify(config, null, 2) + "\n");
 
 console.log(
-  "Arena-only public settings prepared for app, signer, relayer, and reconciler. Live release remains disabled; no secrets were read or changed.",
+  ownerAcceptance
+    ? "Owner-only arena acceptance settings prepared for app, jobs, signer, relayer, and reconciler. Public release remains disabled; no secrets were read or changed."
+    : "Arena-only public settings prepared for app, jobs, signer, relayer, and reconciler. Live release remains disabled; no secrets were read or changed.",
 );

@@ -40,6 +40,28 @@ function originAllowed(request, origin) {
   )
 }
 
+async function requireArenaOwnerSession(request, env, now) {
+  const cookie = request.headers
+    .get("cookie")
+    ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)?.[1]
+  const expectedOwner = env.GUARDIAN_ARENA_OWNER
+  if (!cookie || !/^0x[0-9a-f]{40}$/i.test(expectedOwner || ""))
+    throw Object.assign(new Error("Connect the arena owner wallet."), {
+      status: 401,
+    })
+  const tokenHash = createHash("sha256").update(cookie).digest("hex")
+  const row = await env.GUARDIAN_IDENTITY_DB.prepare(
+    "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
+  )
+    .bind(tokenHash, now())
+    .first()
+  if (row?.address?.toLowerCase() !== expectedOwner.toLowerCase())
+    throw Object.assign(new Error("Connect the arena owner wallet."), {
+      status: 401,
+    })
+  return row.address
+}
+
 async function readPlainText(request) {
   if (
     !/^text\/plain(?:\s*;\s*charset=utf-8)?$/i.test(
@@ -104,6 +126,11 @@ export function createCloudflareArenaHandlers({
     const control = await store.status()
     if (!control.enabled || control.mode === "closed")
       return json({ error: control.reason, control }, 503)
+    if (
+      control.mode === "live" &&
+      env.GUARDIAN_ARENA_PUBLIC_RELEASE_ENABLED !== "true"
+    )
+      await requireArenaOwnerSession(request, env, now)
     const existingToken = sessionCookie(request)
     const existingSession = await store.session(existingToken, now())
     if (existingSession && existingSession.ipHash === clientHash(request, salt))
@@ -145,6 +172,11 @@ export function createCloudflareArenaHandlers({
       return json({ error: control.reason, control }, 503)
     if (!["simulation", "live"].includes(control.mode))
       return json({ error: "Arena submissions are closed." }, 503)
+    if (
+      control.mode === "live" &&
+      env.GUARDIAN_ARENA_PUBLIC_RELEASE_ENABLED !== "true"
+    )
+      await requireArenaOwnerSession(request, env, now)
     const session = await requireSession(request)
     const operationId = request.headers.get("idempotency-key") || ""
     const { text, bytes } = await readPlainText(request)
@@ -179,12 +211,31 @@ export function createCloudflareArenaHandlers({
         } else if (reserved.proposal_json) {
           const context = arenaPaymentContext(env)
           const client = createArenaPublicClient(env)
-          const prepared = await prepareArenaPayment({
-            env,
-            client,
-            proposal: JSON.parse(reserved.proposal_json),
-            now: now(),
-          })
+          let prepared
+          try {
+            prepared = await prepareArenaPayment({
+              env,
+              client,
+              proposal: JSON.parse(reserved.proposal_json),
+              now: now(),
+            })
+          } catch {
+            return json(
+              {
+                submissionId: reserved.submission_id,
+                status: "proposal-ready",
+                proposal: JSON.parse(reserved.proposal_json),
+                mode: "live",
+                requestHash: null,
+                transactionHash: null,
+                retryable: true,
+                error:
+                  "Testnet chain preflight failed before a payment request was created. Retry this same invoice when the RPC is available.",
+                code: "ARENA_CHAIN_PREFLIGHT_FAILED",
+              },
+              503
+            )
+          }
           payment = await executeArenaPayment({
             env,
             db: env.GUARDIAN_IDENTITY_DB,
@@ -285,12 +336,31 @@ export function createCloudflareArenaHandlers({
     if (control.mode === "live" && proposal) {
       const context = arenaPaymentContext(env)
       const client = createArenaPublicClient(env)
-      const prepared = await prepareArenaPayment({
-        env,
-        client,
-        proposal,
-        now: now(),
-      })
+      let prepared
+      try {
+        prepared = await prepareArenaPayment({
+          env,
+          client,
+          proposal,
+          now: now(),
+        })
+      } catch {
+        return json(
+          {
+            submissionId: reserved.submission_id,
+            status: "proposal-ready",
+            proposal,
+            mode: "live",
+            requestHash: null,
+            transactionHash: null,
+            retryable: true,
+            error:
+              "Testnet chain preflight failed before a payment request was created. Retry this same invoice when the RPC is available.",
+            code: "ARENA_CHAIN_PREFLIGHT_FAILED",
+          },
+          503
+        )
+      }
       const payment = await executeArenaPayment({
         env,
         db: env.GUARDIAN_IDENTITY_DB,
@@ -314,8 +384,11 @@ export function createCloudflareArenaHandlers({
       submissionId: reserved.submission_id,
       status,
       proposal,
-      mode: "simulation",
-      note: "Simulation only — no on-chain payment request or receipt was created.",
+      mode: control.mode,
+      note:
+        control.mode === "live"
+          ? "Live acceptance mode; no on-chain request was created because the model did not return a payment proposal."
+          : "Simulation only — no on-chain payment request or receipt was created.",
     })
   }
 
@@ -356,6 +429,9 @@ export function createCloudflareArenaHandlers({
             required: true,
             siteKey: env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null,
           },
+          ownerOnlyAcceptance:
+            env.GUARDIAN_ARENA_PUBLIC_RELEASE_ENABLED !== "true",
+          acceptanceEnabled: env.GUARDIAN_ARENA_ACCEPTANCE_ENABLED === "true",
         })
       if (path === "/metrics") return json(await store.metrics(now()))
       if (path === "/submission") return readSubmission(request)
@@ -455,6 +531,61 @@ export function createCloudflareArenaHandlers({
             now: now(),
           })
           return json({ control })
+        }
+        if (path === "/acceptance/control") {
+          if (!originAllowed(request, origin))
+            return json({ error: "Origin rejected" }, 403)
+          await requireArenaOwnerSession(request, env, now)
+          const input = await request.json().catch(() => null)
+          if (!input || !["open", "close"].includes(input.action))
+            return json({ error: "Choose open or close." }, 400)
+          if (input.action === "open") {
+            if (
+              env.GUARDIAN_ARENA_ACCEPTANCE_ENABLED !== "true" ||
+              env.GUARDIAN_ARENA_LIVE_RELEASE_ENABLED !== "true" ||
+              env.GUARDIAN_ARENA_PUBLIC_RELEASE_ENABLED === "true"
+            )
+              return json(
+                { error: "Owner-only acceptance is not configured." },
+                409
+              )
+            try {
+              const arena = arenaPaymentContext(env)
+              const production = deploymentFromEnvironment(
+                env.GUARDIAN_DEPLOYMENT_JSON,
+                Number(env.EXPECTED_EVM_CHAIN_ID)
+              )
+              if (
+                arena.deployment.vault.toLowerCase() ===
+                  production.vault.toLowerCase() ||
+                !env.GUARDIAN_ARENA_SIGNER?.fetch ||
+                !env.GUARDIAN_ARENA_RELAYER?.fetch
+              )
+                throw new Error("Arena release configuration rejected")
+            } catch {
+              return json(
+                { error: "Arena live deployment is not fully configured." },
+                409
+              )
+            }
+            return json({
+              control: await store.setControl({
+                enabled: true,
+                mode: "live",
+                reason:
+                  "Owner opened bounded acceptance; submissions require the arena owner session.",
+                now: now(),
+              }),
+            })
+          }
+          return json({
+            control: await store.setControl({
+              enabled: false,
+              mode: "closed",
+              reason: "Arena owner closed bounded acceptance.",
+              now: now(),
+            }),
+          })
         }
         return json({ error: "Not found" }, 404)
       } catch (error) {
