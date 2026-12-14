@@ -2,6 +2,8 @@ import {
   authorizeJobRequest,
   callJobsWorker,
   jobError,
+  mergePaymentOperationStatus,
+  paymentOperationForOwner,
 } from "@/server/payments/job-route-auth.mjs"
 
 export const runtime = "nodejs"
@@ -14,8 +16,12 @@ export async function GET(request, { params }) {
     if (!/^[0-9a-f-]{36}$/i.test(jobId))
       return Response.json({ error: "Payment job not found." }, { status: 404 })
     const job = await callJobsWorker({ action: "get", owner, jobId })
-    return job
-      ? Response.json(job, {
+    const operation = job?.paymentOperationId
+      ? await paymentOperationForOwner(job.paymentOperationId, owner)
+      : null
+    const current = mergePaymentOperationStatus(job, operation)
+    return current
+      ? Response.json(current, {
           headers: { "Cache-Control": "no-store, private" },
         })
       : Response.json({ error: "Payment job not found." }, { status: 404 })
@@ -37,6 +43,8 @@ export async function PATCH(request, { params }) {
         { error: "Invalid payment job update." },
         { status: 400 }
       )
+    if (!(await paymentOperationForOwner(body.paymentOperationId, owner)))
+      return Response.json({ error: "Payment job not found." }, { status: 404 })
     const result = await callJobsWorker({
       action: "attach-payment",
       owner,

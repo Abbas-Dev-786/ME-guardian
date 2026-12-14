@@ -1,0 +1,243 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+
+register("./helpers/alias-hooks.mjs", import.meta.url);
+const { authorizeJobRequest, callJobsWorker, jobError } =
+  await import("../web/server/payments/job-route-auth.mjs");
+
+const owner = "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554";
+const stranger = "0x1111111111111111111111111111111111111111";
+const origin = "https://guardian.example";
+const manifest = readFileSync(
+  new URL("../deployments/live-me.json", import.meta.url),
+  "utf8",
+);
+const sessionToken = "a".repeat(43);
+const serviceToken = "s".repeat(48);
+
+function d1(sessions) {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(
+    readFileSync(
+      new URL("../web/migrations/0001_identity.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const [token, address, expiresAt] of sessions)
+    sqlite
+      .prepare(
+        "INSERT INTO owner_sessions (token_hash,address,expires_at,challenge_id,verified_at) VALUES (?,?,?,?,?)",
+      )
+      .run(
+        createHash("sha256").update(token).digest("hex"),
+        address,
+        expiresAt,
+        "c",
+        1,
+      );
+  return {
+    prepare: (sql) => ({
+      bind: (...args) => ({
+        first: async () => sqlite.prepare(sql).get(...args) || null,
+        run: async () => ({
+          meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) },
+        }),
+      }),
+    }),
+  };
+}
+
+// Minimal JSON-RPC node: chain 400 and a vault whose owner() is `chainOwner`.
+async function rpc(chainOwner) {
+  const seen = [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      seen.push(request.headers);
+      const call = JSON.parse(body);
+      const result =
+        call.method === "eth_chainId"
+          ? "0x190"
+          : `0x${"0".repeat(24)}${chainOwner.slice(2).toLowerCase()}`;
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ jsonrpc: "2.0", id: call.id, result }));
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    seen,
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((done) => server.close(done)),
+  };
+}
+
+const tracked = [
+  "GUARDIAN_RUNTIME",
+  "GUARDIAN_PROFILE",
+  "EXPECTED_EVM_CHAIN_ID",
+  "CONFIRMATIONS",
+  "EVM_RPC_URL",
+  "GUARDIAN_ORIGIN",
+  "ME_ID_NETWORK",
+  "ME_ID_LAYER",
+];
+
+async function hosted(
+  { sessions, chainOwner = owner, cloudflareEnv = {} },
+  run,
+) {
+  const node = await rpc(chainOwner);
+  const saved = Object.fromEntries(tracked.map((k) => [k, process.env[k]]));
+  Object.assign(process.env, {
+    GUARDIAN_RUNTIME: "cloudflare",
+    GUARDIAN_PROFILE: "live-me",
+    EXPECTED_EVM_CHAIN_ID: "400",
+    CONFIRMATIONS: "1",
+    EVM_RPC_URL: node.url,
+    GUARDIAN_ORIGIN: origin,
+    ME_ID_NETWORK: "testnet",
+    ME_ID_LAYER: "hub",
+  });
+  globalThis.__cloudflareEnv = {
+    GUARDIAN_IDENTITY_DB: d1(sessions),
+    GUARDIAN_EXPECTED_OWNER: owner,
+    GUARDIAN_DEPLOYMENT_JSON: manifest,
+    GUARDIAN_JOBS_SERVICE_TOKEN: serviceToken,
+    ...cloudflareEnv,
+  };
+  try {
+    return await run(node);
+  } finally {
+    for (const key of tracked) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    delete globalThis.__cloudflareEnv;
+    await node.close();
+  }
+}
+
+function request({ cookie = `guardian_session=${sessionToken}`, write } = {}) {
+  const headers = { host: new URL(origin).host };
+  if (cookie) headers.cookie = cookie;
+  if (write) headers.origin = write;
+  return new Request(`${origin}/api/owner/payment-jobs`, { headers });
+}
+
+const live = [[sessionToken, owner, Date.now() + 60_000]];
+
+test("hosted authorization accepts the owner session and verifies the vault owner on chain", async () => {
+  await hosted({ sessions: live }, async (node) => {
+    const result = await authorizeJobRequest(request({ write: origin }), {
+      write: true,
+    });
+    assert.equal(result.owner, owner);
+    assert.equal(result.deployment.vault, JSON.parse(manifest).vault);
+    assert.ok(node.seen.length >= 2);
+    for (const headers of node.seen) {
+      assert.equal(headers.accept, "application/json");
+      assert.match(headers["user-agent"], /GuardianVerifier/);
+    }
+  });
+});
+
+test("hosted authorization rejects missing, unknown, expired and foreign sessions", async () => {
+  const cases = [
+    [live, { cookie: "" }],
+    [[], {}],
+    [[[sessionToken, owner, Date.now() - 1]], {}],
+    [[[sessionToken, stranger, Date.now() + 60_000]], {}],
+  ];
+  for (const [sessions, options] of cases)
+    await hosted({ sessions }, async () => {
+      await assert.rejects(
+        authorizeJobRequest(request(options)),
+        (error) => error.status === 401,
+      );
+    });
+});
+
+test("hosted authorization rejects a wrong origin and a vault owned by someone else", async () => {
+  await hosted({ sessions: live }, async () => {
+    await assert.rejects(
+      authorizeJobRequest(request({ write: "https://evil.example" }), {
+        write: true,
+      }),
+      (error) => error.status === 403,
+    );
+  });
+  await hosted({ sessions: live, chainOwner: stranger }, async () => {
+    await assert.rejects(
+      authorizeJobRequest(request()),
+      (error) => error.status === 401,
+    );
+  });
+});
+
+test("a missing hosted deployment manifest fails without leaking internals", async () => {
+  await hosted(
+    { sessions: live, cloudflareEnv: { GUARDIAN_DEPLOYMENT_JSON: "" } },
+    async () => {
+      const failure = await authorizeJobRequest(request()).then(
+        () => assert.fail("expected failure"),
+        (error) => error,
+      );
+      assert.equal(failure.status, undefined);
+      const response = jobError(failure);
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), {
+        error: "Payment jobs unavailable.",
+      });
+    },
+  );
+});
+
+test("hosted jobs calls go through the service binding with the bearer token", async () => {
+  const calls = [];
+  const binding = {
+    async fetch(url, init) {
+      calls.push({ url, init });
+      return Response.json({ jobId: "j1", status: "queued" });
+    },
+  };
+  await hosted(
+    { sessions: [], cloudflareEnv: { GUARDIAN_JOBS: binding } },
+    async () => {
+      const result = await callJobsWorker({ action: "get" });
+      assert.equal(result.jobId, "j1");
+      assert.equal(calls[0].url, "https://jobs/jobs");
+      assert.equal(
+        calls[0].init.headers.authorization,
+        `Bearer ${serviceToken}`,
+      );
+    },
+  );
+  await hosted(
+    {
+      sessions: [],
+      cloudflareEnv: {
+        GUARDIAN_JOBS: {
+          fetch: async () =>
+            Response.json({ error: "conflict" }, { status: 409 }),
+        },
+      },
+    },
+    async () => {
+      const failure = await callJobsWorker({ action: "get" }).then(
+        () => assert.fail("expected failure"),
+        (error) => error,
+      );
+      const response = jobError(failure);
+      assert.equal(response.status, 409);
+    },
+  );
+  await hosted({ sessions: [] }, async () => {
+    await assert.rejects(callJobsWorker({ action: "get" }), /not configured/);
+  });
+});

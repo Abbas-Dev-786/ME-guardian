@@ -16,7 +16,7 @@ Prepare public settings with `node scripts/prepare-cloudflare-public-config.mjs`
 
 ## Hosted model jobs
 
-The private `guardian-payment-jobs` Worker (`web/cloudflare/payment-jobs-wrangler.jsonc`) runs model proposals for the owner console. The app reaches it only through its `GUARDIAN_JOBS` service binding; the Worker has no public route. It stores jobs in the shared D1 database, so apply migration `0005_payment_jobs.sql` before deploying it.
+The private `guardian-payment-jobs` Worker (`web/cloudflare/payment-jobs-wrangler.jsonc`) runs model proposals for the owner console. The app reaches it only through its `GUARDIAN_JOBS` service binding; the Worker has no public route. It stores jobs in the isolated `guardian-jobs` D1 database using `web/migrations-jobs/0001_payment_jobs.sql`. The app reads current payment status from `guardian-identity` and overlays it when returning a job; the jobs Worker has no binding to `guardian-identity`. Migration `0011_isolate_payment_jobs.sql` removes the legacy table from `guardian-identity` after its rows have been copied and verified in `guardian-jobs`.
 
 | Worker                  | Secret                        | Purpose                                                      |
 | ----------------------- | ----------------------------- | ------------------------------------------------------------ |

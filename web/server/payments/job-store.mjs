@@ -185,7 +185,7 @@ export function openJobStore(db) {
       jobId,
       owner,
       status,
-      { proposal, paymentOperationId, errorCode, result } = {}
+      { proposal, paymentOperationId, errorCode, result, leaseAt } = {}
     ) {
       const allowed = new Set([
         "queued",
@@ -214,13 +214,15 @@ export function openJobStore(db) {
         "failed",
       ])
       if (!allowed.has(status)) throw new Error("Invalid payment job status")
+      const leaseGuard =
+        leaseAt === undefined ? "" : " AND status='processing' AND updated_at=?"
       const updateResult = db
         .prepare(
           `UPDATE payment_jobs SET status=?,
         proposal_json=COALESCE(?,proposal_json),
         result_json=COALESCE(?,result_json),
         payment_operation_id=COALESCE(?,payment_operation_id),
-        error_code=?,updated_at=? WHERE job_id=? AND owner_address=?`
+        error_code=?,updated_at=? WHERE job_id=? AND owner_address=?${leaseGuard}`
         )
         .run(
           status,
@@ -230,7 +232,8 @@ export function openJobStore(db) {
           errorCode || null,
           Date.now(),
           jobId,
-          getAddress(owner).toLowerCase()
+          getAddress(owner).toLowerCase(),
+          ...(leaseAt === undefined ? [] : [leaseAt])
         )
       return Number(updateResult.changes) === 1
     },

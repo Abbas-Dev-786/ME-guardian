@@ -2,6 +2,8 @@ import {
   authorizeJobRequest,
   callJobsWorker,
   jobError,
+  mergePaymentOperationStatus,
+  paymentOperationForOwner,
 } from "@/server/payments/job-route-auth.mjs"
 import {
   MAX_INVOICE_DOCUMENT_CHARACTERS,
@@ -100,7 +102,10 @@ export async function POST(request) {
       operationId: input.operationId.toLowerCase(),
       proposalInput,
     })
-    return response(job, 200)
+    const operation = job?.paymentOperationId
+      ? await paymentOperationForOwner(job.paymentOperationId, owner)
+      : null
+    return response(mergePaymentOperationStatus(job, operation), 200)
   } catch (error) {
     return jobError(error)
   }

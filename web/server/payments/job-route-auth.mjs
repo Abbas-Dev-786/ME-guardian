@@ -18,11 +18,53 @@ function openDatabase() {
 }
 
 const cloudflareRuntime = () => process.env.GUARDIAN_RUNTIME === "cloudflare"
+const paymentStatuses = new Set([
+  "queued",
+  "processing",
+  "signing-requested",
+  "signed",
+  "relaying",
+  "submission-unknown",
+  "submitted",
+  "confirming",
+  "confirmed-executed",
+  "confirmed-denied",
+  "reverted",
+  "replaced",
+  "dropped",
+  "orphaned",
+  "ambiguous",
+  "unavailable",
+  "failed",
+])
 
 async function openSessionStore() {
   if (!cloudflareRuntime()) return { ...openDatabase(), env: process.env }
   const state = await openOwnerState()
   return { root: null, db: state.db, env: state.env }
+}
+
+export async function paymentOperationForOwner(operationId, owner) {
+  const { db } = await openSessionStore()
+  try {
+    return await db
+      .prepare(
+        "SELECT status FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId, getAddress(owner).toLowerCase())
+  } finally {
+    db.close()
+  }
+}
+
+export function mergePaymentOperationStatus(job, operation) {
+  if (!job || !operation) return job
+  return {
+    ...job,
+    status: paymentStatuses.has(operation.status)
+      ? operation.status
+      : "submitted",
+  }
 }
 
 export async function authorizeJobRequest(request, { write = false } = {}) {
@@ -63,12 +105,14 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
       transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
+        fetchOptions: cloudflareRuntime()
+          ? {
+              headers: {
+                accept: "application/json",
+                "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+              },
+            }
+          : undefined,
         timeout: 15000,
         retryCount: 1,
       }),

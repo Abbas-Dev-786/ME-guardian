@@ -8,10 +8,10 @@
   "preview_urls": false,
   "d1_databases": [
     {
-      "binding": "GUARDIAN_IDENTITY_DB",
-      "database_name": "guardian-identity",
-      "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
-      "migrations_dir": "../migrations",
+      "binding": "GUARDIAN_JOBS_DB",
+      "database_name": "guardian-jobs",
+      "database_id": "5fd2528d-3fdc-4006-bf57-b187ac37234e",
+      "migrations_dir": "../migrations-jobs",
     },
   ],
 }

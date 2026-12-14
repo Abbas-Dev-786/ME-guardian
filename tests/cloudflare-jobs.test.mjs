@@ -22,13 +22,12 @@ const proposalInput = {
 
 function d1() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0003_payment_operations.sql", "0005_payment_jobs.sql"])
-    sqlite.exec(
-      readFileSync(
-        new URL(`../web/migrations/${file}`, import.meta.url),
-        "utf8",
-      ),
-    );
+  sqlite.exec(
+    readFileSync(
+      new URL("../web/migrations-jobs/0001_payment_jobs.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   return {
     sqlite,
     prepare(sql) {
@@ -58,7 +57,7 @@ function env(db, overrides = {}) {
     EXPECTED_EVM_CHAIN_ID: "400",
     GUARDIAN_EXPECTED_OWNER: owner,
     GUARDIAN_DEPLOYMENT_JSON: manifest,
-    GUARDIAN_IDENTITY_DB: db,
+    GUARDIAN_JOBS_DB: db,
     GROQ_API_KEY: "test-key",
     GUARDIAN_MODEL_ID: "openai/gpt-oss-20b",
     ...overrides,
@@ -118,7 +117,7 @@ test("D1 job store leases a job once and reclaims it after the lease", async () 
   await assert.rejects(store.update(job.jobId, owner, "not-a-status"));
 });
 
-test("D1 job store follows the linked canonical payment operation", async () => {
+test("D1 job store links payment operations without reading payment state", async () => {
   const db = d1();
   const store = openD1JobStore(db);
   const job = await store.create({
@@ -131,22 +130,10 @@ test("D1 job store follows the linked canonical payment operation", async () => 
   const operationId = "00000000-0000-4000-8000-000000000003";
   assert.equal(
     await store.attachPaymentOperation(job.jobId, owner, operationId),
-    false,
-  );
-  db.sqlite
-    .prepare(
-      "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?)",
-    )
-    .run(operationId, owner.toLowerCase(), "h", "signed", 1, 1);
-  assert.equal(
-    await store.attachPaymentOperation(job.jobId, owner, operationId),
     true,
   );
-  db.sqlite
-    .prepare("UPDATE payment_operations SET status=? WHERE operation_id=?")
-    .run("confirmed-executed", operationId);
   const read = await store.get({ jobId: job.jobId, owner });
-  assert.equal(read.status, "confirmed-executed");
+  assert.equal(read.status, "queued");
   assert.equal(read.paymentOperationId, operationId);
 });
 
@@ -288,4 +275,61 @@ test("jobs worker reports configuration errors as unavailable and limits bytes",
     body: JSON.stringify(oversized),
   });
   assert.equal((await worker.fetch(request, env(db))).status, 413);
+});
+
+test("a completed job can be re-read without a model key but a new one cannot", async () => {
+  let calls = 0;
+  const worker = createJobsWorker({
+    propose: async () => {
+      calls += 1;
+      return { kind: "refused" };
+    },
+  });
+  const db = d1();
+  const done = await (
+    await worker.fetch(post(createBody("op-9")), env(db))
+  ).json();
+  assert.equal(done.status, "refused");
+  const keyless = env(db, { GROQ_API_KEY: "" });
+  const retry = await worker.fetch(post(createBody("op-9")), keyless);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).jobId, done.jobId);
+  assert.equal(
+    (await worker.fetch(post(createBody("op-10")), keyless)).status,
+    503,
+  );
+  assert.equal(calls, 1);
+});
+
+test("a claimer that lost its lease cannot overwrite the new holder's result", async () => {
+  const store = openD1JobStore(d1());
+  const job = await store.create({
+    owner,
+    chainId: 400,
+    vault,
+    operationId: "lease-1",
+    input: proposalInput,
+  });
+  const first = 1_000_000;
+  const second = first + 121_000;
+  assert.equal(await store.claim(job.jobId, owner, { now: first }), true);
+  // The first model call stalls past the lease, so a second claimer takes over.
+  assert.equal(await store.claim(job.jobId, owner, { now: second }), true);
+  assert.equal(
+    await store.update(job.jobId, owner, "refused", { leaseAt: first }),
+    false,
+  );
+  assert.equal(
+    await store.update(job.jobId, owner, "proposal-ready", { leaseAt: second }),
+    true,
+  );
+  // The stale claimer still cannot write after the job has left processing.
+  assert.equal(
+    await store.update(job.jobId, owner, "failed", { leaseAt: second }),
+    false,
+  );
+  assert.equal(
+    (await store.get({ jobId: job.jobId, owner })).status,
+    "proposal-ready",
+  );
 });

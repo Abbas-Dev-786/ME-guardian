@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { getAddress } from "viem"
 
 // D1 counterpart of job-store.mjs with the same idempotency, lease and status
-// rules. The table comes from migrations/0005_payment_jobs.sql.
+// rules. It uses the isolated jobs database migration.
 const digest = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex")
 
@@ -56,26 +56,6 @@ export function openD1JobStore(binding) {
 
   async function get({ jobId, owner }) {
     const normalizedOwner = getAddress(owner).toLowerCase()
-    // One statement copies the linked payment status, so overlapping polls
-    // cannot write an older status after a newer one.
-    await run(
-      `UPDATE payment_jobs SET
-        status=(SELECT CASE WHEN o.status IN (${[...paymentStatuses]
-          .map(() => "?")
-          .join(",")}) THEN o.status ELSE 'submitted' END
-          FROM payment_operations o
-          WHERE o.operation_id=payment_jobs.payment_operation_id
-            AND o.owner_address=payment_jobs.owner_address),
-        updated_at=?
-      WHERE job_id=? AND owner_address=? AND payment_operation_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM payment_operations o
-          WHERE o.operation_id=payment_jobs.payment_operation_id
-            AND o.owner_address=payment_jobs.owner_address)`,
-      ...paymentStatuses,
-      Date.now(),
-      jobId,
-      normalizedOwner
-    )
     const row = await first(
       "SELECT * FROM payment_jobs WHERE job_id=? AND owner_address=?",
       jobId,
@@ -132,14 +112,20 @@ export function openD1JobStore(binding) {
       return view(row)
     },
     get,
+    // Read-only lookup by idempotency key. Never creates a row.
+    async find({ owner, chainId, vault, operationId }) {
+      const row = await first(
+        `SELECT * FROM payment_jobs WHERE owner_address=? AND chain_id=?
+          AND vault_address=? AND operation_id=?`,
+        getAddress(owner).toLowerCase(),
+        chainId,
+        getAddress(vault).toLowerCase(),
+        operationId
+      )
+      return row ? view(row) : null
+    },
     async attachPaymentOperation(jobId, owner, paymentOperationId) {
       const normalizedOwner = getAddress(owner).toLowerCase()
-      const operation = await first(
-        "SELECT status FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        paymentOperationId,
-        normalizedOwner
-      )
-      if (!operation) return false
       const job = await first(
         "SELECT job_id FROM payment_jobs WHERE job_id=? AND owner_address=?",
         jobId,
@@ -147,10 +133,9 @@ export function openD1JobStore(binding) {
       )
       if (!job) return false
       await run(
-        `UPDATE payment_jobs SET payment_operation_id=?,status=?,updated_at=?
+        `UPDATE payment_jobs SET payment_operation_id=?,updated_at=?
           WHERE job_id=? AND owner_address=?`,
         paymentOperationId,
-        operation.status || "submitted",
         Date.now(),
         jobId,
         normalizedOwner
@@ -174,17 +159,20 @@ export function openD1JobStore(binding) {
       jobId,
       owner,
       status,
-      { proposal, paymentOperationId, errorCode, result } = {}
+      { proposal, paymentOperationId, errorCode, result, leaseAt } = {}
     ) {
       if (!jobStatuses.has(status))
         throw new Error("Invalid payment job status")
+      // With leaseAt, only the claimer that still holds the lease may write.
+      const leaseGuard =
+        leaseAt === undefined ? "" : " AND status='processing' AND updated_at=?"
       return (
         (await run(
           `UPDATE payment_jobs SET status=?,
             proposal_json=COALESCE(?,proposal_json),
             result_json=COALESCE(?,result_json),
             payment_operation_id=COALESCE(?,payment_operation_id),
-            error_code=?,updated_at=? WHERE job_id=? AND owner_address=?`,
+            error_code=?,updated_at=? WHERE job_id=? AND owner_address=?${leaseGuard}`,
           status,
           proposal ? JSON.stringify(proposal) : null,
           result ? JSON.stringify(result) : null,
@@ -192,7 +180,8 @@ export function openD1JobStore(binding) {
           errorCode || null,
           Date.now(),
           jobId,
-          getAddress(owner).toLowerCase()
+          getAddress(owner).toLowerCase(),
+          ...(leaseAt === undefined ? [] : [leaseAt])
         )) === 1
       )
     },

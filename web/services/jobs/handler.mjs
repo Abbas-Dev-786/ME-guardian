@@ -38,7 +38,8 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
       operationId: input.operationId,
       input: input.proposalInput,
     })
-    if (job.status !== "queued" || !(await jobs.claim(job.jobId, input.owner)))
+    const claimedAt = Date.now()
+    if (!(await jobs.claim(job.jobId, input.owner, { now: claimedAt })))
       return await jobs.get({ jobId: job.jobId, owner: input.owner })
     try {
       const result = await propose(input.proposalInput)
@@ -51,7 +52,8 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
         provider_rate_limited: "provider-rate-limited",
         provider_unavailable: "provider-unavailable",
       }[result.kind]
-      await jobs.update(job.jobId, input.owner, status, {
+      // A write that lost its lease (another claimer took over) is dropped.
+      const written = await jobs.update(job.jobId, input.owner, status, {
         proposal: result.kind === "proposal" ? result.proposal : undefined,
         errorCode:
           result.kind === "provider_rate_limited"
@@ -60,14 +62,14 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
               ? "request-too-large"
               : undefined,
         result,
+        leaseAt: claimedAt,
       })
-      return {
-        ...(await jobs.get({ jobId: job.jobId, owner: input.owner })),
-        model: result,
-      }
+      const current = await jobs.get({ jobId: job.jobId, owner: input.owner })
+      return written ? { ...current, model: result } : current
     } catch {
       await jobs.update(job.jobId, input.owner, "failed", {
         errorCode: "processing-failed",
+        leaseAt: claimedAt,
       })
       return await jobs.get({ jobId: job.jobId, owner: input.owner })
     }

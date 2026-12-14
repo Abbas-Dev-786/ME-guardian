@@ -6,16 +6,17 @@ import { authorizedPaymentWorkerRequest } from "./payment-worker-auth.mjs"
 
 const MAX_BODY_BYTES = 90000
 
-// Private Worker: reachable only through the app's service binding. It holds
-// the Groq key and never receives chain keys. Authority checks use public
-// configuration only, so proposals stay available during an RPC outage.
+// Private Worker: reachable only through the app's service binding. Its D1
+// binding contains proposal jobs only; it cannot read owner or payment state.
+// Authority checks use public configuration, so proposals stay available
+// during an RPC outage.
 export function jobsWorkerContext(env) {
   const chainId = Number(env.EXPECTED_EVM_CHAIN_ID)
   if (
     !Number.isSafeInteger(chainId) ||
     !env.GUARDIAN_EXPECTED_OWNER ||
     !env.GUARDIAN_DEPLOYMENT_JSON ||
-    !env.GUARDIAN_IDENTITY_DB
+    !env.GUARDIAN_JOBS_DB
   )
     throw new Error("Jobs worker configuration is incomplete")
   return {
@@ -108,7 +109,7 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
       let context, jobs
       try {
         context = jobsWorkerContext(env)
-        jobs = openD1JobStore(env.GUARDIAN_IDENTITY_DB)
+        jobs = openD1JobStore(env.GUARDIAN_JOBS_DB)
       } catch {
         return Response.json(
           { error: "jobs operation could not be completed" },
@@ -120,11 +121,23 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
         if (bytes.byteLength > MAX_BODY_BYTES)
           return Response.json({ error: "Request too large" }, { status: 413 })
         const input = JSON.parse(new TextDecoder().decode(bytes))
-        if (input?.action === "create" && !env.GROQ_API_KEY)
-          return Response.json(
-            { error: "jobs operation could not be completed" },
-            { status: 503 }
-          )
+        if (input?.action === "create" && !env.GROQ_API_KEY) {
+          // Without a model key, only a retry of a job that already left the
+          // queue can be answered. Anything else needs the model.
+          const existing = await jobs
+            .find({
+              owner: input.owner,
+              chainId: input.chainId,
+              vault: input.vault,
+              operationId: input.operationId,
+            })
+            .catch(() => null)
+          if (!existing || existing.status === "queued")
+            return Response.json(
+              { error: "jobs operation could not be completed" },
+              { status: 503 }
+            )
+        }
         exposeModelSettings(env)
         const handler = createJobsHandler({ context, jobs, propose })
         const result = await handler(input)
