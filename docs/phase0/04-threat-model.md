@@ -1,0 +1,41 @@
+# Phase 0 threat model
+
+Scope: the first multi-user release, which runs on chain 400 with native MEC
+and test funds only. Each threat names the control and the test that proves it.
+The tests are written in the phase named.
+
+## Assets
+
+- Vault funds, each controlled on chain by its owner and agent mandate.
+- Each tenant's private data: identity evidence, supplier signatures, model
+  proposals and payment history.
+- The registry admin (2-of-3 Safe), the issuer key, the shared relayer key and
+  gas balance, and the legacy agent key.
+- Availability of the shared relayer and the ME ID lookup budget.
+
+## Threats
+
+| # | Threat | Control | Proof (phase) |
+| --- | --- | --- | --- |
+| T1 | Tenant A reads or changes tenant B's data through an API by sending B's vault, operation or job ID | The route resolves the vault from server state plus an on-chain `owner()` check; every query is scoped by `(chain_id, vault_address)` and the owner | Cross-tenant negative tests on every owner route and Worker (2) |
+| T2 | **Confused-deputy signer:** an authorized request makes the hosted signer sign for another vault | The signer reads vault and agent from the stored operation and checks the vault, the mandate's vault and the signer address against chain at the prepared block (this check exists today). New tenants use external signers, so the hosted signer never holds their keys | Signer test with a forged operation row pointing at another vault (2, 3) |
+| T3 | Confused-deputy relayer: the relayer submits a request built for another tenant | The relayer only submits the stored signed intent. The vault checks the signature, mandate and owner on chain, so a mis-routed intent can only be denied. Gas is charged to the stored vault's ledger | Relay test with a mismatched operation (3) |
+| T4 | One tenant blocks the others on the shared relayer nonce | Per-tenant gas budget reserved before the nonce; a stuck transaction is cancelled 120 s after the intent deadline (D4) | Stuck-nonce test on Anvil: a second tenant pays within the timeout (3) |
+| T5 | Fake vault announcement: someone makes a vault look like it belongs to a victim | The factory sets `owner = msg.sender`. The app accepts only `VaultCreated` events from the pinned factory, with matching on-chain `owner()`, an approved registry set and the pinned creation-code hash | Factory and indexer tests with a look-alike factory and foreign events (1) |
+| T6 | Lookalike or unknown vault code | Factory trust (D5): the code hash is pinned in the factory constructor and the manifest | Tampered creation code rejected (shown by the Phase 0 probe; repeated in 1) |
+| T7 | A registry admin abuses or loses the key: a mass quarantine or a rogue issuer | The 2-of-3 Safe admin held by independent operators, none of them a tenant, issuer or relayer holder; the incident procedure is in `05` | Safe probe: single-operator call and 1-of-3 refused (done on Anvil); live verification on chain 400 (0) |
+| T8 | Issuer key stolen from the web app, used to mint ME ID claims for any wallet | The issuer key moves into the isolated identity Worker; the web app holds no issuer key | Config test that the web environment has no issuer key (2) |
+| T9 | ME ID lookup cost exhausted by one wallet | Per-wallet lookup budget (`identity_lookup_budget`) plus a global cap | Rate-limit test with two wallets (2) |
+| T10 | Duplicate or concurrent submission causes a double payment | The operation ID is idempotent per owner; guarded D1 updates have one winner; vault nonces are single-use | Existing concurrency tests on D1, extended to per-vault scope (2) |
+| T11 | An agent enrolled directly on chain, outside the app, adds a second active mandate | The app enumerates every mandate from `AgentRegistered` logs, shows them, and blocks app-managed signing until extras are revoked. It cannot stop direct contract calls, and says so | Direct-enrollment test (3) |
+| T12 | The verifier shows a decision under the wrong tenant | The verifier resolves the vault from the receipt log and checks it against factory events | Verifier test with a receipt from a non-factory vault (2) |
+| T13 | Private data leaks in public records or logs | Public views drop `private_evidence`, signatures and proposal text; routes return generic errors (as today) | Existing privacy assertions, extended per tenant (2) |
+| T14 | Arena state or keys mix with tenant state | The arena keeps its own Workers, keys and singleton tables, and its production-deployment guard | `tests/arena-isolation.test.mjs` unchanged and passing (every phase) |
+| T15 | Local operator state leaks: generated role keys in `.guardian/d1-state` | The operator database is local only, its token is held only by operator scripts, and the directory is gitignored and kept out of backups and evidence (Phase 0a) | Done: `gate_private_state` is isolated in the operator database |
+
+## Accepted risks for v1
+
+- A shared relayer can still block other tenants for up to about 12 minutes per stuck transaction (T4).
+- Direct contract calls can bypass the app's one-mandate rule (T11). The vault's caps still bound the loss.
+- Registry quarantine is global: one quarantine suspends every tenant enrolled under that issuer epoch (T7).
+- Cloudflare D1 tokens are account-wide, so isolation between staging and production depends on separate accounts (D8).
