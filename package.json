@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@openzeppelin/contracts": "5.4.0",
-    "forge-std": "file:vendor/forge-std-1.17.0-b013eff.tgz"
+    "forge-std": "file:vendor/forge-std-1.17.0-b013eff.tgz",
+    "wrangler": "4.170.0"
   }
 }
