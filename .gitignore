@@ -16,3 +16,6 @@ web/cloudflare/.wrangler/
 web/cloudflare/.open-next/
 # Wrangler local secrets
 .dev.vars*
+# solidity-auditor skill scan output and temporary bundles
+.solidity-auditor/
+.audit-*/

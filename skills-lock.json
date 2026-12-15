@@ -6,6 +6,34 @@
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
       "sourceType": "github"
+    },
+    "security-review": {
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "computedHash": "4af8c6b37142b46cbbca40d5f5e6c505699b8785486a7306faf1b79dcce7ff47",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "getsentry/skills",
+      "sourceType": "github"
+    },
+    "solidity-auditor": {
+      "commit": "904128926e167c0707864b6a255c2dcbd65bb6e6",
+      "computedHash": "91de5125d0d1dab80e49511c146cf185a68af8d4f9a3c22b4c2dc06890a36225",
+      "skillPath": "solidity-auditor/SKILL.md",
+      "source": "pashov/skills",
+      "sourceType": "github"
+    },
+    "solidity-security": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "38d17019e74718c467df0db165ee3b912b6513a9b6e3559747a0ee4275e16cc8",
+      "skillPath": "plugins/blockchain-web3/skills/solidity-security/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "workers-best-practices": {
+      "commit": "8ebf273daf72906e3f9b2cef5ec3c3e3e3fe7d96",
+      "computedHash": "c08ae4848ec2879deb708a7102c011b4303fd4355f9f7e312df96de89cc4639f",
+      "skillPath": "skills/workers-best-practices/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     }
   },
   "version": 2
