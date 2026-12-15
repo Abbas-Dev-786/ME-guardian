@@ -1,6 +1,5 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { join } from "node:path"
 import {
   createPublicClient,
   decodeEventLog,
@@ -54,14 +53,9 @@ export async function GET(request) {
         { error: "A transaction hash is required" },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       )
-    const manifest =
-      state.env.GUARDIAN_DEPLOYMENT_JSON ||
-      (await import("node:fs/promises").then(({ readFile }) =>
-        readFile(
-          join(state.root, "deployments", `${config.profile}.json`),
-          "utf8"
-        )
-      ))
+    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
+    const manifest = state.env.GUARDIAN_DEPLOYMENT_JSON
+    if (!manifest) throw new Error("Deployment configuration is unavailable")
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
       transport: http(config.rpcUrl, {

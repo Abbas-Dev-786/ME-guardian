@@ -1,22 +1,12 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
-import { basename, dirname, join } from "node:path"
 import { createPublicClient, getAddress, http } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
-import { openPaymentDatabase } from "@/server/payments/storage.mjs"
-import { callWorker } from "@/server/payments/worker-http.mjs"
 import { callJobsBinding } from "@/server/payments/jobs-binding.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
-import { isHostedRuntime, usesD1 } from "@/server/runtime-env.mjs"
-
-function openDatabase() {
-  const cwd = process.cwd()
-  const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
-  return { root, db: openPaymentDatabase(root).db }
-}
+import { isHostedRuntime } from "@/server/runtime-env.mjs"
 
 const cloudflareRuntime = () => isHostedRuntime()
 const paymentStatuses = new Set([
@@ -40,9 +30,8 @@ const paymentStatuses = new Set([
 ])
 
 async function openSessionStore() {
-  if (!usesD1()) return { ...openDatabase(), env: process.env }
   const state = await openOwnerState()
-  return { root: null, db: state.db, env: state.env }
+  return { db: state.db, env: state.env }
 }
 
 export async function paymentOperationForOwner(operationId, owner) {
@@ -75,7 +64,7 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
     (write && request.headers.get("origin") !== config.origin)
   )
     throw Object.assign(new Error("Origin rejected"), { status: 403 })
-  const { root, db, env } = await openSessionStore()
+  const { db, env } = await openSessionStore()
   try {
     const token = request.headers
       .get("cookie")
@@ -94,14 +83,8 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
       getAddress(session.address) !== getAddress(expectedOwner)
     )
       throw Object.assign(new Error("Owner session required"), { status: 401 })
-    const manifest =
-      env.GUARDIAN_DEPLOYMENT_JSON ||
-      (root
-        ? await readFile(
-            join(root, "deployments", `${config.profile}.json`),
-            "utf8"
-          )
-        : null)
+    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
+    const manifest = env.GUARDIAN_DEPLOYMENT_JSON
     if (!manifest) throw new Error("Deployment configuration is unavailable")
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
@@ -138,36 +121,7 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
 }
 
 export async function callJobsWorker(payload) {
-  if (usesD1()) return callHostedJobsWorker(payload)
-  let token = process.env.GUARDIAN_JOBS_AUTH_TOKEN
-  let workerUrl = process.env.GUARDIAN_JOBS_URL
-  if (!token) {
-    const cwd = process.cwd()
-    const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
-    try {
-      const settings = await readFile(
-        join(root, ".guardian/web-jobs.env"),
-        "utf8"
-      )
-      for (const line of settings.split(/\r?\n/)) {
-        const tokenMatch = line.match(
-          /^\s*GUARDIAN_JOBS_AUTH_TOKEN\s*=\s*(.*?)\s*$/
-        )
-        const urlMatch = line.match(/^\s*GUARDIAN_JOBS_URL\s*=\s*(.*?)\s*$/)
-        if (tokenMatch) token = tokenMatch[1]
-        if (urlMatch) workerUrl = urlMatch[1]
-      }
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error
-    }
-  }
-  return callWorker(
-    workerUrl || "http://127.0.0.1:4313",
-    token,
-    "/jobs",
-    payload,
-    60000
-  )
+  return callHostedJobsWorker(payload)
 }
 
 async function callHostedJobsWorker(payload) {

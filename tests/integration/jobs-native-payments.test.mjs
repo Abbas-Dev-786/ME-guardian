@@ -448,7 +448,6 @@ test(
         EVM_RPC_URL: rpcUrl,
         CONFIRMATIONS: "1",
         GUARDIAN_ORIGIN: origin,
-        GUARDIAN_LOCAL_BINDINGS: "1",
         GUARDIAN_D1_URL: gatewayUrl,
         GUARDIAN_D1_IDENTITY_TOKEN: d1IdentityToken,
         ME_ID_NETWORK: "testnet",

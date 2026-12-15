@@ -1,13 +1,10 @@
 import { readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import { resolve } from "node:path"
-import { existsSync } from "node:fs"
-import { DatabaseSync } from "node:sqlite"
 import { createPublicClient, http } from "viem"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { readMandate } from "./mandate.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
-import { runtimeEnv, usesD1 } from "../runtime-env.mjs"
+import { runtimeEnv } from "../runtime-env.mjs"
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import identityAbi from "../../shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 
@@ -23,7 +20,7 @@ export async function configuredMandateId() {
           "utf8"
         ))
     )
-    if (usesD1() && manifest.owner) {
+    if (manifest.owner) {
       const env = await runtimeEnv()
       const row = await env.GUARDIAN_IDENTITY_DB.prepare(
         "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
@@ -32,24 +29,6 @@ export async function configuredMandateId() {
         .first()
       if (/^[1-9][0-9]{0,77}$/.test(row?.setting_value || ""))
         return row.setting_value
-      return process.env.GUARDIAN_AGENT_ID
-    }
-    const path =
-      process.env.GUARDIAN_STATE_PATH ||
-      resolve(root, ".guardian", "identity.sqlite")
-    if (manifest.owner && existsSync(/*turbopackIgnore: true*/ path)) {
-      const db = new DatabaseSync(path, { readOnly: true })
-      try {
-        const row = db
-          .prepare(
-            "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
-          )
-          .get(manifest.owner)
-        if (/^[1-9][0-9]{0,77}$/.test(row?.setting_value || ""))
-          return row.setting_value
-      } finally {
-        db.close()
-      }
     }
   } catch {
     // A configured public ID can still be used when the local store is unavailable.
@@ -107,44 +86,19 @@ export async function verifiedMandate(agentId) {
       functionName: "getClaim",
       args: [mandate.claimHash],
     })
-    if (usesD1()) {
-      const env = await runtimeEnv()
-      const row = await env.GUARDIAN_IDENTITY_DB.prepare(
-        "SELECT checked_at FROM identity_observations WHERE lower(address)=lower(?) AND lower(replace(evidence_digest,'0x',''))=lower(?) ORDER BY checked_at DESC LIMIT 1"
-      )
-        .bind(mandate.owner, claim.evidenceDigest.slice(2))
-        .first()
-      if (row)
-        observation = {
-          status: "associated",
-          address: mandate.owner,
-          evidenceDigest: claim.evidenceDigest,
-          checkedAt: row.checked_at,
-        }
-    } else {
-      const statePath =
-        process.env.GUARDIAN_STATE_PATH ||
-        resolve(root, ".guardian", "identity.sqlite")
-      if (existsSync(/*turbopackIgnore: true*/ statePath)) {
-        const db = new DatabaseSync(statePath, { readOnly: true })
-        try {
-          const row = db
-            .prepare(
-              "SELECT checked_at FROM identity_observations WHERE lower(address)=lower(?) AND lower(evidence_digest)=lower(?) ORDER BY checked_at DESC LIMIT 1"
-            )
-            .get(mandate.owner, claim.evidenceDigest.replace(/^0x/, ""))
-          if (row)
-            observation = {
-              status: "associated",
-              address: mandate.owner,
-              evidenceDigest: claim.evidenceDigest,
-              checkedAt: row.checked_at,
-            }
-        } finally {
-          db.close()
-        }
+    const env = await runtimeEnv()
+    const row = await env.GUARDIAN_IDENTITY_DB.prepare(
+      "SELECT checked_at FROM identity_observations WHERE lower(address)=lower(?) AND lower(replace(evidence_digest,'0x',''))=lower(?) ORDER BY checked_at DESC LIMIT 1"
+    )
+      .bind(mandate.owner, claim.evidenceDigest.slice(2))
+      .first()
+    if (row)
+      observation = {
+        status: "associated",
+        address: mandate.owner,
+        evidenceDigest: claim.evidenceDigest,
+        checkedAt: row.checked_at,
       }
-    }
   } catch {
     // Archived or externally supplied evidence remains available as a fallback.
   }

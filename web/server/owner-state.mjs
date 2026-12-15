@@ -1,7 +1,4 @@
-import { mkdirSync } from "node:fs"
-import { basename, dirname, resolve } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-import { runtimeEnv, usesD1 } from "./runtime-env.mjs"
+import { runtimeEnv } from "./runtime-env.mjs"
 
 export function d1OwnerDatabase(binding) {
   return {
@@ -23,32 +20,14 @@ export function d1OwnerDatabase(binding) {
   }
 }
 
+// Owner state lives in the identity D1 database, hosted and local alike.
 export async function openOwnerState() {
-  if (usesD1()) {
-    const env = await runtimeEnv()
-    if (!env.GUARDIAN_IDENTITY_DB) throw new Error("Owner database unavailable")
-    return {
-      db: d1OwnerDatabase(env.GUARDIAN_IDENTITY_DB),
-      env,
-      cloudflare: true,
-    }
-  }
-  const cwd = process.cwd()
-  const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
-  const path =
-    process.env.GUARDIAN_STATE_PATH ||
-    resolve(root, ".guardian", "identity.sqlite")
-  mkdirSync(dirname(path), { recursive: true })
-  const db = new DatabaseSync(path)
-  db.exec("PRAGMA busy_timeout=5000")
-  return { db, root, env: process.env, cloudflare: false }
+  const env = await runtimeEnv()
+  if (!env.GUARDIAN_IDENTITY_DB) throw new Error("Owner database unavailable")
+  return { db: d1OwnerDatabase(env.GUARDIAN_IDENTITY_DB), env }
 }
 
 export async function ownerAgentId(state, owner, fallback) {
-  if (!state.cloudflare) {
-    const { getActiveAgentId } = await import("./owner-settings.mjs")
-    return getActiveAgentId(state.db, owner, fallback)
-  }
   const row = await state.db
     .prepare(
       "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
@@ -58,10 +37,6 @@ export async function ownerAgentId(state, owner, fallback) {
 }
 
 export async function saveOwnerAgentId(state, owner, agentId) {
-  if (!state.cloudflare) {
-    const { setActiveAgentId } = await import("./owner-settings.mjs")
-    return setActiveAgentId(state.db, owner, agentId)
-  }
   await state.db
     .prepare(
       `

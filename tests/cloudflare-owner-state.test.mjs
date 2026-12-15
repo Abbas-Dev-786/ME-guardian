@@ -9,7 +9,7 @@ import { openTestD1 } from "./helpers/d1.mjs";
 
 async function fixture(t) {
   const { db } = await openTestD1(t);
-  return { db, state: { cloudflare: true, db: d1OwnerDatabase(db) } };
+  return { db, state: { db: d1OwnerDatabase(db) } };
 }
 
 test("D1 owner sessions use prepared parameters and enforce expiration", async (t) => {

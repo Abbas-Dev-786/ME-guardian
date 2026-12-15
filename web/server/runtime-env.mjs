@@ -5,15 +5,11 @@ import { createLocalRuntimeEnv } from "./local-runtime.mjs"
 
 let local
 
-// Hosted means the real Cloudflare deployment. Some routes are available only
-// there (the arena) or only locally (the wallet-gate routes), so this stays a
-// separate question from where the database lives.
+// Hosted means the real Cloudflare deployment. Both hosted and local runs use
+// D1; this only decides where the bindings come from, and keeps the routes
+// that exist only hosted (the arena) or only locally (the wallet gate) apart.
 export const isHostedRuntime = () =>
   process.env.GUARDIAN_RUNTIME === "cloudflare"
-
-// Hosted code and local runs with emulated bindings both use D1.
-export const usesD1 = () =>
-  isHostedRuntime() || process.env.GUARDIAN_LOCAL_BINDINGS === "1"
 
 async function localSettings(root) {
   const settings = { ...process.env }
@@ -45,7 +41,7 @@ async function localSettings(root) {
 // reads real Cloudflare bindings; local runs get the emulated ones, so both
 // execute the same application code.
 export async function runtimeEnv() {
-  if (process.env.GUARDIAN_LOCAL_BINDINGS !== "1") {
+  if (isHostedRuntime()) {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare")
     return (await getCloudflareContext({ async: true })).env
   }
