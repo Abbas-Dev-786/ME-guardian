@@ -273,7 +273,7 @@ test(
         args: [1n, 2n],
       });
       assert.equal(used, true);
-      await exerciseCloudflarePayments({
+      await exerciseCloudflarePayments(t, {
         client,
         address,
         chain,

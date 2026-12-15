@@ -1,124 +1,83 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { openJobStore } from "../web/server/payments/job-store.mjs";
+import { openD1JobStore } from "../web/server/payments/cloudflare-job-store.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 
-test("payment jobs return the original record for an identical operation retry", () => {
-  const db = new DatabaseSync(":memory:");
-  const store = openJobStore(db);
+const owner = "0x1111111111111111111111111111111111111111";
+const vault = "0x2222222222222222222222222222222222222222";
+
+async function jobsDb(t) {
+  return (await openTestD1(t, { database: "jobs" })).db;
+}
+
+test("payment jobs return the original record for an identical operation retry", async (t) => {
+  const store = openD1JobStore(await jobsDb(t));
   const input = {
-    owner: "0x1111111111111111111111111111111111111111",
+    owner,
     chainId: 400,
-    vault: "0x2222222222222222222222222222222222222222",
+    vault,
     operationId: "op-1",
     input: { documentText: "invoice" },
   };
-  const first = store.create(input);
-  const retry = store.create(input);
+  const first = await store.create(input);
+  const retry = await store.create(input);
   assert.equal(retry.jobId, first.jobId);
   assert.equal(retry.status, "queued");
-  db.close();
 });
 
-test("payment jobs reject reused operation IDs with changed inputs", () => {
-  const db = new DatabaseSync(":memory:");
-  const store = openJobStore(db);
-  const common = {
-    owner: "0x1111111111111111111111111111111111111111",
-    chainId: 400,
-    vault: "0x2222222222222222222222222222222222222222",
-    operationId: "op-1",
-  };
-  store.create({ ...common, input: { documentText: "invoice A" } });
-  assert.throws(
-    () => store.create({ ...common, input: { documentText: "invoice B" } }),
+test("payment jobs reject reused operation IDs with changed inputs", async (t) => {
+  const store = openD1JobStore(await jobsDb(t));
+  const common = { owner, chainId: 400, vault, operationId: "op-1" };
+  await store.create({ ...common, input: { documentText: "invoice A" } });
+  await assert.rejects(
+    store.create({ ...common, input: { documentText: "invoice B" } }),
     { code: "IDEMPOTENCY_CONFLICT" },
   );
-  db.close();
 });
 
-test("payment jobs allow one retry to reclaim work after a worker restart", () => {
-  const directory = mkdtempSync(join(tmpdir(), "guardian-job-restart-"));
-  const databasePath = join(directory, "jobs.sqlite");
-  let db = new DatabaseSync(databasePath);
-  const store = openJobStore(db);
-  const owner = "0x1111111111111111111111111111111111111111";
-  const job = store.create({
+test("payment jobs allow one retry to reclaim work after a worker restart", async (t) => {
+  const db = await jobsDb(t);
+  const store = openD1JobStore(db);
+  const job = await store.create({
     owner,
     chainId: 400,
-    vault: "0x2222222222222222222222222222222222222222",
+    vault,
     operationId: "restart-op",
     input: { documentText: "invoice" },
   });
   const claimedAt = Date.now();
-
-  assert.equal(store.claim(job.jobId, owner, { now: claimedAt }), true);
-  db.close();
-
-  db = new DatabaseSync(databasePath);
-  const restartedStore = openJobStore(db);
+  assert.equal(await store.claim(job.jobId, owner, { now: claimedAt }), true);
+  // A restarted worker opens a new store over the same durable database.
+  const restartedStore = openD1JobStore(db);
   assert.equal(
-    restartedStore.claim(job.jobId, owner, { now: claimedAt + 1 }),
+    await restartedStore.claim(job.jobId, owner, { now: claimedAt + 1 }),
     false,
   );
   assert.equal(
-    restartedStore.claim(job.jobId, owner, { now: claimedAt + 120_001 }),
+    await restartedStore.claim(job.jobId, owner, { now: claimedAt + 120_001 }),
     true,
   );
   assert.equal(
-    restartedStore.claim(job.jobId, owner, { now: claimedAt + 120_002 }),
+    await restartedStore.claim(job.jobId, owner, { now: claimedAt + 120_002 }),
     false,
   );
-  db.close();
-  rmSync(directory, { recursive: true, force: true });
 });
 
-test("payment job status follows only its owner-scoped canonical operation", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec(`CREATE TABLE payment_operations (
-    operation_id TEXT, owner_address TEXT, status TEXT,
-    PRIMARY KEY(operation_id, owner_address)
-  )`);
-  const store = openJobStore(db);
-  const owner = "0x1111111111111111111111111111111111111111";
-  const job = store.create({
+test("a job is visible only to its owner", async (t) => {
+  const store = openD1JobStore(await jobsDb(t));
+  const job = await store.create({
     owner,
     chainId: 400,
-    vault: "0x2222222222222222222222222222222222222222",
-    operationId: "job-1",
+    vault,
+    operationId: "owner-scope",
     input: { documentText: "invoice" },
   });
+  assert.equal((await store.get({ jobId: job.jobId, owner })).jobId, job.jobId);
   assert.equal(
-    store.attachPaymentOperation(job.jobId, owner, "payment-1"),
-    false,
-  );
-  db.prepare("INSERT INTO payment_operations VALUES (?,?,?)").run(
-    "payment-1",
-    owner.toLowerCase(),
-    "processing",
-  );
-  assert.equal(
-    store.attachPaymentOperation(job.jobId, owner, "payment-1"),
-    true,
-  );
-  assert.equal(store.get({ jobId: job.jobId, owner }).status, "processing");
-  db.prepare("UPDATE payment_operations SET status=? WHERE operation_id=?").run(
-    "confirmed-executed",
-    "payment-1",
-  );
-  assert.equal(
-    store.get({ jobId: job.jobId, owner }).status,
-    "confirmed-executed",
-  );
-  assert.equal(
-    store.get({
+    await store.get({
       jobId: job.jobId,
       owner: "0x3333333333333333333333333333333333333333",
     }),
     null,
   );
-  db.close();
 });

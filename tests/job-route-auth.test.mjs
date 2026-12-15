@@ -4,11 +4,16 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
-import { DatabaseSync } from "node:sqlite";
+import { openTestD1 } from "./helpers/d1.mjs";
 
 register("./helpers/alias-hooks.mjs", import.meta.url);
-const { authorizeJobRequest, callJobsWorker, jobError } =
-  await import("../web/server/payments/job-route-auth.mjs");
+const {
+  authorizeJobRequest,
+  callJobsWorker,
+  jobError,
+  mergePaymentOperationStatus,
+  paymentOperationForOwner,
+} = await import("../web/server/payments/job-route-auth.mjs");
 
 const owner = "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554";
 const stranger = "0x1111111111111111111111111111111111111111";
@@ -20,36 +25,24 @@ const manifest = readFileSync(
 const sessionToken = "a".repeat(43);
 const serviceToken = "s".repeat(48);
 
-function d1(sessions) {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(
-    readFileSync(
-      new URL("../web/migrations/0001_identity.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+async function d1(sessions) {
+  const { db, proxy } = await openTestD1(undefined, {
+    only: ["0001_identity.sql", "0003_payment_operations.sql"],
+  });
   for (const [token, address, expiresAt] of sessions)
-    sqlite
+    await db
       .prepare(
         "INSERT INTO owner_sessions (token_hash,address,expires_at,challenge_id,verified_at) VALUES (?,?,?,?,?)",
       )
-      .run(
+      .bind(
         createHash("sha256").update(token).digest("hex"),
         address,
         expiresAt,
         "c",
         1,
-      );
-  return {
-    prepare: (sql) => ({
-      bind: (...args) => ({
-        first: async () => sqlite.prepare(sql).get(...args) || null,
-        run: async () => ({
-          meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) },
-        }),
-      }),
-    }),
-  };
+      )
+      .run();
+  return { db, dispose: () => proxy.dispose() };
 }
 
 // Minimal JSON-RPC node: chain 400 and a vault whose owner() is `chainOwner`.
@@ -93,6 +86,7 @@ async function hosted(
   run,
 ) {
   const node = await rpc(chainOwner);
+  const store = await d1(sessions);
   const saved = Object.fromEntries(tracked.map((k) => [k, process.env[k]]));
   Object.assign(process.env, {
     GUARDIAN_RUNTIME: "cloudflare",
@@ -105,7 +99,7 @@ async function hosted(
     ME_ID_LAYER: "hub",
   });
   globalThis.__cloudflareEnv = {
-    GUARDIAN_IDENTITY_DB: d1(sessions),
+    GUARDIAN_IDENTITY_DB: store.db,
     GUARDIAN_EXPECTED_OWNER: owner,
     GUARDIAN_DEPLOYMENT_JSON: manifest,
     GUARDIAN_JOBS_SERVICE_TOKEN: serviceToken,
@@ -120,6 +114,7 @@ async function hosted(
     }
     delete globalThis.__cloudflareEnv;
     await node.close();
+    await store.dispose();
   }
 }
 
@@ -239,5 +234,53 @@ test("hosted jobs calls go through the service binding with the bearer token", a
   );
   await hosted({ sessions: [] }, async () => {
     await assert.rejects(callJobsWorker({ action: "get" }), /not configured/);
+  });
+});
+
+test("a job takes its payment status only from the owner's own operation", async () => {
+  await hosted({ sessions: live }, async () => {
+    const db = globalThis.__cloudflareEnv.GUARDIAN_IDENTITY_DB;
+    await db
+      .prepare(
+        "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+      )
+      .bind("pay-1", owner.toLowerCase(), "h", "processing", 1, 1)
+      .run();
+    const job = {
+      jobId: "j1",
+      status: "proposal-ready",
+      paymentOperationId: "pay-1",
+    };
+    const mine = await paymentOperationForOwner("pay-1", owner);
+    assert.equal(mergePaymentOperationStatus(job, mine).status, "processing");
+    await db
+      .prepare("UPDATE payment_operations SET status=? WHERE operation_id=?")
+      .bind("confirmed-executed", "pay-1")
+      .run();
+    assert.equal(
+      mergePaymentOperationStatus(
+        job,
+        await paymentOperationForOwner("pay-1", owner),
+      ).status,
+      "confirmed-executed",
+    );
+    // Another owner cannot see or borrow this operation.
+    assert.equal(await paymentOperationForOwner("pay-1", stranger), null);
+    assert.equal(
+      mergePaymentOperationStatus(job, null).status,
+      "proposal-ready",
+    );
+    // An unknown stored status is never passed through verbatim.
+    await db
+      .prepare("UPDATE payment_operations SET status=? WHERE operation_id=?")
+      .bind("not-a-real-status", "pay-1")
+      .run();
+    assert.equal(
+      mergePaymentOperationStatus(
+        job,
+        await paymentOperationForOwner("pay-1", owner),
+      ).status,
+      "submitted",
+    );
   });
 });

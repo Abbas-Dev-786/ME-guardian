@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { encodeFunctionData, zeroAddress } from "viem";
-import { openPaymentDatabase } from "../web/server/payments/storage.mjs";
+import { d1OwnerDatabase } from "../web/server/owner-state.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 import { reconcileRelayerNonce } from "../web/server/payments/reconcile-submission.mjs";
 import { paymentIntentDigest } from "../web/shared/typed-data.mjs";
 import vaultAbi from "../web/shared/abi/GuardianVault.json" with { type: "json" };
@@ -39,18 +37,19 @@ const originalInput = encodeFunctionData({
   args: [intent, `0x${"11".repeat(65)}`],
 });
 
-async function reconcileWith(transaction) {
-  const root = mkdtempSync(join(tmpdir(), "guardian-reconcile-test-"));
-  const { db, statePath } = openPaymentDatabase(
-    root,
-    join(root, "test.sqlite"),
-  );
-  try {
-    db.prepare(
+// The hosted owner route passes this same D1 adapter to reconcileRelayerNonce.
+async function reconcileWith(t, transaction) {
+  const { db: binding } = await openTestD1(t, {
+    only: ["0003_payment_operations.sql"],
+  });
+  const db = d1OwnerDatabase(binding);
+  await db
+    .prepare(
       `INSERT INTO payment_operations
       (operation_id,owner_address,payload_hash,status,created_at,updated_at,tx_hash,request_hash,prepared_block,relayer_address,relayer_nonce,broadcast_after_block,submission_started_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(
+    )
+    .run(
       operationId,
       owner.toLowerCase(),
       digest,
@@ -65,35 +64,34 @@ async function reconcileWith(transaction) {
       1,
       1,
     );
-    const row = db
-      .prepare("SELECT * FROM payment_operations WHERE operation_id=?")
-      .get(operationId);
-    const block = { hash: blockHash, transactions: [transaction] };
-    const client = {
-      getBlockNumber: async () => 10n,
-      getBlock: async () => block,
-    };
-    const result = await reconcileRelayerNonce({
-      db,
-      row,
-      client,
-      deployment,
-      chainId: 400,
-    });
-    const transactions = db
+  const row = await db
+    .prepare("SELECT * FROM payment_operations WHERE operation_id=?")
+    .get(operationId);
+  const block = { hash: blockHash, transactions: [transaction] };
+  const client = {
+    getBlockNumber: async () => 10n,
+    getBlock: async () => block,
+  };
+  const result = await reconcileRelayerNonce({
+    db,
+    row,
+    client,
+    deployment,
+    chainId: 400,
+  });
+  const transactions = (
+    await binding
       .prepare(
         "SELECT * FROM payment_operation_transactions WHERE operation_id=?",
       )
-      .all(operationId);
-    return { result, transactions, statePath };
-  } finally {
-    db.close();
-    rmSync(root, { recursive: true, force: true });
-  }
+      .bind(operationId)
+      .all()
+  ).results;
+  return { result, transactions };
 }
 
-test("recognizes a mined same-request fee replacement", async () => {
-  const replacement = await reconcileWith({
+test("recognizes a mined same-request fee replacement", async (t) => {
+  const replacement = await reconcileWith(t, {
     hash: replacementHash,
     from: relayer,
     nonce: 7n,
@@ -111,9 +109,9 @@ test("recognizes a mined same-request fee replacement", async () => {
   );
 });
 
-test("recognizes a mined modified payment replacement", async () => {
+test("recognizes a mined modified payment replacement", async (t) => {
   const changedIntent = { ...intent, amount: 51n };
-  const replacement = await reconcileWith({
+  const replacement = await reconcileWith(t, {
     hash: replacementHash,
     from: relayer,
     nonce: 7n,
@@ -135,8 +133,8 @@ test("recognizes a mined modified payment replacement", async () => {
   );
 });
 
-test("recognizes a mined self-send cancellation replacement", async () => {
-  const cancellation = await reconcileWith({
+test("recognizes a mined self-send cancellation replacement", async (t) => {
+  const cancellation = await reconcileWith(t, {
     hash: replacementHash,
     from: relayer,
     nonce: 7n,
