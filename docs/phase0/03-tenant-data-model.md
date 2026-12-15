@@ -130,7 +130,7 @@ must join through the challenge.
 
 ## Retention
 
-| Data | Sensitivity | Proposed rule |
+| Data | Sensitivity | Approved rule |
 | --- | --- | --- |
 | `owner_challenges` | Low | Delete 1 day after `expires_at` |
 | `owner_sessions` | Bearer-token hash | Delete 7 days after `expires_at` |

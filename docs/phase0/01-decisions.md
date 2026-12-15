@@ -1,8 +1,8 @@
 # Phase 0 decision records
 
-Status key: **Decided** means you already approved it (recorded in
-`docs/multi-user-platform-plan.md`). **Proposed** means the value comes from
-measurement and needs your approval before Phase 1 starts.
+Status key: **Decided** means you approved it (recorded in
+`docs/multi-user-platform-plan.md`). All values that were Proposed here were
+approved on 2026-12-15.
 
 ## D1. Vault creation: permissionless factory, caller is owner (Decided)
 
@@ -39,7 +39,7 @@ The contracts allow more than one active mandate. The app lists all of them
 from `AgentRegistered` logs filtered by the indexed `vault` topic (see D7) and
 refuses app-managed signing while more than one is active.
 
-## D4. Relayer: one shared address with bounded blocking (Decided; parameters Proposed)
+## D4. Relayer: one shared address with bounded blocking (Decided)
 
 Measured on chain 400 at block 5,863,584:
 
@@ -61,7 +61,7 @@ nonce and the transaction. Live evidence gives these gas costs:
 | Held payment | about 115,000 |
 | Largest relayed call seen | 171,281 |
 
-**Proposed parameters:**
+**Approved parameters:**
 
 | Parameter | Value | Why |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Log scans must use windows of at most 10,000 blocks; the RPC rejects anything
 larger. Keep a stored cursor and re-read the last `CONFIRMATIONS` blocks after
 a restart, to cover reorganizations.
 
-## D8. Remote D1 access through Wrangler (Decided; token scope Proposed)
+## D8. Remote D1 access through Wrangler (Decided)
 
 Cloudflare offers only two D1 permission groups, **D1 Read** and **D1 Edit**.
 Both are scoped to the whole account; a token cannot be limited to one
@@ -118,7 +118,7 @@ reference](https://community.cloudflare.com/t/minimum-permission-for-d1-sql-expo
 and is not stated on an official page, so confirm it in the dashboard first.
 Content was rephrased for compliance with licensing restrictions.
 
-**Proposed:**
+**Approved:**
 
 - Put staging and production in separate Cloudflare accounts. The account is
   then the only real isolation boundary for a D1 token.
@@ -127,3 +127,16 @@ Content was rephrased for compliance with licensing restrictions.
   afterwards.
 - Record the token creation and revocation in the change log for that
   migration.
+
+## D9. Workers observability (Decided)
+
+Logs and traces are enabled on the app Worker and the seven deployable private Workers:
+
+- `observability.enabled: true`;
+- logs at a sampling rate of 1;
+- traces at a sampling rate of 0.01, following the Cloudflare `workers-best-practices` skill;
+- `redact_query_string: true`, so request URLs never put identifiers into logs.
+
+The local-only `operator-wrangler.jsonc` is excluded. All seven private Worker configs pass `wrangler deploy --dry-run`. The settings take effect on the next deploy.
+
+Workers must never log secrets, tokens or private evidence. The existing logging prints only phase names and fixed causes.

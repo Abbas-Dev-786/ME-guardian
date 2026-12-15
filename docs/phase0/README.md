@@ -16,9 +16,9 @@ Records for Phase 0 of `docs/multi-user-platform-plan.md`.
 
 | Criterion | State |
 | --- | --- |
-| Architecture decisions approved internally | Waiting for you: approve the Proposed values in `01` (D4 relayer parameters, D8 token scope) and the retention rules in `03` |
+| Architecture decisions approved internally | Done: approved 2026-12-15, including the D4 relayer parameters, D8 token scope, the retention rules in `03`, and D9 observability |
 | Each tenant-owned resource has an authorization key and server-side lookup path | Done (`03`); planned SQL checked on local D1 |
-| Open parameters of the recorded decisions are set | Proposed with measurements (`01`); waiting for approval |
+| Open parameters of the recorded decisions are set | Done except two: the names of the three multisig operators, and the incident response time (`05`) |
 | A 2-of-3 multisig is deployable and verifiable on chain 400 | Proven on Anvil with chain ID 400. The live check needs the three named operators and your go-ahead (`05` steps 1 to 4, which grant no authority) |
 
 ## Reproducing the probes
