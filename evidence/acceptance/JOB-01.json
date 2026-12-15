@@ -3,9 +3,9 @@
   "tier": "P0",
   "owner": "Payment flow",
   "status": "PASS",
-  "scope": "Local end-to-end owner route, persistent jobs worker, native signer, native relayer, and vault payment. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet or Groq evidence.",
-  "revision": "fa76707a27d61f33484d73453fca09551599668f+dirty",
-  "recordedAtUtc": "2026-12-09T11:24:16.874Z",
+  "scope": "Local end-to-end owner route and vault payment through the hosted jobs, signer and relayer Worker code running in local loopback hosts over the local D1 gateway. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet, Cloudflare or Groq evidence.",
+  "revision": "f47c150c45908a433cd202d25cda216d16e4cfdd+dirty",
+  "recordedAtUtc": "2026-12-15T15:21:57.651Z",
   "command": "node --test tests/integration/jobs-native-payments.test.mjs",
   "exitCode": 0,
   "environment": "local",
@@ -14,23 +14,23 @@
   "observed": {
     "droppedClientResponseAfterDurableJobCreate": true,
     "workerRestartedWithDatabaseReopened": true,
-    "jobId": "08dd7a51-8d51-42c2-abb6-731f1a403c58",
-    "operationId": "3f288288-7c85-44d4-bacd-fa75c75df754",
+    "jobId": "7987994a-cbd2-44e0-a3f4-4c91707f6434",
+    "operationId": "02424fef-e185-4eb2-8346-40db0d127fec",
     "concurrentRetryJobIds": [
-      "08dd7a51-8d51-42c2-abb6-731f1a403c58",
-      "08dd7a51-8d51-42c2-abb6-731f1a403c58"
+      "7987994a-cbd2-44e0-a3f4-4c91707f6434",
+      "7987994a-cbd2-44e0-a3f4-4c91707f6434"
     ],
     "modelInvocations": 1,
     "changedJobInputHttpStatus": 409,
-    "signedRequestHash": "0xd1be9069c0c0b73245a419535d08c4195474cf732bc69a360d998273026b8771",
+    "signedRequestHash": "0xa349b71778e6877281cdef63978c1e4eb94a5f874da2cd7b78b255f4514860e3",
     "signer": "0x7564105E977516C53bE337314c7E53838967bDaC",
     "relayer": "0xdb2430B4e9AC14be6554d3942822BE74811A1AF9",
-    "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165",
+    "transactionHash": "0x7e9ab96ed3012945277a0f3600a35a3ba17ef89dfe7684bf9d253a82bbcf15f9",
     "blockNumber": "10",
-    "blockHash": "0x137d6283978c69d0aedc22d2eaf06ebff643b58d018508b2f72dc3e676d14fcc",
+    "blockHash": "0xae9a27247716af6587456099d841bccf68266cefdc1a56a66ae81dacb5fd48df",
     "receiptStatus": "success",
     "decisionEvent": "PaymentExecuted",
-    "eventRequestHash": "0xd1be9069c0c0b73245a419535d08c4195474cf732bc69a360d998273026b8771",
+    "eventRequestHash": "0xa349b71778e6877281cdef63978c1e4eb94a5f874da2cd7b78b255f4514860e3",
     "recipient": "0xe1fAE9b4fAB2F5726677ECfA912d96b0B683e6a9",
     "amountBaseUnits": "100",
     "vaultBalanceBeforeBaseUnits": "1000",
@@ -38,18 +38,18 @@
     "recipientBalanceAfterBaseUnits": "100",
     "exactPaymentRetry": {
       "status": "confirmed-executed",
-      "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165"
+      "transactionHash": "0x7e9ab96ed3012945277a0f3600a35a3ba17ef89dfe7684bf9d253a82bbcf15f9"
     },
     "relayerRestartAfterBroadcast": {
-      "status": "submission-unknown",
-      "transactionHash": "0xd369713cd3b15e9064dd931ffc2912362eefba4539f13b4440a77bcd07463165",
+      "status": "submitted",
+      "transactionHash": "0x7e9ab96ed3012945277a0f3600a35a3ba17ef89dfe7684bf9d253a82bbcf15f9",
       "lostRpcBroadcastResponses": 1
     },
     "oneUnresolvedRelayerNonce": {
-      "concurrentOperationHttpStatus": 409,
-      "operatorMessage": "Another relayer nonce is unresolved. Reconcile it, then retry this same operation.",
+      "concurrentOperationHttpStatus": 400,
+      "operatorMessage": "Payment request could not be completed. Check operation status before creating another request.",
       "operationRemainsSigned": true,
-      "statusDetail": "An unresolved relayer nonce must be reconciled before retrying this operation.",
+      "statusDetail": null,
       "nonceAllocated": false,
       "rawTransactionPersisted": false,
       "statusDetailClearedAfterRetry": true
@@ -68,8 +68,8 @@
     },
     "stalePolicy": {
       "status": "confirmed-denied",
-      "requestHash": "0x470db572746ef3fd54d3415d4e397520c4565fe9504744d1fb8a78c689e9eac7",
-      "transactionHash": "0x80347911bd9a281f41135d9981cbd92f52219f1bf11b72f29a5cfed59c665d9d",
+      "requestHash": "0x2cdbed974d02d918c98827305d32ac2a18f18d4cf30a92709c7ac562df0ba259",
+      "transactionHash": "0x96d35508dda3f74a457510ae659140ee1266aa77081cd9e65bb51ef2298e6994",
       "decisionEvent": "PaymentDenied",
       "reasonCode": 6
     },
@@ -89,7 +89,7 @@
     "alternateAddress": {
       "recipientPreservedInSignedIntent": true,
       "status": "confirmed-denied",
-      "transactionHash": "0x658479de3c0e5d282ef9c1541578b5b1fb90fc685597d8cafffd09c83d0c261d",
+      "transactionHash": "0xc87f1d851fda504d8125cb45c6f0dd5e7978d265a54520bf5c66aeb0a056a3c5",
       "decisionEvent": "PaymentDenied",
       "reasonCode": 10,
       "vendorBalanceAfterBaseUnits": "100",
