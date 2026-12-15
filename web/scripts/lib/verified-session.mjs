@@ -2,7 +2,7 @@ import { getAddress } from "viem"
 import { parseSiweMessage } from "viem/siwe"
 
 // The local session database is trusted only after wallet-signature verification.
-export function readVerifiedSession(
+export async function readVerifiedSession(
   db,
   expectedOwner,
   config,
@@ -10,7 +10,7 @@ export function readVerifiedSession(
   { allowExpiredSession = false } = {}
 ) {
   const expected = getAddress(expectedOwner)
-  const row = db
+  const row = await db
     .prepare(
       `
     SELECT s.address, s.verified_at, s.expires_at AS session_expires,
@@ -22,7 +22,8 @@ export function readVerifiedSession(
     ORDER BY s.verified_at DESC LIMIT 1
   `
     )
-    .get(expected, allowExpiredSession ? 1 : 0, now)
+    .bind(expected, allowExpiredSession ? 1 : 0, now)
+    .first()
   if (
     !row ||
     row.verified_at !== row.consumed_at ||

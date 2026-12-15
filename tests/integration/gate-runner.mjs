@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { keccak256, stringToHex } from "viem";
 import { deployContracts } from "../../web/scripts/lib/deploy.mjs";
 import { walletQueue } from "../../web/scripts/lib/wallet-queue.mjs";
@@ -10,17 +9,20 @@ import {
 } from "../../web/scripts/lib/enrollment.mjs";
 import { custody } from "../../web/scripts/lib/custody.mjs";
 import { ME_ID_PRESENT } from "../../web/shared/typed-data.mjs";
+import { openTestD1 } from "../helpers/d1.mjs";
 
-export async function exerciseGateRunner(client, artifacts, chainId) {
+export async function exerciseGateRunner(t, client, artifacts, chainId) {
   const [owner] = await client.request({ method: "eth_accounts" });
   const { getAddress } = await import("viem");
-  const db = new DatabaseSync(":memory:");
-  const queue = walletQueue(db, chainId, owner);
+  const { db: identityDb } = await openTestD1(t);
+  const { db: operatorDb } = await openTestD1(t, { database: "operator" });
+  const queue = walletQueue(identityDb, chainId, owner);
   const ctx = {
     config: { chainId, confirmations: 1, origin: "http://127.0.0.1" },
     client,
     owner: getAddress(owner),
-    db,
+    identityDb,
+    operatorDb,
     queue,
     artifacts: {
       identityRegistry: artifacts.IdentityAttestationRegistry,
@@ -35,13 +37,13 @@ export async function exerciseGateRunner(client, artifacts, chainId) {
     if (sending || signingError) return;
     sending = true;
     try {
-      const row = queue.pending();
-      if (row && queue.reserve(row.id)) {
+      const row = await queue.pending();
+      if (row && (await queue.reserve(row.id))) {
         const hash = await client.request({
           method: "eth_sendTransaction",
           params: [row.transaction],
         });
-        queue.submitted(row.id, hash);
+        await queue.submitted(row.id, hash);
       }
     } catch (error) {
       signingError = error;
@@ -54,7 +56,7 @@ export async function exerciseGateRunner(client, artifacts, chainId) {
     const state = gateState(ctx, deployment.vault);
     const checkedAt = (await client.getBlock()).timestamp;
     const evidenceDigest = keccak256(stringToHex("local fixture association"));
-    state.put("issuance", {
+    await state.put("issuance", {
       claim: {
         owner: ctx.owner,
         claimType: ME_ID_PRESENT,
@@ -91,7 +93,6 @@ export async function exerciseGateRunner(client, artifacts, chainId) {
     assert.equal(rerun.recovery.receipt.hash, freeze.recovery.receipt.hash);
   } finally {
     clearInterval(timer);
-    db.close();
     if (signingError) throw signingError;
   }
 }

@@ -12,12 +12,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const port = Number(process.env.GUARDIAN_D1_PORT || 4320)
 const identityToken = process.env.GUARDIAN_D1_IDENTITY_TOKEN
 const jobsToken = process.env.GUARDIAN_D1_JOBS_TOKEN
+const operatorToken = process.env.GUARDIAN_D1_OPERATOR_TOKEN
 if (
   !Number.isInteger(port) ||
   port < 1024 ||
   port > 65535 ||
   !identityToken ||
-  !jobsToken
+  !jobsToken ||
+  !operatorToken
 )
   throw new Error("Local D1 service configuration is incomplete")
 
@@ -50,16 +52,23 @@ const jobs = await open(
   "web/migrations-jobs"
 )
 
+const operator = await open(
+  "web/cloudflare/operator-wrangler.jsonc",
+  "GUARDIAN_OPERATOR_DB",
+  "web/migrations-operator"
+)
+
 const server = startD1Gateway({
   port,
   databases: {
     identity: { db: identity.db, token: identityToken },
     jobs: { db: jobs.db, token: jobsToken },
+    operator: { db: operator.db, token: operatorToken },
   },
 })
 server.on("listening", () =>
   process.stdout.write(
-    `local D1 service ready on 127.0.0.1:${server.address().port} (identity migrations applied: ${identity.applied.length}, jobs: ${jobs.applied.length})\n`
+    `local D1 service ready on 127.0.0.1:${server.address().port} (migrations applied: identity ${identity.applied.length}, jobs ${jobs.applied.length}, operator ${operator.applied.length})\n`
   )
 )
 server.on("error", (error) => {
@@ -71,7 +80,11 @@ server.on("error", (error) => {
 
 async function stop() {
   server.close()
-  await Promise.allSettled([identity.proxy.dispose(), jobs.proxy.dispose()])
+  await Promise.allSettled([
+    identity.proxy.dispose(),
+    jobs.proxy.dispose(),
+    operator.proxy.dispose(),
+  ])
   process.exit(0)
 }
 process.on("SIGINT", stop)

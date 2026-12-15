@@ -45,8 +45,10 @@ const payeeId = keccak256(stringToHex("Guardian Phase 1 synthetic payee"))
 const purposeHash = keccak256(stringToHex("Phase 1 test payment"))
 
 async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
-  prefix = state.get("enrollment-attempt-prefix:" + prefix) || prefix
-  const enrollmentRow = ctx.queue.get(prefix + "Enroll Guardian test agent")
+  prefix = (await state.get("enrollment-attempt-prefix:" + prefix)) || prefix
+  const enrollmentRow = await ctx.queue.get(
+    prefix + "Enroll Guardian test agent"
+  )
   if (!enrollmentRow?.hash)
     throw new Error("The original Phase 02 enrollment receipt is missing")
   const decoded = decodeFunctionData({
@@ -90,11 +92,11 @@ async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
     mandate.claimHash !== claimHash ||
     mandate.revoked ||
     BigInt(claim.epoch) !== 1n ||
-    BigInt(state.get("agentId")) !== agentId
+    BigInt(await state.get("agentId")) !== agentId
   )
     throw new Error("Saved Phase 02 enrollment does not match epoch one")
 
-  const originalIssuerKey = state.get("phase02EpochOneIssuerKey")
+  const originalIssuerKey = await state.get("phase02EpochOneIssuerKey")
   if (!originalIssuerKey)
     throw new Error("The epoch-one issuer key was not preserved")
   const issuer = privateKeyToAccount(originalIssuerKey)
@@ -145,14 +147,14 @@ async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
     expiresAt: BigInt(claim.checkedAt),
   }
   const revoked = { ...claim, nonce: BigInt(claim.nonce) + 1n }
-  const agent = state.role("agent")
+  const agent = await state.role("agent")
   const negatives = {
     invalidSigner: await probe(claim, await sign(claim, agent)),
     replay: await probe(claim, signature),
     expired: await probe(expired, await sign(expired)),
     revoked: await probe(revoked, await sign(revoked)),
   }
-  const revocationRow = ctx.queue.get(
+  const revocationRow = await ctx.queue.get(
     prefix + "Revoke test claim for enrollment check"
   )
   if (!revocationRow?.hash)
@@ -171,12 +173,12 @@ async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
     layer: ctx.config.identityLayer,
     evidenceDigest: claim.evidenceDigest,
   }
-  state.replace("issuance", {
+  await state.replace("issuance", {
     claim,
     observation,
     mandateExpiry: BigInt(mandateExpiry),
   })
-  state.replace("agentId", agentId)
+  await state.replace("agentId", agentId)
   return {
     agentId,
     owner: ctx.owner,
@@ -192,8 +194,8 @@ async function resumeInitialEnrollment(ctx, deployment, state, prefix) {
 }
 
 async function signedIntent(ctx, deployment, state, recipient, reason) {
-  const agent = state.role("agent")
-  const base = state.get("intent:ASSET-03")
+  const agent = await state.role("agent")
+  const base = await state.get("intent:ASSET-03")
   if (!base) throw new Error("Approved payment must run before denial probes")
   const [block, payee, policyVersion] = await Promise.all([
     ctx.client.getBlock(),
@@ -236,7 +238,7 @@ async function signedIntent(ctx, deployment, state, recipient, reason) {
 
 async function deniedPayment(ctx, deployment, state, label, recipient, reason) {
   const requestKey = "denialIntent:" + label
-  let request = state.get(requestKey)
+  let request = await state.get(requestKey)
   if (request) {
     request.intent = {
       ...request.intent,
@@ -249,10 +251,10 @@ async function deniedPayment(ctx, deployment, state, label, recipient, reason) {
     }
   } else {
     request = await signedIntent(ctx, deployment, state, recipient, reason)
-    state.put(requestKey, request)
+    await state.put(requestKey, request)
   }
   const { intent, signature } = request
-  const relayer = state.role("relayer")
+  const relayer = await state.role("relayer")
   const receipt = await relay(
     ctx,
     state,
@@ -325,7 +327,7 @@ async function deniedPayment(ctx, deployment, state, label, recipient, reason) {
 }
 
 async function mineUnauthorizedRecovery(ctx, deployment, state) {
-  const relayer = state.role("relayer")
+  const relayer = await state.role("relayer")
   const to = deployment.vault
   const data = calldata(ctx, "vault", "recover", [ctx.owner, 1n])
   const expected = await expectRevert(ctx, {
@@ -336,7 +338,7 @@ async function mineUnauthorizedRecovery(ctx, deployment, state) {
     account: relayer.address,
     errorName: "Unauthorized",
   })
-  let saved = state.get("minedRevert")
+  let saved = await state.get("minedRevert")
   if (!saved) {
     const nonceValue = await ctx.client.getTransactionCount({
       address: relayer.address,
@@ -354,7 +356,7 @@ async function mineUnauthorizedRecovery(ctx, deployment, state) {
       gas,
       nonce: nonceValue,
     })
-    saved = state.put("minedRevert", {
+    saved = await state.put("minedRevert", {
       raw,
       hash: keccak256(raw),
       transaction: {
@@ -416,12 +418,15 @@ async function mineUnauthorizedRecovery(ctx, deployment, state) {
 }
 
 async function rotateAndQuarantine(ctx, deployment, state, prefix) {
-  const issuance = state.get("issuance")
+  const issuance = await state.get("issuance")
   const issuerId = issuance.claim.issuerId
   const epochOne = BigInt(issuance.claim.epoch)
   const originalKey =
-    state.get("phase02EpochOneIssuerKey") ||
-    state.put("phase02EpochOneIssuerKey", state.get("role:issuer"))
+    (await state.get("phase02EpochOneIssuerKey")) ||
+    (await state.put(
+      "phase02EpochOneIssuerKey",
+      await state.get("role:issuer")
+    ))
   const oldIssuer = privateKeyToAccount(originalKey)
   const current = await read(
     ctx,
@@ -430,7 +435,7 @@ async function rotateAndQuarantine(ctx, deployment, state, prefix) {
     "issuers",
     [issuerId]
   )
-  const nextIssuer = state.role("nextIssuer")
+  const nextIssuer = await state.role("nextIssuer")
   const rotationLabel = prefix + "Rotate test issuer"
   const rotationOperation = {
     to: deployment.identityRegistry,
@@ -457,7 +462,7 @@ async function rotateAndQuarantine(ctx, deployment, state, prefix) {
   } else if (
     BigInt(current[1]) === epochOne + 1n &&
     getAddress(current[0]) === getAddress(nextIssuer.address) &&
-    ctx.queue.get(rotationLabel)?.hash
+    (await ctx.queue.get(rotationLabel))?.hash
   ) {
     rotation = await ownerTransaction(ctx, rotationLabel, rotationOperation)
     signer = current[0]
@@ -497,7 +502,7 @@ async function rotateAndQuarantine(ctx, deployment, state, prefix) {
     method: "enroll",
     args: [
       deployment.vault,
-      state.role("agent").address,
+      (await state.role("agent")).address,
       BigInt(issuance.mandateExpiry),
       0n,
       staleClaim,
@@ -507,7 +512,7 @@ async function rotateAndQuarantine(ctx, deployment, state, prefix) {
     blockNumber: rotation.blockNumber,
     errorName: "InvalidClaim",
   })
-  state.replace("role:issuer", state.get("role:nextIssuer"))
+  await state.replace("role:issuer", await state.get("role:nextIssuer"))
   const quarantineLabel = prefix + "Quarantine old issuer epoch"
   const quarantineOperation = {
     to: deployment.identityRegistry,
@@ -538,7 +543,7 @@ async function rotateAndQuarantine(ctx, deployment, state, prefix) {
       [issuerId, epochOne],
       quarantine.blockNumber
     )
-  } else if (ctx.queue.get(quarantineLabel)?.hash) {
+  } else if ((await ctx.queue.get(quarantineLabel))?.hash) {
     quarantine = await ownerTransaction(
       ctx,
       quarantineLabel,
@@ -615,12 +620,12 @@ try {
   const deposit = await custody("ASSET-02", ctx, manifest, state, {
     labelPrefix: prefix,
   })
-  const relayer = state.role("relayer")
-  let relayerTopUp = state.get("relayGasTopUpAmount")
+  const relayer = await state.role("relayer")
+  let relayerTopUp = await state.get("relayGasTopUpAmount")
   if (relayerTopUp === null) {
     const required = relayFunding(await ctx.client.getGasPrice(), true) * 3n
     const balance = await ctx.client.getBalance({ address: relayer.address })
-    relayerTopUp = state.put(
+    relayerTopUp = await state.put(
       "relayGasTopUpAmount",
       (required > balance ? required - balance : 0n).toString()
     )
@@ -671,7 +676,7 @@ try {
     payee[0],
     4
   )
-  const agentId = BigInt(state.get("agentId"))
+  const agentId = BigInt(await state.get("agentId"))
   const mandateRevocation = await ownerTransaction(
     ctx,
     prefix + "Revoke enrolled mandate",
@@ -691,7 +696,7 @@ try {
   const freshEnrollment = await enroll(ctx, manifest, state, {
     labelPrefix: prefix + "Fresh epoch ",
   })
-  const issuerId = state.get("issuance").claim.issuerId
+  const issuerId = (await state.get("issuance")).claim.issuerId
   const [currentIssuer, currentEpoch] = await read(
     ctx,
     "identityRegistry",
@@ -769,5 +774,5 @@ try {
   console.log(`Agent ID: ${enrollment.agentId}`)
   console.log(`Evidence: evidence/${artifactRef}`)
 } finally {
-  ctx.db.close()
+  ctx.close()
 }

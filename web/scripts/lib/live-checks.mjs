@@ -68,8 +68,8 @@ async function publicSnapshot(ctx, d, state) {
   )
   if (origin.protocol !== "https:" || origin.username || origin.password)
     throw new Error("Configure a public HTTPS verifier origin")
-  const savedAgentId = state.get("agentId")
-  const savedIssuance = state.get("issuance")
+  const savedAgentId = await state.get("agentId")
+  const savedIssuance = await state.get("issuance")
   const id = BigInt(savedAgentId ?? process.env.GUARDIAN_ID04_AGENT_ID ?? 0)
   if (id <= 0n)
     throw new Error(
@@ -207,6 +207,6 @@ export async function runLiveCheck(id, config, directory) {
       },
     }
   } finally {
-    ctx.db.close()
+    ctx.close()
   }
 }

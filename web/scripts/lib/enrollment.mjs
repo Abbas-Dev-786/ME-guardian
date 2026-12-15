@@ -23,47 +23,40 @@ export const issuerId = keccak256(
 export const nonce = () => BigInt("0x" + randomBytes(24).toString("hex"))
 // Local-only operator state. Persist each generated role and signed payload once
 // so a restarted check can reconcile the original transaction.
+// The private state lives in the local-only operator database (`ctx.operatorDb`).
 export function gateState(ctx, vault) {
-  ctx.db.exec(
-    "CREATE TABLE IF NOT EXISTS gate_private_state (vault TEXT, name TEXT, value TEXT NOT NULL, PRIMARY KEY (vault,name))"
-  )
-  const get = (name) => {
-    const row = ctx.db
+  const db = ctx.operatorDb
+  const encode = (value) =>
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v))
+  const get = async (name) => {
+    const row = await db
       .prepare("SELECT value FROM gate_private_state WHERE vault=? AND name=?")
-      .get(vault, name)
+      .bind(vault, name)
+      .first()
     return row ? JSON.parse(row.value) : null
   }
-  const put = (name, value) => {
-    ctx.db
+  const put = async (name, value) => {
+    await db
       .prepare(
         "INSERT INTO gate_private_state VALUES (?,?,?) ON CONFLICT(vault,name) DO NOTHING"
       )
-      .run(
-        vault,
-        name,
-        JSON.stringify(value, (_, v) =>
-          typeof v === "bigint" ? v.toString() : v
-        )
-      )
+      .bind(vault, name, encode(value))
+      .run()
     return get(name)
   }
-  const replace = (name, value) => {
-    ctx.db
+  const replace = async (name, value) => {
+    await db
       .prepare(
         "INSERT INTO gate_private_state VALUES (?,?,?) ON CONFLICT(vault,name) DO UPDATE SET value=excluded.value"
       )
-      .run(
-        vault,
-        name,
-        JSON.stringify(value, (_, v) =>
-          typeof v === "bigint" ? v.toString() : v
-        )
-      )
+      .bind(vault, name, encode(value))
+      .run()
     return get(name)
   }
-  const role = (name) =>
+  const role = async (name) =>
     privateKeyToAccount(
-      get("role:" + name) || put("role:" + name, generatePrivateKey())
+      (await get("role:" + name)) ||
+        (await put("role:" + name, generatePrivateKey()))
     )
   return { get, put, replace, role }
 }
@@ -127,10 +120,10 @@ export async function enroll(
   state,
   { labelPrefix = "" } = {}
 ) {
-  const { owner, db, config, client } = ctx
+  const { owner, config, client } = ctx
   const { identityRegistry, passportRegistry, vault } = deployment
-  const issuer = state.role("issuer"),
-    agent = state.role("agent")
+  const issuer = await state.role("issuer"),
+    agent = await state.role("agent")
   let rotation = null
   const [currentSigner] = await read(
     ctx,
@@ -164,10 +157,10 @@ export async function enroll(
   )
   if (signer !== issuer.address || signer === owner)
     throw new Error("Issuer binding differs")
-  let issuance = state.get("issuance")
+  let issuance = await state.get("issuance")
   const attemptKey = "enrollment-attempt-prefix:" + labelPrefix
-  const previousPrefix = state.get(attemptKey) || labelPrefix
-  const pendingEnrollment = ctx.queue.get(
+  const previousPrefix = (await state.get(attemptKey)) || labelPrefix
+  const pendingEnrollment = await ctx.queue.get(
     previousPrefix + "Enroll Guardian test agent"
   )
   const chainTime = (await client.getBlock()).timestamp
@@ -182,7 +175,7 @@ export async function enroll(
   )
     issuance = null
   if (!issuance) {
-    const session = readVerifiedSession(db, owner, config)
+    const session = await readVerifiedSession(ctx.identityDb, owner, config)
     const result = await lookupInWorker(process.cwd(), {
       address: session.address,
       network: config.identityNetwork,
@@ -216,16 +209,19 @@ export async function enroll(
       nonce: nonce(),
       evidenceDigest: observation.evidenceDigest,
     }
-    state.put("identity-evidence:" + result.evidenceDigest, privateEvidence)
-    issuance = state.replace("issuance", {
+    await state.put(
+      "identity-evidence:" + result.evidenceDigest,
+      privateEvidence
+    )
+    issuance = await state.replace("issuance", {
       claim,
       observation,
       mandateExpiry: issuedAt + 7n * 86400n,
     })
   }
-  if (!state.get(attemptKey) || !pendingEnrollment) {
+  if (!(await state.get(attemptKey)) || !pendingEnrollment) {
     labelPrefix = `${labelPrefix}attempt ${issuance.claim.nonce} `
-    state.replace(attemptKey, labelPrefix)
+    await state.replace(attemptKey, labelPrefix)
   } else {
     labelPrefix = previousPrefix
   }
@@ -330,7 +326,7 @@ export async function enroll(
     expired: await probe(expired, await sign(expired)),
     revoked: await probe(revoked, await sign(revoked)),
   }
-  state.replace("agentId", agentId)
+  await state.replace("agentId", agentId)
   return {
     agentId,
     owner,

@@ -16,6 +16,11 @@ const databases = {
     binding: "GUARDIAN_JOBS_DB",
     migrations: "web/migrations-jobs",
   },
+  operator: {
+    config: "web/cloudflare/operator-wrangler.jsonc",
+    binding: "GUARDIAN_OPERATOR_DB",
+    migrations: "web/migrations-operator",
+  },
 };
 
 export async function applyMigrations(db, directory, { only } = {}) {

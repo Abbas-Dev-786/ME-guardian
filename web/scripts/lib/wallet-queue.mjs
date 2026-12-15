@@ -12,12 +12,10 @@ export function matchesTransaction(expected, actual) {
   )
 }
 
+// Owner transactions prepared by the gate scripts and reviewed in the browser.
+// `db` is a D1 binding; the table comes from migration 0012.
 export function walletQueue(db, chainId, address) {
   const owner = getAddress(address)
-  db.exec(`CREATE TABLE IF NOT EXISTS gate_transactions (
-    id TEXT PRIMARY KEY, chain INTEGER NOT NULL, owner TEXT NOT NULL, label TEXT NOT NULL,
-    payload TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'ready', hash TEXT,
-    UNIQUE(chain, owner, label))`)
   function decode(row) {
     return row
       ? {
@@ -29,33 +27,37 @@ export function walletQueue(db, chainId, address) {
         }
       : null
   }
-  function get(label) {
+  async function get(label) {
     return decode(
-      db
+      await db
         .prepare(
           "SELECT * FROM gate_transactions WHERE chain=? AND owner=? AND label=?"
         )
-        .get(chainId, owner, label)
+        .bind(chainId, owner, label)
+        .first()
     )
   }
-  function change(id, previous, next, hash = null) {
-    return (
-      db
-        .prepare(
-          "UPDATE gate_transactions SET state=?,hash=? WHERE chain=? AND owner=? AND id=? AND state=?"
-        )
-        .run(next, hash, chainId, owner, id, previous).changes === 1
-    )
+  async function change(id, previous, next, hash = null) {
+    const result = await db
+      .prepare(
+        "UPDATE gate_transactions SET state=?,hash=? WHERE chain=? AND owner=? AND id=? AND state=?"
+      )
+      .bind(next, hash, chainId, owner, id, previous)
+      .run()
+    return Number(result.meta.changes) === 1
   }
   return {
     get,
-    prepare(label, transaction) {
+    async prepare(label, transaction) {
       if (getAddress(transaction.from) !== owner)
         throw new Error("Unexpected transaction signer")
-      db.prepare(
-        "INSERT INTO gate_transactions (id,chain,owner,label,payload) VALUES (?,?,?,?,?) ON CONFLICT(chain,owner,label) DO NOTHING"
-      ).run(randomUUID(), chainId, owner, label, JSON.stringify(transaction))
-      const row = get(label)
+      await db
+        .prepare(
+          "INSERT INTO gate_transactions (id,chain,owner,label,payload) VALUES (?,?,?,?,?) ON CONFLICT(chain,owner,label) DO NOTHING"
+        )
+        .bind(randomUUID(), chainId, owner, label, JSON.stringify(transaction))
+        .run()
+      const row = await get(label)
       if (
         row.transaction.data !== transaction.data ||
         row.transaction.to !== transaction.to ||
@@ -64,21 +66,22 @@ export function walletQueue(db, chainId, address) {
         throw new Error("Existing operation has different calldata or value")
       return row
     },
-    pending() {
+    async pending() {
       return decode(
-        db
+        await db
           .prepare(
             "SELECT * FROM gate_transactions WHERE chain=? AND owner=? AND state IN ('ready','reserved') ORDER BY rowid LIMIT 1"
           )
-          .get(chainId, owner)
+          .bind(chainId, owner)
+          .first()
       )
     },
     reserve: (id) => change(id, "ready", "reserved"),
     rejected: (id) => change(id, "reserved", "ready"),
-    submitted(id, hash) {
+    async submitted(id, hash) {
       if (
         !/^0x[0-9a-f]{64}$/i.test(hash) ||
-        !change(id, "reserved", "submitted", hash)
+        !(await change(id, "reserved", "submitted", hash))
       )
         throw new Error("Hash could not be recorded")
     },
