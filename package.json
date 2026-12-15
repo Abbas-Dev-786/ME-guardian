@@ -12,6 +12,7 @@
     "dev": "node scripts/next-with-root-env.mjs dev",
     "build": "node scripts/next-with-root-env.mjs build",
     "start": "node scripts/next-with-root-env.mjs start",
+    "guardian:d1": "node --env-file=.guardian/d1.env web/scripts/local-d1.mjs",
     "guardian:signer": "node --env-file=.guardian/signer.env web/server/payments/signer-service.mjs",
     "guardian:relayer": "node --env-file=.guardian/relayer.env web/server/payments/relayer-service.mjs",
     "guardian:jobs": "node --env-file=.guardian/jobs.env web/services/jobs/main.mjs",

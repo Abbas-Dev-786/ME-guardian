@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
+import { sqlStatements } from "../../web/server/d1/migrations.mjs";
 
 // Shared real-D1 test helper. Each call starts an in-memory local D1 through
 // Wrangler (the same engine as `wrangler dev`), applies the repository SQL
@@ -17,17 +18,6 @@ const databases = {
   },
 };
 
-function statements(sql) {
-  const withoutComments = sql
-    .split(/\r?\n/)
-    .filter((line) => !line.trim().startsWith("--"))
-    .join("\n");
-  return withoutComments
-    .split(/;\s*(?:\r?\n|$)/)
-    .map((statement) => statement.trim())
-    .filter(Boolean);
-}
-
 export async function applyMigrations(db, directory, { only } = {}) {
   const root = new URL(`../../${directory}/`, import.meta.url);
   const names = readdirSync(root)
@@ -35,7 +25,7 @@ export async function applyMigrations(db, directory, { only } = {}) {
     .filter((name) => !only || only.includes(name))
     .sort();
   for (const name of names) {
-    for (const statement of statements(
+    for (const statement of sqlStatements(
       readFileSync(new URL(name, root), "utf8"),
     ))
       await db.prepare(statement).run();
