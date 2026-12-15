@@ -1,35 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
 import { privateKeyToAccount } from "viem/accounts";
 import { createCloudflareIdentityHandlers } from "../web/server/identity/cloudflare-http.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 
-test("Cloudflare owner session enforces origin, signature, replay and private evidence", async () => {
-  const sql = new DatabaseSync(":memory:");
-  sql.exec(
-    readFileSync(
-      new URL("../web/migrations/0001_identity.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  const db = {
-    prepare(query) {
-      return {
-        bind(...args) {
-          return {
-            async run() {
-              const result = sql.prepare(query).run(...args);
-              return { meta: { changes: Number(result.changes) } };
-            },
-            async first() {
-              return sql.prepare(query).get(...args) ?? null;
-            },
-          };
-        },
-      };
-    },
-  };
+test("Cloudflare owner session enforces origin, signature, replay and private evidence", async (t) => {
+  const { db } = await openTestD1(t, { only: ["0001_identity.sql"] });
   const owner = privateKeyToAccount(`0x${"03".repeat(32)}`);
   const origin = "https://guardian.example";
   const handlers = createCloudflareIdentityHandlers(db, {
@@ -91,5 +67,4 @@ test("Cloudflare owner session enforces origin, signature, replay and private ev
   const result = await handlers.association(req({}, cookie));
   assert.equal(result.status, 200);
   assert.equal((await result.text()).includes("private"), false);
-  sql.close();
 });

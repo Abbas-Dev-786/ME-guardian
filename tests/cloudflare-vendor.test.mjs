@@ -1,61 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { decodeFunctionData, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import vaultAbi from "../web/shared/abi/GuardianVault.json" with { type: "json" };
 import { createCloudflareVendorHandlers } from "../web/server/vendor/cloudflare.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 
-function fixture(t) {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(
-    readFileSync(
-      new URL("../web/migrations/0001_identity.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  sqlite.exec(
-    readFileSync(
-      new URL("../web/migrations/0002_vendor_proofs.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  t.after(() => sqlite.close());
-  const db = {
-    prepare(sql) {
-      return {
-        bind(...args) {
-          return {
-            sql,
-            args,
-            async run() {
-              const r = sqlite.prepare(sql).run(...args);
-              return { meta: { changes: Number(r.changes) } };
-            },
-            async first() {
-              return sqlite.prepare(sql).get(...args) ?? null;
-            },
-          };
-        },
-      };
-    },
-    async batch(statements) {
-      sqlite.exec("BEGIN IMMEDIATE");
-      try {
-        const results = statements.map(({ sql, args }) => {
-          const r = sqlite.prepare(sql).run(...args);
-          return { meta: { changes: Number(r.changes) } };
-        });
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
+async function fixture(t) {
+  const { db } = await openTestD1(t, {
+    only: ["0001_identity.sql", "0002_vendor_proofs.sql"],
+  });
   const owner = privateKeyToAccount(`0x${"01".repeat(32)}`);
   const vendor = privateKeyToAccount(`0x${"02".repeat(32)}`);
   const payout = privateKeyToAccount(`0x${"03".repeat(32)}`);
@@ -64,15 +19,16 @@ function fixture(t) {
   const passportRegistry = "0x3333333333333333333333333333333333333333";
   const timestamp = 1_700_000_000;
   const token = "a".repeat(43);
-  sqlite
+  await db
     .prepare("INSERT INTO owner_sessions VALUES (?,?,?,?,?)")
-    .run(
+    .bind(
       createHash("sha256").update(token).digest("hex"),
       owner.address,
       timestamp * 1000 + 100000,
       "challenge",
       timestamp * 1000,
-    );
+    )
+    .run();
   const state = {
     chainId: 400,
     owner: owner.address,
@@ -133,11 +89,11 @@ function fixture(t) {
       },
       body: JSON.stringify(body),
     });
-  return { sqlite, owner, vendor, payout, handlers, request, state };
+  return { db, owner, vendor, payout, handlers, request, state };
 }
 
 test("Cloudflare supplier proof binds both signers and remains idempotent under retries", async (t) => {
-  const f = fixture(t);
+  const f = await fixture(t);
   const issued = await f.handlers.challenge(
     f.request({
       supplierId: " Example-Tools ",
@@ -169,9 +125,11 @@ test("Cloudflare supplier proof binds both signers and remains idempotent under 
     false,
   );
   assert.equal(
-    f.sqlite
-      .prepare("SELECT COUNT(*) AS count FROM vendor_registration_proofs")
-      .get().count,
+    (
+      await f.db
+        .prepare("SELECT COUNT(*) AS count FROM vendor_registration_proofs")
+        .first()
+    ).count,
     1,
   );
   const decoded = decodeFunctionData({
@@ -189,7 +147,7 @@ test("Cloudflare supplier proof binds both signers and remains idempotent under 
 });
 
 test("Cloudflare supplier proof rejects missing sessions, stale authority and reorganization", async (t) => {
-  const f = fixture(t);
+  const f = await fixture(t);
   const input = {
     supplierId: "demo",
     vendorKey: f.vendor.address,
@@ -221,9 +179,11 @@ test("Cloudflare supplier proof rejects missing sessions, stale authority and re
   f.state.timestamp = BigInt(challenge.deadline);
   assert.equal((await f.handlers.proof(f.request(payload))).status, 400);
   assert.equal(
-    f.sqlite
-      .prepare("SELECT COUNT(*) AS count FROM vendor_registration_proofs")
-      .get().count,
+    (
+      await f.db
+        .prepare("SELECT COUNT(*) AS count FROM vendor_registration_proofs")
+        .first()
+    ).count,
     0,
   );
 });
