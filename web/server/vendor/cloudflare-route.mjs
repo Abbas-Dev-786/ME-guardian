@@ -1,12 +1,12 @@
 import "server-only"
-import { getCloudflareContext } from "@opennextjs/cloudflare"
+import { runtimeEnv } from "../runtime-env.mjs"
 import { createPublicClient, http } from "viem"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { requireCurrentVaultBuild } from "../verification/vault-build.mjs"
 import { createCloudflareVendorHandlers } from "./cloudflare.mjs"
 
 export async function cloudflareVendorHandlers() {
-  const { env } = await getCloudflareContext({ async: true })
+  const env = await runtimeEnv()
   if (!env.GUARDIAN_IDENTITY_DB) throw new Error("Vendor database unavailable")
   const settings = { ...process.env, ...env }
   const config = loadConfig(settings)

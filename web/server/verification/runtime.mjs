@@ -7,6 +7,7 @@ import { createPublicClient, http } from "viem"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { readMandate } from "./mandate.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
+import { runtimeEnv, usesD1 } from "../runtime-env.mjs"
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import identityAbi from "../../shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 
@@ -22,9 +23,8 @@ export async function configuredMandateId() {
           "utf8"
         ))
     )
-    if (process.env.GUARDIAN_RUNTIME === "cloudflare" && manifest.owner) {
-      const { getCloudflareContext } = await import("@opennextjs/cloudflare")
-      const { env } = await getCloudflareContext({ async: true })
+    if (usesD1() && manifest.owner) {
+      const env = await runtimeEnv()
       const row = await env.GUARDIAN_IDENTITY_DB.prepare(
         "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
       )
@@ -107,9 +107,8 @@ export async function verifiedMandate(agentId) {
       functionName: "getClaim",
       args: [mandate.claimHash],
     })
-    if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
-      const { getCloudflareContext } = await import("@opennextjs/cloudflare")
-      const { env } = await getCloudflareContext({ async: true })
+    if (usesD1()) {
+      const env = await runtimeEnv()
       const row = await env.GUARDIAN_IDENTITY_DB.prepare(
         "SELECT checked_at FROM identity_observations WHERE lower(address)=lower(?) AND lower(replace(evidence_digest,'0x',''))=lower(?) ORDER BY checked_at DESC LIMIT 1"
       )

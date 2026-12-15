@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { basename, dirname, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { runtimeEnv, usesD1 } from "./runtime-env.mjs"
 
 export function d1OwnerDatabase(binding) {
   return {
@@ -23,9 +24,8 @@ export function d1OwnerDatabase(binding) {
 }
 
 export async function openOwnerState() {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
-    const { getCloudflareContext } = await import("@opennextjs/cloudflare")
-    const { env } = await getCloudflareContext({ async: true })
+  if (usesD1()) {
+    const env = await runtimeEnv()
     if (!env.GUARDIAN_IDENTITY_DB) throw new Error("Owner database unavailable")
     return {
       db: d1OwnerDatabase(env.GUARDIAN_IDENTITY_DB),

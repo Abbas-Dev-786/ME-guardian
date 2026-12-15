@@ -6,13 +6,13 @@ import { createIdentityHandlers } from "./http.mjs"
 import { lookupInWorker } from "./worker-client.mjs"
 import { createCloudflareIdentityHandlers } from "./cloudflare-http.mjs"
 import { lookupThroughIdentityService } from "./cloudflare-lookup.mjs"
+import { runtimeEnv, usesD1 } from "../runtime-env.mjs"
 
 let handlers
 
 export async function identityHandlers() {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
-    const { getCloudflareContext } = await import("@opennextjs/cloudflare")
-    const { env } = await getCloudflareContext({ async: true })
+  if (usesD1()) {
+    const env = await runtimeEnv()
     if (!env.GUARDIAN_IDENTITY_DB)
       throw new Error("Identity database unavailable")
     const config = loadConfig()

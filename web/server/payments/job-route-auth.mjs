@@ -10,6 +10,7 @@ import { openPaymentDatabase } from "@/server/payments/storage.mjs"
 import { callWorker } from "@/server/payments/worker-http.mjs"
 import { callJobsBinding } from "@/server/payments/jobs-binding.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
+import { isHostedRuntime, usesD1 } from "@/server/runtime-env.mjs"
 
 function openDatabase() {
   const cwd = process.cwd()
@@ -17,7 +18,7 @@ function openDatabase() {
   return { root, db: openPaymentDatabase(root).db }
 }
 
-const cloudflareRuntime = () => process.env.GUARDIAN_RUNTIME === "cloudflare"
+const cloudflareRuntime = () => isHostedRuntime()
 const paymentStatuses = new Set([
   "queued",
   "processing",
@@ -39,7 +40,7 @@ const paymentStatuses = new Set([
 ])
 
 async function openSessionStore() {
-  if (!cloudflareRuntime()) return { ...openDatabase(), env: process.env }
+  if (!usesD1()) return { ...openDatabase(), env: process.env }
   const state = await openOwnerState()
   return { root: null, db: state.db, env: state.env }
 }
@@ -137,7 +138,7 @@ export async function authorizeJobRequest(request, { write = false } = {}) {
 }
 
 export async function callJobsWorker(payload) {
-  if (cloudflareRuntime()) return callHostedJobsWorker(payload)
+  if (usesD1()) return callHostedJobsWorker(payload)
   let token = process.env.GUARDIAN_JOBS_AUTH_TOKEN
   let workerUrl = process.env.GUARDIAN_JOBS_URL
   if (!token) {

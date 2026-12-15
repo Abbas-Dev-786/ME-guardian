@@ -8,6 +8,7 @@ import { createPublicClient, http } from "viem"
 import { readPaymentReceipt } from "./payment-receipt.mjs"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
+import { runtimeEnv, usesD1 } from "../runtime-env.mjs"
 
 function relayOutcome(row, transactionHash) {
   if (!row) return null
@@ -38,10 +39,9 @@ function relayOutcome(row, transactionHash) {
 }
 
 async function persistedRelayOutcome(root, transactionHash) {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+  if (usesD1()) {
     try {
-      const { getCloudflareContext } = await import("@opennextjs/cloudflare")
-      const { env } = await getCloudflareContext({ async: true })
+      const env = await runtimeEnv()
       const row = await env.GUARDIAN_IDENTITY_DB.prepare(
         `
         SELECT o.status,o.tx_hash,o.replacement_hash,o.request_hash,

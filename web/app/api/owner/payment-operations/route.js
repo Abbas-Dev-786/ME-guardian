@@ -22,6 +22,7 @@ import { relayPaymentIntent } from "@/server/payments/relayer.mjs"
 import { getActiveAgentId } from "@/server/owner-settings.mjs"
 import { openPaymentDatabase } from "@/server/payments/storage.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
+import { usesD1 } from "@/server/runtime-env.mjs"
 import {
   postCloudflarePayment,
   getCloudflarePayment,
@@ -176,7 +177,7 @@ function serializeIntent(intent) {
 }
 
 export async function POST(request) {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+  if (usesD1()) {
     try {
       return await postCloudflarePayment(
         request,
@@ -643,7 +644,7 @@ async function hasNativePayoutTrace(
 }
 
 export async function GET(request) {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+  if (usesD1()) {
     try {
       return await getCloudflarePayment(
         request,

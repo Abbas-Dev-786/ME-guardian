@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { usesD1 } from "@/server/runtime-env.mjs"
 import {
   createPublicClient,
   encodeFunctionData,
@@ -39,7 +40,7 @@ async function readBody(request) {
 }
 
 export async function POST(request) {
-  if (process.env.GUARDIAN_RUNTIME === "cloudflare") {
+  if (usesD1()) {
     try {
       const { cloudflareVendorHandlers } =
         await import("@/server/vendor/cloudflare-route.mjs")
