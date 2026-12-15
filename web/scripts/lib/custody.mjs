@@ -174,7 +174,7 @@ export async function nativeMovement(ctx, receipt, from, to, amount) {
 }
 
 export async function relay(ctx, state, relayer, label, to, data) {
-  let saved = state.get(label)
+  let saved = await state.get(label)
   if (!saved) {
     const gas = await ctx.client.estimateGas({
       account: relayer.address,
@@ -196,7 +196,7 @@ export async function relay(ctx, state, relayer, label, to, data) {
       gas: (gas * 12n) / 10n,
       nonce: count,
     })
-    saved = state.put(label, {
+    saved = await state.put(label, {
       raw,
       hash: keccak256(raw),
       transaction: {
@@ -242,12 +242,12 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
       movement: await nativeMovement(ctx, receipt, owner, vault, depositAmount),
     }
   }
-  const agentId = BigInt(state.get("agentId") || 0)
+  const agentId = BigInt((await state.get("agentId")) || 0)
   if (!agentId) throw new Error("Verified enrollment required")
-  const agent = state.role("agent"),
-    relayer = state.role("relayer"),
-    recipient = state.role("payee").address
-  const savedRelay = state.get(labelPrefix + id + ":relay")
+  const agent = await state.role("agent"),
+    relayer = await state.role("relayer"),
+    recipient = (await state.role("payee")).address
+  const savedRelay = await state.get(labelPrefix + id + ":relay")
   const relayReceipt = savedRelay
     ? await confirmed(ctx, savedRelay.hash, savedRelay.transaction)
     : null
@@ -279,7 +279,7 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
     const approvalArgs = [payeeId, recipient, purposeHash]
     if (approvalAbi?.inputs.length === 5) {
       const key = labelPrefix + id + ":approvalParameters"
-      let parameters = state.get(key)
+      let parameters = await state.get(key)
       if (!parameters) {
         const block = await client.getBlock()
         const payee = await read(
@@ -291,7 +291,7 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
           block.number
         )
         if (payee[2]) throw new Error("Synthetic payee is already active")
-        parameters = state.put(key, {
+        parameters = await state.put(key, {
           version: payee[1].toString(),
           deadline: (block.timestamp + 3600n).toString(),
         })
@@ -304,14 +304,14 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
       approvalArgs
     )
     const budget = BigInt(
-      state.get("relayGasBudget") ||
-        state.put(
+      (await state.get("relayGasBudget")) ||
+        (await state.put(
           "relayGasBudget",
           relayFunding(
             await client.getGasPrice(),
             ctx.config.profile === "live-me"
           )
-        )
+        ))
     )
     if (budget <= 0n || budget > 10n ** 17n)
       throw new Error("Relayer funding exceeds the 0.1 test MEC ceiling")
@@ -324,7 +324,7 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
       }
     )
   } else freeze = await write("Freeze Guardian vault", "setFrozen", [true])
-  let intent = state.get("intent:" + id)
+  let intent = await state.get("intent:" + id)
   if (!intent) {
     const block = await client.getBlock()
     const payee = await read(
@@ -350,7 +350,7 @@ export async function custody(id, ctx, d, state, { labelPrefix = "" } = {}) {
       [],
       block.number
     )
-    intent = state.put("intent:" + id, {
+    intent = await state.put("intent:" + id, {
       agentId,
       agentSigner: agent.address,
       asset: zeroAddress,

@@ -50,14 +50,16 @@ test("public configuration validates evidence and does not export private observ
   let observationEvidence = privateEvidence;
   const db = {
     prepare: (sql) => ({
-      get: () =>
-        sql.includes("guardian_owner_settings")
-          ? { setting_value: "2" }
-          : {
-              checked_at: checkedAt,
-              evidence_digest: evidenceDigest.slice(2),
-              private_evidence: observationEvidence,
-            },
+      bind: () => ({
+        first: async () =>
+          sql.includes("guardian_owner_settings")
+            ? { setting_value: "2" }
+            : {
+                checked_at: checkedAt,
+                evidence_digest: evidenceDigest.slice(2),
+                private_evidence: observationEvidence,
+              },
+      }),
     }),
   };
   const client = {

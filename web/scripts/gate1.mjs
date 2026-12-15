@@ -90,7 +90,7 @@ async function main() {
         await mkdir("deployments", { recursive: true })
         await writeJson(resolve("deployments/live-me.json"), deployment)
       } finally {
-        ctx.db.close()
+        ctx.close()
       }
       refs.push(
         await writeEvidenceArtifact(directory, "deployment.json", deployment)

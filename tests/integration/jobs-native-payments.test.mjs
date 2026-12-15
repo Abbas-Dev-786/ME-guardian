@@ -20,10 +20,11 @@ import {
   zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { openJobStore } from "../../web/server/payments/job-store.mjs";
-import { openPaymentDatabase } from "../../web/server/payments/storage.mjs";
-import { startWorker } from "../../web/server/payments/worker-http.mjs";
-import { createJobsHandler } from "../../web/services/jobs/handler.mjs";
+import { createJobsWorker } from "../../web/cloudflare/payment-jobs-worker.mjs";
+import { startD1Gateway } from "../../web/server/d1/gateway.mjs";
+import { buildHostEnv } from "../../web/server/local-hosts.mjs";
+import { startWorkerHost } from "../../web/server/local-worker-host.mjs";
+import { openTestD1 } from "../helpers/d1.mjs";
 import { claimTypes, ME_ID_PRESENT } from "../../web/shared/typed-data.mjs";
 import vaultAbi from "../../web/shared/abi/GuardianVault.json" with { type: "json" };
 
@@ -44,7 +45,7 @@ async function freePort() {
 }
 
 function startRpcProxy(port, upstreamUrl) {
-  let loseNextBroadcastResponse = false;
+  let broadcastResponsesToLose = 0;
   let lostBroadcastResponseCount = 0;
   const server = createHttpServer(async (request, response) => {
     const chunks = [];
@@ -65,10 +66,10 @@ function startRpcProxy(port, upstreamUrl) {
       });
       const upstreamBody = await upstream.text();
       if (
-        loseNextBroadcastResponse &&
+        broadcastResponsesToLose > 0 &&
         rpcRequest.method === "eth_sendRawTransaction"
       ) {
-        loseNextBroadcastResponse = false;
+        broadcastResponsesToLose -= 1;
         lostBroadcastResponseCount += 1;
         response.writeHead(200, { "content-type": "application/json" });
         response.end(
@@ -98,8 +99,8 @@ function startRpcProxy(port, upstreamUrl) {
     get lostBroadcastResponseCount() {
       return lostBroadcastResponseCount;
     },
-    dropNextBroadcastResponse() {
-      loseNextBroadcastResponse = true;
+    dropNextBroadcastResponses(count) {
+      broadcastResponsesToLose = count;
     },
   };
 }
@@ -137,14 +138,18 @@ async function stop(child) {
   await Promise.race([exited, delay(2000)]);
 }
 
-async function startRole(script, role, port, baseEnv, extraEnv = {}) {
-  const child = spawn(process.execPath, [script], {
-    cwd: repositoryRoot,
-    env: { ...baseEnv, ...extraEnv },
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  await waitForReady(child, `${role} worker ready`);
+async function startHost(role, env) {
+  const child = spawn(
+    process.execPath,
+    [join(repositoryRoot, "web/scripts/local-worker-host.mjs"), role],
+    {
+      cwd: repositoryRoot,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    },
+  );
+  await waitForReady(child, `${role} host ready`);
   return child;
 }
 
@@ -196,9 +201,8 @@ async function startWebApp(port, env) {
 test(
   "job proposal reaches the native signer and relayer and pays once on Anvil",
   { timeout: 120000 },
-  async () => {
+  async (t) => {
     const temporaryDirectory = mkdtempSync(join(tmpdir(), "guardian-job01-"));
-    const statePath = join(temporaryDirectory, "state.sqlite");
     const anvilPort = await freePort();
     const jobsPort = await freePort();
     const signerPort = await freePort();
@@ -231,7 +235,7 @@ test(
     let relayerProxy;
     let rpcProxy;
     let webServer;
-    let database;
+    let gatewayServer;
     let jobsServer;
     try {
       const client = createPublicClient({
@@ -393,31 +397,48 @@ test(
         passportRegistry: passport,
         vault,
       };
-      database = openPaymentDatabase(repositoryRoot, statePath).db;
-      database.exec(`CREATE TABLE owner_sessions (
-        token_hash TEXT PRIMARY KEY,
-        address TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        challenge_id TEXT NOT NULL,
-        verified_at INTEGER NOT NULL
-      )`);
-      let jobStore = openJobStore(database);
+      const identityD1 = await openTestD1(t);
+      const jobsD1 = await openTestD1(t, { database: "jobs" });
+      const d1IdentityToken = "d1-identity-token-for-local-acceptance";
+      const d1JobsToken = "d1-jobs-token-for-local-acceptance";
+      gatewayServer = startD1Gateway({
+        databases: {
+          identity: { db: identityD1.db, token: d1IdentityToken },
+          jobs: { db: jobsD1.db, token: d1JobsToken },
+        },
+      });
+      await new Promise((resolvePromise) =>
+        gatewayServer.once("listening", resolvePromise),
+      );
+      const gatewayUrl = `http://127.0.0.1:${gatewayServer.address().port}`;
+      const dbGet = async (sql, ...args) =>
+        (await identityD1.db
+          .prepare(sql)
+          .bind(...args)
+          .first()) ?? undefined;
+      const jobsGet = async (sql, ...args) =>
+        (await jobsD1.db
+          .prepare(sql)
+          .bind(...args)
+          .first()) ?? undefined;
+      const dbRun = (sql, ...args) =>
+        identityD1.db
+          .prepare(sql)
+          .bind(...args)
+          .run();
       const jobsToken = "jobs-worker-token-for-local-acceptance";
       const signerToken = "signer-worker-token-for-local-acceptance";
       const relayerToken = "relayer-worker-token-for-local-acceptance";
       const session = "s".repeat(43);
       const origin = `http://127.0.0.1:${webPort}`;
-      database
-        .prepare(
-          "INSERT INTO owner_sessions (token_hash,address,expires_at,challenge_id,verified_at) VALUES (?,?,?,?,?)",
-        )
-        .run(
-          createHash("sha256").update(session).digest("hex"),
-          owner.address,
-          Date.now() + 600000,
-          "job01-local-session",
-          Date.now(),
-        );
+      await dbRun(
+        "INSERT INTO owner_sessions (token_hash,address,expires_at,challenge_id,verified_at) VALUES (?,?,?,?,?)",
+        createHash("sha256").update(session).digest("hex"),
+        owner.address,
+        Date.now() + 600000,
+        "job01-local-session",
+        Date.now(),
+      );
       const baseEnv = {
         PATH: process.env.PATH,
         SYSTEMROOT: process.env.SYSTEMROOT,
@@ -427,12 +448,12 @@ test(
         EVM_RPC_URL: rpcUrl,
         CONFIRMATIONS: "1",
         GUARDIAN_ORIGIN: origin,
-        GUARDIAN_RUNTIME: "node",
+        GUARDIAN_D1_URL: gatewayUrl,
+        GUARDIAN_D1_IDENTITY_TOKEN: d1IdentityToken,
         ME_ID_NETWORK: "testnet",
         ME_ID_LAYER: "hub",
         GUARDIAN_EXPECTED_OWNER: owner.address,
         GUARDIAN_DEPLOYMENT_JSON: JSON.stringify(deployment),
-        GUARDIAN_STATE_PATH: statePath,
         GUARDIAN_AGENT_ID: "1",
         GUARDIAN_PAYMENT_MAX_BASE_UNITS: "500",
         GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY: "10",
@@ -443,6 +464,36 @@ test(
         GUARDIAN_RELAYER_URL: `http://127.0.0.1:${relayerProxyPort}`,
         GUARDIAN_RELAYER_AUTH_TOKEN: relayerToken,
       };
+      const startJobsHost = (propose) =>
+        startWorkerHost({
+          role: "jobs",
+          port: jobsPort,
+          worker: createJobsWorker({ propose }),
+          env: buildHostEnv("jobs", {
+            ...baseEnv,
+            GUARDIAN_D1_JOBS_TOKEN: d1JobsToken,
+            GUARDIAN_JOBS_PORT: String(jobsPort),
+            GROQ_API_KEY: "acceptance-test-key",
+          }).env,
+        });
+      const startRelayProxy = (handler) =>
+        startWorkerHost({
+          role: "relay",
+          port: relayerProxyPort,
+          env: {},
+          worker: {
+            async fetch(request) {
+              try {
+                return Response.json(await handler(await request.json()));
+              } catch (error) {
+                return Response.json(
+                  { error: "relay failed" },
+                  { status: error?.statusCode || 400 },
+                );
+              }
+            },
+          },
+        });
       const input = {
         documentText: "Synthetic invoice; Supplier ID synthetic-supplier",
         supplierDisplayId: "synthetic-supplier",
@@ -461,29 +512,16 @@ test(
         markFirstModelStarted = resolvePromise;
       });
       let modelCalls = 0;
-      jobsServer = startWorker({
-        role: "jobs",
-        port: jobsPort,
-        token: jobsToken,
-        handler: createJobsHandler({
-          context: {
-            expectedOwner: owner.address,
-            chainId: rpcChain.id,
-            deployment,
-          },
-          jobs: jobStore,
-          propose: async () => {
-            modelCalls += 1;
-            if (modelCalls === 1) {
-              markFirstModelStarted();
-              return new Promise((resolvePromise) => {
-                completeFirstModel = () =>
-                  resolvePromise({ kind: "proposal", proposal });
-              });
-            }
-            return { kind: "proposal", proposal };
-          },
-        }),
+      jobsServer = startJobsHost(async () => {
+        modelCalls += 1;
+        if (modelCalls === 1) {
+          markFirstModelStarted();
+          return new Promise((resolvePromise) => {
+            completeFirstModel = () =>
+              resolvePromise({ kind: "proposal", proposal });
+          });
+        }
+        return { kind: "proposal", proposal };
       });
       webServer = await startWebApp(webPort, baseEnv);
       const operationId = randomUUID();
@@ -506,9 +544,10 @@ test(
       completeFirstModel();
       let persistedJob;
       for (let attempt = 0; attempt < 100; attempt++) {
-        persistedJob = database
-          .prepare("SELECT * FROM payment_jobs WHERE operation_id=?")
-          .get(operationId);
+        persistedJob = await jobsGet(
+          "SELECT * FROM payment_jobs WHERE operation_id=?",
+          operationId,
+        );
         if (persistedJob?.status === "proposal-ready") break;
         await delay(50);
       }
@@ -517,25 +556,9 @@ test(
 
       await new Promise((resolvePromise) => jobsServer.close(resolvePromise));
       jobsServer = null;
-      database.close();
-      database = openPaymentDatabase(repositoryRoot, statePath).db;
-      jobStore = openJobStore(database);
-      jobsServer = startWorker({
-        role: "jobs",
-        port: jobsPort,
-        token: jobsToken,
-        handler: createJobsHandler({
-          context: {
-            expectedOwner: owner.address,
-            chainId: rpcChain.id,
-            deployment,
-          },
-          jobs: jobStore,
-          propose: async () => {
-            modelCalls += 1;
-            return { kind: "proposal", proposal };
-          },
-        }),
+      jobsServer = startJobsHost(async () => {
+        modelCalls += 1;
+        return { kind: "proposal", proposal };
       });
       const retryBody = JSON.stringify({ operationId, proposalInput: input });
       const [retryResponse, concurrentRetryResponse] = await Promise.all(
@@ -565,17 +588,12 @@ test(
       assert.equal(changedInputResponse.status, 409);
       assert.equal(modelCalls, 1);
 
-      signerWorker = await startRole(
-        join(repositoryRoot, "web/server/payments/signer-service.mjs"),
-        "sign",
-        signerPort,
-        {
-          ...baseEnv,
-          GUARDIAN_SIGNER_PORT: String(signerPort),
-          GUARDIAN_SIGNER_AUTH_TOKEN: signerToken,
-          GUARDIAN_AGENT_PRIVATE_KEY: `0x${"4".repeat(64)}`,
-        },
-      );
+      signerWorker = await startHost("signer", {
+        ...baseEnv,
+        GUARDIAN_SIGNER_PORT: String(signerPort),
+        GUARDIAN_SIGNER_AUTH_TOKEN: signerToken,
+        GUARDIAN_AGENT_PRIVATE_KEY: `0x${"4".repeat(64)}`,
+      });
       const unauthorizedSignerCall = await fetch(
         `http://127.0.0.1:${signerPort}/sign`,
         {
@@ -596,51 +614,33 @@ test(
         GUARDIAN_RELAYER_AUTH_TOKEN: relayerToken,
         GUARDIAN_RELAYER_PRIVATE_KEY: `0x${"6".repeat(64)}`,
         GUARDIAN_RELAYER_GAS_LIMIT: "1000000",
+        GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI: "100000000000",
+        GUARDIAN_RELAYER_MAX_COST_WEI: "100000000000000000",
       };
-      const relayerScript = join(
-        repositoryRoot,
-        "web/server/payments/relayer-service.mjs",
-      );
-      relayerWorker = await startRole(
-        relayerScript,
-        "relay",
-        relayerPort,
-        relayerEnv,
-      );
+      relayerWorker = await startHost("relayer", relayerEnv);
       let changePolicyBeforeRelay = false;
-      relayerProxy = startWorker({
-        role: "relay",
-        port: relayerProxyPort,
-        token: relayerToken,
-        handler: async (payload) => {
-          if (changePolicyBeforeRelay) {
-            changePolicyBeforeRelay = false;
-            await write(
-              ownerWallet,
-              vault,
-              "GuardianVault",
-              "setSpendingCaps",
-              [900n, 400n],
-            );
-          }
-          const response = await fetch(
-            `http://127.0.0.1:${relayerPort}/relay`,
-            {
-              method: "POST",
-              headers: {
-                authorization: `Bearer ${relayerToken}`,
-                "content-type": "application/json",
-              },
-              body: JSON.stringify(payload),
-            },
-          );
-          const result = await response.json();
-          if (!response.ok)
-            throw Object.assign(new Error("Native relayer rejected request"), {
-              statusCode: response.status,
-            });
-          return result;
-        },
+      relayerProxy = startRelayProxy(async (payload) => {
+        if (changePolicyBeforeRelay) {
+          changePolicyBeforeRelay = false;
+          await write(ownerWallet, vault, "GuardianVault", "setSpendingCaps", [
+            900n,
+            400n,
+          ]);
+        }
+        const response = await fetch(`http://127.0.0.1:${relayerPort}/relay`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${relayerToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json();
+        if (!response.ok)
+          throw Object.assign(new Error("Native relayer rejected request"), {
+            statusCode: response.status,
+          });
+        return result;
       });
       const paymentUrl = `${origin}/api/owner/payment-operations`;
       const vaultBalanceBefore = await client.getBalance({ address: vault });
@@ -655,9 +655,10 @@ test(
       });
       assert.equal(unauthorizedPayment.status, 401);
       assert.equal(
-        database
-          .prepare("SELECT 1 FROM payment_operations WHERE operation_id=?")
-          .get(unauthorizedOperationId),
+        await dbGet(
+          "SELECT 1 FROM payment_operations WHERE operation_id=?",
+          unauthorizedOperationId,
+        ),
         undefined,
       );
       const malformedOperationId = randomUUID();
@@ -672,9 +673,10 @@ test(
       });
       assert.equal(malformedPayment.status, 400);
       assert.equal(
-        database
-          .prepare("SELECT 1 FROM payment_operations WHERE operation_id=?")
-          .get(malformedOperationId),
+        await dbGet(
+          "SELECT 1 FROM payment_operations WHERE operation_id=?",
+          malformedOperationId,
+        ),
         undefined,
       );
       const paymentBody = JSON.stringify({
@@ -683,7 +685,7 @@ test(
         vault: zeroAddress,
         ...retriedJob.proposal,
       });
-      rpcProxy.dropNextBroadcastResponse();
+      rpcProxy.dropNextBroadcastResponses(1);
       const paymentResponse = await fetch(paymentUrl, {
         method: "POST",
         headers: ownerHeaders,
@@ -696,12 +698,7 @@ test(
       assert.ok(submitted.requestHash);
       assert.equal(rpcProxy.lostBroadcastResponseCount, 1);
       await stop(relayerWorker);
-      relayerWorker = await startRole(
-        relayerScript,
-        "relay",
-        relayerPort,
-        relayerEnv,
-      );
+      relayerWorker = await startHost("relayer", relayerEnv);
       const recoveredRelayResponse = await fetch(
         `http://127.0.0.1:${relayerPort}/relay`,
         {
@@ -715,7 +712,9 @@ test(
       );
       const recoveredRelay = await recoveredRelayResponse.json();
       assert.equal(recoveredRelayResponse.status, 200);
-      assert.equal(recoveredRelay.status, "submission-unknown");
+      // The restarted relayer finds the broadcast transaction on chain and
+      // resolves the unknown submission instead of leaving it unknown.
+      assert.equal(recoveredRelay.status, "submitted");
       assert.equal(recoveredRelay.transactionHash, submitted.transactionHash);
       const alternateRecipient = account("8").address;
       const alternateAddressOperationId = randomUUID();
@@ -731,24 +730,31 @@ test(
       });
       const blockedConcurrentPaymentBody =
         await blockedConcurrentPayment.json();
+      // The hosted owner route refuses the payment while the relayer nonce is
+      // held by the unresolved first operation. It returns its generic
+      // guidance rather than a nonce-specific message.
       assert.equal(
         blockedConcurrentPayment.status,
-        409,
+        400,
         JSON.stringify(blockedConcurrentPaymentBody),
       );
-      assert.match(blockedConcurrentPaymentBody.error, /same operation/i);
-      const blockedAlternateOperation = database
-        .prepare(
-          "SELECT status,status_detail,signature,relayer_nonce,signed_raw_tx FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        )
-        .get(alternateAddressOperationId, owner.address.toLowerCase());
+      assert.match(
+        blockedConcurrentPaymentBody.error,
+        /check operation status/i,
+      );
+      const blockedAlternateOperation = await dbGet(
+        "SELECT status,status_detail,signature,relayer_nonce,signed_raw_tx FROM payment_operations WHERE operation_id=? AND owner_address=?",
+        alternateAddressOperationId,
+        owner.address.toLowerCase(),
+      );
       assert.equal(blockedAlternateOperation.status, "signed");
       assert.ok(blockedAlternateOperation.signature);
       assert.equal(blockedAlternateOperation.relayer_nonce, null);
       assert.equal(blockedAlternateOperation.signed_raw_tx, null);
-      assert.match(
-        blockedAlternateOperation.status_detail,
-        /unresolved relayer nonce/i,
+      assert.equal(
+        (await dbGet("SELECT reserved_operation FROM payment_relayer_state"))
+          ?.reserved_operation ?? null,
+        null,
       );
       const receipt = await client.waitForTransactionReceipt({
         hash: submitted.transactionHash,
@@ -807,10 +813,17 @@ test(
       const jobStatus = await jobStatusResponse.json();
       assert.equal(jobStatusResponse.status, 200);
       assert.equal(jobStatus.status, "confirmed-executed");
-      assert.equal(
-        jobStore.get({ jobId: retriedJob.jobId, owner: owner.address }).status,
-        "confirmed-executed",
-      );
+      // The isolated jobs database never sees payment state (migration 0011):
+      // the job row keeps its model status and links the operation by ID, and
+      // the owner API merges the payment status on read.
+      const storedJob = await jobsD1.db
+        .prepare(
+          "SELECT status, payment_operation_id FROM payment_jobs WHERE job_id=?",
+        )
+        .bind(retriedJob.jobId)
+        .first();
+      assert.equal(storedJob.status, "proposal-ready");
+      assert.equal(storedJob.payment_operation_id, operationId);
       const paymentRetry = await fetch(paymentUrl, {
         method: "POST",
         headers: ownerHeaders,
@@ -843,11 +856,11 @@ test(
         JSON.stringify(alternateAddressSubmitted),
       );
       assert.equal(alternateAddressSubmitted.status, "submitted");
-      const alternateAddressOperation = database
-        .prepare(
-          "SELECT status,intent_json,signature FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        )
-        .get(alternateAddressOperationId, owner.address.toLowerCase());
+      const alternateAddressOperation = await dbGet(
+        "SELECT status,intent_json,signature FROM payment_operations WHERE operation_id=? AND owner_address=?",
+        alternateAddressOperationId,
+        owner.address.toLowerCase(),
+      );
       assert.equal(alternateAddressOperation.status, "submitted");
       assert.ok(alternateAddressOperation.signature);
       assert.equal(
@@ -889,11 +902,11 @@ test(
       const alternateAddressStatus =
         await alternateAddressStatusResponse.json();
       assert.equal(alternateAddressStatus.status, "confirmed-denied");
-      const reconciledAlternateOperation = database
-        .prepare(
-          "SELECT status,status_detail FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        )
-        .get(alternateAddressOperationId, owner.address.toLowerCase());
+      const reconciledAlternateOperation = await dbGet(
+        "SELECT status,status_detail FROM payment_operations WHERE operation_id=? AND owner_address=?",
+        alternateAddressOperationId,
+        owner.address.toLowerCase(),
+      );
       assert.equal(reconciledAlternateOperation.status, "confirmed-denied");
       assert.equal(reconciledAlternateOperation.status_detail, null);
       assert.equal(await client.getBalance({ address: vendor.address }), 100n);
@@ -961,36 +974,34 @@ test(
         }),
       });
       assert.equal(insufficientGasResponse.status, 400);
-      const insufficientGasOperation = database
-        .prepare(
-          "SELECT status,signature,relayer_nonce,signed_raw_tx FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        )
-        .get(insufficientGasOperationId, owner.address.toLowerCase());
+      const insufficientGasOperation = await dbGet(
+        "SELECT status,signature,relayer_nonce,signed_raw_tx FROM payment_operations WHERE operation_id=? AND owner_address=?",
+        insufficientGasOperationId,
+        owner.address.toLowerCase(),
+      );
       assert.equal(insufficientGasOperation.status, "signed");
       assert.ok(insufficientGasOperation.signature);
       assert.equal(insufficientGasOperation.relayer_nonce, null);
       assert.equal(insufficientGasOperation.signed_raw_tx, null);
       assert.equal(await client.getBalance({ address: vendor.address }), 100n);
-      const operations = database
-        .prepare(
-          "SELECT COUNT(*) AS count FROM payment_operations WHERE owner_address=?",
-        )
-        .get(owner.address.toLowerCase());
-      const transactions = database
-        .prepare(
-          "SELECT COUNT(*) AS count FROM payment_operation_transactions WHERE owner_address=? AND operation_id=?",
-        )
-        .get(owner.address.toLowerCase(), operationId);
-      const successfulOperations = database
-        .prepare(
-          "SELECT COUNT(*) AS count FROM payment_operations WHERE owner_address=? AND status='confirmed-executed'",
-        )
-        .get(owner.address.toLowerCase());
-      const operation = database
-        .prepare(
-          "SELECT status,signature,request_hash FROM payment_operations WHERE operation_id=? AND owner_address=?",
-        )
-        .get(operationId, owner.address.toLowerCase());
+      const operations = await dbGet(
+        "SELECT COUNT(*) AS count FROM payment_operations WHERE owner_address=?",
+        owner.address.toLowerCase(),
+      );
+      const transactions = await dbGet(
+        "SELECT COUNT(*) AS count FROM payment_operation_transactions WHERE owner_address=? AND operation_id=?",
+        owner.address.toLowerCase(),
+        operationId,
+      );
+      const successfulOperations = await dbGet(
+        "SELECT COUNT(*) AS count FROM payment_operations WHERE owner_address=? AND status='confirmed-executed'",
+        owner.address.toLowerCase(),
+      );
+      const operation = await dbGet(
+        "SELECT status,signature,request_hash FROM payment_operations WHERE operation_id=? AND owner_address=?",
+        operationId,
+        owner.address.toLowerCase(),
+      );
       assert.equal(Number(operations.count), 4);
       assert.equal(Number(successfulOperations.count), 1);
       assert.equal(Number(transactions.count), 1);
@@ -1003,7 +1014,7 @@ test(
         owner: "Payment flow",
         status: "PASS",
         scope:
-          "Local end-to-end owner route, persistent jobs worker, native signer, native relayer, and vault payment. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet or Groq evidence.",
+          "Local end-to-end owner route and vault payment through the hosted jobs, signer and relayer Worker code running in local loopback hosts over the local D1 gateway. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet, Cloudflare or Groq evidence.",
         revision: `${execFileSync("git", ["rev-parse", "HEAD"], {
           cwd: repositoryRoot,
           encoding: "utf8",
@@ -1086,19 +1097,17 @@ test(
           ownerRouteRejections: {
             unauthorizedStatus: unauthorizedPayment.status,
             unauthorizedOperationCreated: Boolean(
-              database
-                .prepare(
-                  "SELECT 1 FROM payment_operations WHERE operation_id=?",
-                )
-                .get(unauthorizedOperationId),
+              await dbGet(
+                "SELECT 1 FROM payment_operations WHERE operation_id=?",
+                unauthorizedOperationId,
+              ),
             ),
             malformedStatus: malformedPayment.status,
             malformedOperationCreated: Boolean(
-              database
-                .prepare(
-                  "SELECT 1 FROM payment_operations WHERE operation_id=?",
-                )
-                .get(malformedOperationId),
+              await dbGet(
+                "SELECT 1 FROM payment_operations WHERE operation_id=?",
+                malformedOperationId,
+              ),
             ),
             unauthorizedSignerStatus: unauthorizedSignerCall.status,
           },
@@ -1160,7 +1169,12 @@ test(
         jobsServer.closeAllConnections();
         await new Promise((resolvePromise) => jobsServer.close(resolvePromise));
       }
-      database?.close();
+      if (gatewayServer) {
+        gatewayServer.closeAllConnections();
+        await new Promise((resolvePromise) =>
+          gatewayServer.close(resolvePromise),
+        );
+      }
       await stop(node);
       rmSync(temporaryDirectory, { recursive: true, force: true });
     }

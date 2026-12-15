@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { readFile, rename, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { randomUUID } from "node:crypto"
-import { DatabaseSync } from "node:sqlite"
+import { operatorDatabases } from "./operator-db.mjs"
 import { setTimeout as delay } from "node:timers/promises"
 import {
   createPublicClient,
@@ -54,11 +54,7 @@ export async function liveContext(config) {
       "0xbb89ccca061f6a5353393ae17c6ea1d66c3fd1e40aaac2ab3fe71e5afc09fd9a"
   )
     throw new Error("Unexpected ME Hub testnet checkpoint")
-  await mkdir(".guardian", { recursive: true })
-  const db = new DatabaseSync(
-    process.env.GUARDIAN_STATE_PATH || resolve(".guardian/identity.sqlite")
-  )
-  db.exec("PRAGMA busy_timeout=5000")
+  const { identityDb, operatorDb } = operatorDatabases()
   const artifacts = {}
   for (const [key, name] of Object.entries(contractNames))
     artifacts[key] = JSON.parse(
@@ -71,9 +67,12 @@ export async function liveContext(config) {
     config,
     owner,
     client,
-    db,
+    identityDb,
+    operatorDb,
     artifacts,
-    queue: walletQueue(db, config.chainId, owner),
+    queue: walletQueue(identityDb, config.chainId, owner),
+    // The gateway clients hold no connection, so there is nothing to release.
+    close() {},
   }
 }
 
@@ -118,7 +117,7 @@ export async function ownerTransaction(
   { to, data = "0x", value = 0n }
 ) {
   const { owner, client, queue } = ctx
-  let row = queue.get(label)
+  let row = await queue.get(label)
   const expected = {
     from: owner,
     ...(to ? { to } : {}),
@@ -137,14 +136,14 @@ export async function ownerTransaction(
       value + (gas * gasPrice * 12n) / 10n
     )
       throw new Error("Insufficient testnet gas for " + label)
-    row = queue.prepare(label, {
+    row = await queue.prepare(label, {
       ...expected,
       nonce: toHex(nonce),
       gas: toHex((gas * 12n + 9n) / 10n),
       chainId: toHex(ctx.config.chainId),
     })
   } else {
-    row = queue.prepare(label, { ...row.transaction, ...expected })
+    row = await queue.prepare(label, { ...row.transaction, ...expected })
   }
   if (!row.hash)
     console.log(
@@ -152,7 +151,7 @@ export async function ownerTransaction(
     )
   while (!row.hash) {
     await delay(2000)
-    row = queue.get(label)
+    row = await queue.get(label)
   }
   return confirmed(ctx, row.hash, row.transaction)
 }

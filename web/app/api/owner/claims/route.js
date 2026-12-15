@@ -1,6 +1,5 @@
 import "server-only"
 import { createHash, randomBytes } from "node:crypto"
-import { join } from "node:path"
 import {
   createPublicClient,
   encodeFunctionData,
@@ -16,8 +15,6 @@ import identityAbi from "@/shared/abi/IdentityAttestationRegistry.json" with { t
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
-import { lookupInWorker } from "@/server/identity/worker-client.mjs"
-import { signerAddress } from "@/server/payments/signer.mjs"
 import { waitForClaimChainTime } from "@/server/identity/claim-chain-time.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 import { lookupThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
@@ -89,13 +86,11 @@ export async function POST(request) {
       network: config.identityNetwork,
       layer: config.identityLayer,
     }
-    const observation = opened.cloudflare
-      ? await lookupThroughIdentityService(
-          opened.env.GUARDIAN_ME_IDENTITY,
-          lookupInput,
-          opened.env.GUARDIAN_IDENTITY_SERVICE_TOKEN
-        )
-      : await lookupInWorker(opened.root, lookupInput)
+    const observation = await lookupThroughIdentityService(
+      opened.env.GUARDIAN_ME_IDENTITY,
+      lookupInput,
+      opened.env.GUARDIAN_IDENTITY_SERVICE_TOKEN
+    )
     if (observation.status !== "associated" || !observation.privateEvidence)
       throw new Error(
         "A fresh successful Guardian identity observation is required"
@@ -130,14 +125,9 @@ export async function POST(request) {
         JSON.stringify(privateEvidence)
       )
 
-    const manifest =
-      opened.env.GUARDIAN_DEPLOYMENT_JSON ||
-      (await import("node:fs/promises").then(({ readFile }) =>
-        readFile(
-          join(opened.root, "deployments", `${config.profile}.json`),
-          "utf8"
-        )
-      ))
+    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
+    const manifest = opened.env.GUARDIAN_DEPLOYMENT_JSON
+    if (!manifest) throw new Error("Deployment configuration is unavailable")
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
       transport: http(config.rpcUrl, {
@@ -192,19 +182,20 @@ export async function POST(request) {
         "Configured attester does not match the current authorized issuer"
       )
     const agentAddress = getAddress(opened.env.GUARDIAN_AGENT_SIGNER_ADDRESS)
-    const signer = opened.cloudflare
-      ? await opened.env.GUARDIAN_SIGNER.fetch("https://signer/address", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${opened.env.GUARDIAN_SIGNER_SERVICE_TOKEN || ""}`,
-          },
-          body: "{}",
-        }).then(async (response) => {
-          if (!response.ok) throw new Error("Signer service unavailable")
-          return response.json()
-        })
-      : await signerAddress()
+    const signer = await opened.env.GUARDIAN_SIGNER.fetch(
+      "https://signer/address",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${opened.env.GUARDIAN_SIGNER_SERVICE_TOKEN || ""}`,
+        },
+        body: "{}",
+      }
+    ).then(async (response) => {
+      if (!response.ok) throw new Error("Signer service unavailable")
+      return response.json()
+    })
     if (getAddress(signer.address) !== agentAddress)
       throw new Error("Configured agent address does not match signer service")
     if (

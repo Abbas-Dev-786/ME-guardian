@@ -2,7 +2,18 @@
 
 ## Payment role processes
 
-The web server must not receive the agent or relayer private key. Keep those keys only in `.guardian/signer.env` and `.guardian/relayer.env`; both files are ignored by Git. The signer service reads only the agent key, and the relayer service reads only the gas account key. Each service binds to `127.0.0.1` and has a distinct bearer token. The root Next.js scripts load the repository `.env` before starting Next so server routes receive the configured profile and RPC settings.
+The web server must not receive the agent or relayer private key. Keep those keys only in `.guardian/signer.env` and `.guardian/relayer.env`; both files are ignored by Git. Each role process runs the same signer, relayer or jobs Worker code as the hosted deployment (`web/scripts/local-worker-host.mjs <role>`). The signer host reads only the agent key, and the relayer host reads only the gas account key; each host refuses to start if its key equals the owner address. Each host binds to `127.0.0.1` and checks its own bearer token. Tokens must be 32 to 256 characters of letters, digits, `-` or `_`. The root Next.js scripts load the repository `.env` before starting Next so server routes receive the configured profile and RPC settings.
+
+All local state lives in the local D1 service, the only process that opens the local database (`npm.cmd run guardian:d1`, state under `.guardian/d1-state`). Put `GUARDIAN_D1_IDENTITY_TOKEN`, `GUARDIAN_D1_JOBS_TOKEN` and `GUARDIAN_D1_OPERATOR_TOKEN` (three distinct values of at least 32 characters) in `.guardian/d1.env`. Give each process only the token for its own database:
+
+- `.env` (web app): `GUARDIAN_D1_IDENTITY_TOKEN`.
+- `.guardian/signer.env` and `.guardian/relayer.env`: `GUARDIAN_D1_IDENTITY_TOKEN`.
+- `.guardian/jobs.env`: `GUARDIAN_D1_JOBS_TOKEN` only.
+- Operator gate scripts: `GUARDIAN_D1_IDENTITY_TOKEN` and `GUARDIAN_D1_OPERATOR_TOKEN`. Only these scripts may hold the operator token, because that database holds generated test role keys.
+
+Set `GUARDIAN_D1_URL` in each file if the service does not use `http://127.0.0.1:4320`. The relayer host also requires `GUARDIAN_RELAYER_MAX_COST_WEI` and `GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI`; it will not start without both fee ceilings.
+
+To move existing state from the old `.guardian/identity.sqlite`, start the D1 service on empty state and run `node --env-file=.guardian/d1.env web/scripts/import-legacy-sqlite.mjs`. The import rehearses against throwaway D1 first, refuses non-empty targets, and leaves the SQLite file untouched as the rollback copy. Add `--drop-invalid` only after reviewing which rows it reports as unusable.
 
 Set `GUARDIAN_AGENT_SIGNER_ADDRESS` in the web environment to the public address of the agent signer key. Confirm it matches the signer worker before enrolling.
 
@@ -16,10 +27,11 @@ it. Put `GROQ_API_KEY` and
 `GUARDIAN_MODEL_ID` only in `.guardian/jobs.env`. That file also needs the
 worker's read-only chain configuration: `GUARDIAN_PROFILE`,
 `EXPECTED_EVM_CHAIN_ID`, `EVM_RPC_URL`, `GUARDIAN_EXPECTED_OWNER`,
-`GUARDIAN_ORIGIN`, `ME_ID_NETWORK`, and `ME_ID_LAYER`. Keep the state path
-shared with the payment signer and relayer so job records can link to the
-canonical payment operation. Do not expose port `4313` through an ingress or
-reverse proxy.
+`GUARDIAN_ORIGIN`, `ME_ID_NETWORK`, and `ME_ID_LAYER`, plus
+`GUARDIAN_D1_JOBS_TOKEN`. The jobs host reaches only the isolated jobs database,
+as the hosted jobs Worker does; a job links to its payment operation by ID and
+the owner route merges the payment status when it is read. Do not expose port
+`4313` through an ingress or reverse proxy.
 
 The owner console sends invoice text to the authenticated job route. The
 worker stores an owner, chain, vault, and operation-ID scoped record before
@@ -53,27 +65,30 @@ The vault is immutable. The approval guard in the current source applies only to
 
 Payee approval now binds the prior inactive payee version and an exclusive proof deadline in the transaction. An approval signed before a payee state change or mined at or after its deadline reverts.
 
-Start three processes from the repository root, each in its own terminal:
+Start these processes from the repository root, each in its own terminal, with the D1 service first:
 
 ```powershell
+npm.cmd run guardian:d1
 npm.cmd run guardian:signer
 npm.cmd run guardian:relayer
+npm.cmd run guardian:jobs
 npm.cmd run build
 npm.cmd start
 ```
 
-For local iteration, use `npm.cmd run dev` instead of the production build and start commands. Run all three processes from the repository root.
+For local iteration, use `npm.cmd run dev` instead of the production build and start commands. Run every process from the repository root.
 
-The signer and relayer print only their role and loopback port. They do not print keys or auth tokens. If a worker stops, restart that worker with the same role file. The web API fails closed; inspect the same operation record before creating a new operation ID.
+The D1 service, signer and relayer print only their role and loopback port. They do not print keys or auth tokens. If a worker stops, restart that worker with the same role file. The web API fails closed; inspect the same operation record before creating a new operation ID.
 
 Check worker readiness without including secrets:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:4311/health
 Invoke-RestMethod http://127.0.0.1:4312/health
+Invoke-RestMethod http://127.0.0.1:4313/health
 ```
 
-For deployment, run the signer, relayer, and Next.js app as separate supervised processes on the same private host. Do not expose worker ports through the reverse proxy, firewall, container ingress, or public service binding. Provide each role only its own environment file and rotate that role's token independently.
+For deployment, run the D1 service, signer, relayer, jobs host and Next.js app as separate supervised processes on the same private host. Do not expose worker ports through the reverse proxy, firewall, container ingress, or public service binding. Provide each role only its own environment file and rotate that role's token independently.
 
 ## Transaction recovery semantics
 

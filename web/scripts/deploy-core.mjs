@@ -59,14 +59,14 @@ try {
     console.log(
       "This build is already deployed and its runtime is verified. Continue with phase02-smoke.mjs."
     )
-    ctx.db.close()
+    ctx.close()
     process.exit(0)
   }
   let issuerPrivateKey
   const initializeIssuer = async ({ manifest }) => {
     const roles = gateState(ctx, manifest.identityRegistry)
-    const issuer = roles.role("issuer")
-    issuerPrivateKey = roles.get("role:issuer")
+    const issuer = await roles.role("issuer")
+    issuerPrivateKey = await roles.get("role:issuer")
     const label = labelPrefix + "initialize issuer"
     let [currentSigner, currentEpoch] = await read(
       ctx,
@@ -93,7 +93,7 @@ try {
         [issuerId],
         issuerRotation.blockNumber
       )
-    } else if (ctx.queue.get(label)?.hash) {
+    } else if ((await ctx.queue.get(label))?.hash) {
       issuerRotation = await ownerTransaction(ctx, label, operation)
       ;[currentSigner, currentEpoch] = await read(
         ctx,
@@ -124,8 +124,8 @@ try {
   manifest.revision = revision
   manifest.labelPrefix = labelPrefix
   const roles = gateState(ctx, manifest.vault)
-  roles.replace("role:issuer", issuerPrivateKey)
-  const issuer = roles.role("issuer")
+  await roles.replace("role:issuer", issuerPrivateKey)
+  const issuer = await roles.role("issuer")
   if (getAddress(issuer.address) !== getAddress(manifest.issuer.signer))
     throw new Error("Persisted issuer key differs from the deployed issuer")
 
@@ -216,5 +216,5 @@ try {
   console.log(`Vault: ${manifest.vault}`)
   console.log(`Evidence: evidence/${artifactRef}`)
 } finally {
-  ctx.db.close()
+  ctx.close()
 }

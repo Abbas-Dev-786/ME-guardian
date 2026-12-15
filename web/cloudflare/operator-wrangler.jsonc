@@ -1,0 +1,16 @@
+// Local-only binding for the operator database, used by the local D1 service
+// and tests. Never deploy this config or create this database remotely: it
+// holds private gate state for the operator machine only.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "guardian-operator-local",
+  "compatibility_date": "2026-12-03",
+  "d1_databases": [
+    {
+      "binding": "GUARDIAN_OPERATOR_DB",
+      "database_name": "guardian-operator",
+      "database_id": "00000000-0000-0000-0000-00000000a11e",
+      "migrations_dir": "../migrations-operator",
+    },
+  ],
+}

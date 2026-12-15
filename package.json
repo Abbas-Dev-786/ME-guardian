@@ -12,9 +12,10 @@
     "dev": "node scripts/next-with-root-env.mjs dev",
     "build": "node scripts/next-with-root-env.mjs build",
     "start": "node scripts/next-with-root-env.mjs start",
-    "guardian:signer": "node --env-file=.guardian/signer.env web/server/payments/signer-service.mjs",
-    "guardian:relayer": "node --env-file=.guardian/relayer.env web/server/payments/relayer-service.mjs",
-    "guardian:jobs": "node --env-file=.guardian/jobs.env web/services/jobs/main.mjs",
+    "guardian:d1": "node --env-file=.guardian/d1.env web/scripts/local-d1.mjs",
+    "guardian:signer": "node --env-file=.guardian/signer.env web/scripts/local-worker-host.mjs signer",
+    "guardian:relayer": "node --env-file=.guardian/relayer.env web/scripts/local-worker-host.mjs relayer",
+    "guardian:jobs": "node --env-file=.guardian/jobs.env web/scripts/local-worker-host.mjs jobs",
     "guardian:second-agent": "node --env-file-if-exists=.env web/scripts/second-agent.mjs",
     "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit && npm run typecheck --workspace @guardian/web",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@openzeppelin/contracts": "5.4.0",
-    "forge-std": "file:vendor/forge-std-1.17.0-b013eff.tgz"
+    "forge-std": "file:vendor/forge-std-1.17.0-b013eff.tgz",
+    "wrangler": "4.170.0"
   }
 }

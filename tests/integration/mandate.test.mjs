@@ -29,7 +29,7 @@ const account = (byte) => privateKeyToAccount(`0x${byte.repeat(64)}`);
 test(
   "local enrollment, vault decisions and public verifier agree",
   { timeout: 120000 },
-  async () => {
+  async (t) => {
     const port = await new Promise((resolve, reject) => {
       const server = createServer();
       server.once("error", reject);
@@ -273,7 +273,7 @@ test(
         args: [1n, 2n],
       });
       assert.equal(used, true);
-      await exerciseCloudflarePayments({
+      await exerciseCloudflarePayments(t, {
         client,
         address,
         chain,
@@ -283,7 +283,7 @@ test(
         payeeId,
         deployment,
       });
-      await exerciseGateRunner(client, artifacts, chain.id);
+      await exerciseGateRunner(t, client, artifacts, chain.id);
     } finally {
       node.kill();
     }

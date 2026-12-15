@@ -1,36 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
 import { privateKeyToAccount } from "viem/accounts";
 import { createCloudflareChallengeStore } from "../web/server/identity/cloudflare-challenge-store.mjs";
 import { createCloudflareChallenges } from "../web/server/identity/cloudflare-challenges.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 
-test("a challenge is consumed once and cannot be consumed at expiry", async () => {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(
-    readFileSync(
-      new URL("../web/migrations/0001_identity.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  const db = {
-    prepare(sql) {
-      return {
-        bind(...args) {
-          return {
-            async run() {
-              const r = sqlite.prepare(sql).run(...args);
-              return { meta: { changes: Number(r.changes) } };
-            },
-            async first() {
-              return sqlite.prepare(sql).get(...args) ?? null;
-            },
-          };
-        },
-      };
-    },
-  };
+test("a challenge is consumed once and cannot be consumed at expiry", async (t) => {
+  const { db } = await openTestD1(t, { only: ["0001_identity.sql"] });
   const store = createCloudflareChallengeStore(db);
   await store.insert({
     id: "one",
@@ -51,7 +27,6 @@ test("a challenge is consumed once and cannot be consumed at expiry", async () =
     expiresAt: 100,
   });
   assert.equal(await store.consume("two", 100), false);
-  sqlite.close();
 });
 
 test("Cloudflare challenges require the owner signature and reject concurrent replay", async () => {

@@ -1,6 +1,5 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { join } from "node:path"
 import { createPublicClient, getAddress, http, zeroAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
@@ -56,15 +55,9 @@ export async function GET(request) {
         { error: "Owner session required" },
         { status: 401, headers: { "Cache-Control": "no-store" } }
       )
-    const manifest =
-      arenaManifest ||
-      state.env.GUARDIAN_DEPLOYMENT_JSON ||
-      (await import("node:fs/promises").then(({ readFile }) =>
-        readFile(
-          join(state.root, "deployments", `${config.profile}.json`),
-          "utf8"
-        )
-      ))
+    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
+    const manifest = arenaManifest || state.env.GUARDIAN_DEPLOYMENT_JSON
+    if (!manifest) throw new Error("Deployment configuration is unavailable")
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
     const client = createPublicClient({
       transport: http(config.rpcUrl, {

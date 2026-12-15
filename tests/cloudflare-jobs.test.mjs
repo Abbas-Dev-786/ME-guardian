@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { openD1JobStore } from "../web/server/payments/cloudflare-job-store.mjs";
 import { createJobsWorker } from "../web/cloudflare/payment-jobs-worker.mjs";
 import { callJobsBinding } from "../web/server/payments/jobs-binding.mjs";
+import { openTestD1 } from "./helpers/d1.mjs";
 
 const owner = "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554";
 const manifest = readFileSync(
@@ -20,37 +20,10 @@ const proposalInput = {
   decimals: 18,
 };
 
-function d1() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(
-    readFileSync(
-      new URL("../web/migrations-jobs/0001_payment_jobs.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  return {
-    sqlite,
-    prepare(sql) {
-      return {
-        bind(...args) {
-          return {
-            async first() {
-              return sqlite.prepare(sql).get(...args) || null;
-            },
-            async run() {
-              return {
-                meta: {
-                  changes: Number(sqlite.prepare(sql).run(...args).changes),
-                },
-              };
-            },
-          };
-        },
-      };
-    },
-  };
+async function d1(t) {
+  const { db } = await openTestD1(t, { database: "jobs" });
+  return db;
 }
-
 function env(db, overrides = {}) {
   return {
     GUARDIAN_JOBS_SERVICE_TOKEN: token,
@@ -83,8 +56,8 @@ const createBody = (operationId, input = proposalInput, who = owner) => ({
   proposalInput: input,
 });
 
-test("D1 job store keeps one job per operation and rejects changed input", async () => {
-  const store = openD1JobStore(d1());
+test("D1 job store keeps one job per operation and rejects changed input", async (t) => {
+  const store = openD1JobStore(await d1(t));
   const key = { owner, chainId: 400, vault, operationId: "op-1" };
   const [a, b] = await Promise.all([
     store.create({ ...key, input: proposalInput }),
@@ -98,8 +71,8 @@ test("D1 job store keeps one job per operation and rejects changed input", async
   );
 });
 
-test("D1 job store leases a job once and reclaims it after the lease", async () => {
-  const store = openD1JobStore(d1());
+test("D1 job store leases a job once and reclaims it after the lease", async (t) => {
+  const store = openD1JobStore(await d1(t));
   const job = await store.create({
     owner,
     chainId: 400,
@@ -117,8 +90,8 @@ test("D1 job store leases a job once and reclaims it after the lease", async () 
   await assert.rejects(store.update(job.jobId, owner, "not-a-status"));
 });
 
-test("D1 job store links payment operations without reading payment state", async () => {
-  const db = d1();
+test("D1 job store links payment operations without reading payment state", async (t) => {
+  const db = await d1(t);
   const store = openD1JobStore(db);
   const job = await store.create({
     owner,
@@ -137,9 +110,9 @@ test("D1 job store links payment operations without reading payment state", asyn
   assert.equal(read.paymentOperationId, operationId);
 });
 
-test("jobs worker requires its service token and the jobs path", async () => {
+test("jobs worker requires its service token and the jobs path", async (t) => {
   const worker = createJobsWorker({ propose: async () => assert.fail() });
-  const db = d1();
+  const db = await d1(t);
   assert.equal(
     (await worker.fetch(post(createBody("op-4"), "x".repeat(48)), env(db)))
       .status,
@@ -168,7 +141,7 @@ test("jobs worker requires its service token and the jobs path", async () => {
   );
 });
 
-test("jobs worker proposes once per operation and enforces authority", async () => {
+test("jobs worker proposes once per operation and enforces authority", async (t) => {
   let calls = 0;
   const proposal = {
     payeeId: proposalInput.supplierDisplayId,
@@ -182,7 +155,7 @@ test("jobs worker proposes once per operation and enforces authority", async () 
       return { kind: "proposal", proposal };
     },
   });
-  const environment = env(d1());
+  const environment = env(await d1(t));
   const first = await worker.fetch(post(createBody("op-5")), environment);
   assert.equal(first.status, 200);
   const created = await first.json();
@@ -252,9 +225,9 @@ test("app binding client sends the bearer token and keeps worker statuses", asyn
   await assert.rejects(callJobsBinding(undefined, token, {}), /not configured/);
 });
 
-test("jobs worker reports configuration errors as unavailable and limits bytes", async () => {
+test("jobs worker reports configuration errors as unavailable and limits bytes", async (t) => {
   const worker = createJobsWorker({ propose: async () => assert.fail() });
-  const db = d1();
+  const db = await d1(t);
   assert.equal(
     (
       await worker.fetch(
@@ -277,7 +250,7 @@ test("jobs worker reports configuration errors as unavailable and limits bytes",
   assert.equal((await worker.fetch(request, env(db))).status, 413);
 });
 
-test("a completed job can be re-read without a model key but a new one cannot", async () => {
+test("a completed job can be re-read without a model key but a new one cannot", async (t) => {
   let calls = 0;
   const worker = createJobsWorker({
     propose: async () => {
@@ -285,7 +258,7 @@ test("a completed job can be re-read without a model key but a new one cannot", 
       return { kind: "refused" };
     },
   });
-  const db = d1();
+  const db = await d1(t);
   const done = await (
     await worker.fetch(post(createBody("op-9")), env(db))
   ).json();
@@ -301,8 +274,8 @@ test("a completed job can be re-read without a model key but a new one cannot", 
   assert.equal(calls, 1);
 });
 
-test("a claimer that lost its lease cannot overwrite the new holder's result", async () => {
-  const store = openD1JobStore(d1());
+test("a claimer that lost its lease cannot overwrite the new holder's result", async (t) => {
+  const store = openD1JobStore(await d1(t));
   const job = await store.create({
     owner,
     chainId: 400,

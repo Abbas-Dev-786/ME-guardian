@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join, resolve } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { dirname, join, resolve } from "node:path"
 import { getAddress } from "viem"
 import { readVerifiedSession } from "./verified-session.mjs"
+import { operatorDatabases } from "./operator-db.mjs"
 import { createMeSdk } from "../../server/identity/sdk.mjs"
 import { lookupMeAssociation } from "../../server/identity/me-lookup.mjs"
 
@@ -16,19 +16,12 @@ function fixtureTests(paths) {
   })
 }
 
-function currentSession(config, { allowExpiredSession = false } = {}) {
+async function currentSession(config, { allowExpiredSession = false } = {}) {
   const expected = getAddress(process.env.GUARDIAN_EXPECTED_OWNER || "")
-  const statePath =
-    process.env.GUARDIAN_STATE_PATH || resolve(".guardian", "identity.sqlite")
-  if (!isAbsolute(statePath)) throw new Error("State path must be absolute")
-  const db = new DatabaseSync(statePath, { readOnly: true })
-  try {
-    return readVerifiedSession(db, expected, config, Date.now(), {
-      allowExpiredSession,
-    })
-  } finally {
-    db.close()
-  }
+  const { identityDb } = operatorDatabases()
+  return readVerifiedSession(identityDb, expected, config, Date.now(), {
+    allowExpiredSession,
+  })
 }
 
 async function artifact(directory, name, data) {
@@ -45,7 +38,7 @@ export async function runIdentityCheck(id, config, directory) {
   if (config.profile !== "live-me") throw new Error("Live ME profile required")
   // ID-02 is a public read. Reuse a previously signature-verified owner proof
   // after its browser session expires; never extend the API session itself.
-  const session = currentSession(config, {
+  const session = await currentSession(config, {
     allowExpiredSession: id === "ID-02",
   })
   if (id === "ID-01") {

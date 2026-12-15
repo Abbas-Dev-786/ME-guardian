@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto"
-import { resolve, basename, dirname } from "node:path"
-import { DatabaseSync } from "node:sqlite"
 import { loadConfig } from "@/scripts/lib/config.mjs"
+import { isHostedRuntime, runtimeEnv } from "@/server/runtime-env.mjs"
 import { matchesTransaction, walletQueue } from "@/scripts/lib/wallet-queue.mjs"
 import { createPublicClient, http } from "viem"
 
 export const runtime = "nodejs"
 
 export async function POST(request) {
-  let db
   try {
     const config = loadConfig()
     const local = new URL(config.origin)
     if (
-      process.env.GUARDIAN_RUNTIME === "cloudflare" ||
+      isHostedRuntime() ||
       local.hostname !== "127.0.0.1" ||
       request.headers.get("host") !== local.host ||
       request.headers.get("origin") !== local.origin
@@ -23,17 +21,13 @@ export async function POST(request) {
       .get("cookie")
       ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
     if (!cookie) return new Response(null, { status: 401 })
-    const cwd = process.cwd()
-    const root = basename(cwd) === "web" ? dirname(cwd) : cwd
-    db = new DatabaseSync(
-      process.env.GUARDIAN_STATE_PATH ||
-        resolve(root, ".guardian/identity.sqlite")
-    )
-    const session = db
+    const db = (await runtimeEnv()).GUARDIAN_IDENTITY_DB
+    const session = await db
       .prepare(
         "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
       )
-      .get(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
+      .bind(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
+      .first()
     if (
       !session ||
       session.address.toLowerCase() !==
@@ -43,13 +37,15 @@ export async function POST(request) {
     const queue = walletQueue(db, config.chainId, session.address)
     const { action, id, hash } = await request.json()
     if (action === "pending")
-      return Response.json(queue.pending(), {
+      return Response.json(await queue.pending(), {
         headers: { "Cache-Control": "no-store" },
       })
-    if (action === "reserve" && queue.reserve(id)) return Response.json(true)
-    if (action === "rejected" && queue.rejected(id)) return Response.json(true)
+    if (action === "reserve" && (await queue.reserve(id)))
+      return Response.json(true)
+    if (action === "rejected" && (await queue.rejected(id)))
+      return Response.json(true)
     if (action === "submitted") {
-      const row = queue.pending()
+      const row = await queue.pending()
       if (
         row?.id !== id ||
         row.state !== "reserved" ||
@@ -70,13 +66,11 @@ export async function POST(request) {
       const actual = await client.getTransaction({ hash })
       if (!matchesTransaction(row.transaction, actual))
         return new Response(null, { status: 400 })
-      queue.submitted(id, hash)
+      await queue.submitted(id, hash)
       return Response.json(true)
     }
     return new Response(null, { status: 409 })
   } catch {
     return new Response(null, { status: 400 })
-  } finally {
-    db?.close()
   }
 }
