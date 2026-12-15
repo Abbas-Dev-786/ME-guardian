@@ -1,5 +1,7 @@
 # Phase 0 registry admin: 2-of-3 Safe on chain 400
 
+> **On hold** since 2026-12-15 (your decision). The design and the Anvil feasibility result below stand. The live procedure waits until the operators are named.
+
 Decision (yours): the new `IdentityAttestationRegistry` has a Guardian-controlled
 2-of-3 multisig as its immutable `admin`, held by three independent project
 operators. No tenant, issuer signer or relayer key holder may control it alone.

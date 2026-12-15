@@ -92,7 +92,7 @@ only if all of these hold:
 
 The legacy vault keeps its exact `runtimeHash` check.
 
-## D6. Registries: new set, 2-of-3 Safe admin (Decided; procedure in `05-admin-multisig.md`)
+## D6. Registries: new set, 2-of-3 Safe admin (Decided; multisig work on hold since 2026-12-15)
 
 The new `IdentityAttestationRegistry` takes a Safe v1.4.1 2-of-3 as its
 immutable `admin`. Its three owners are independent project operators. None of
