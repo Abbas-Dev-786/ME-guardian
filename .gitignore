@@ -9,6 +9,8 @@ web/.next/
 contracts/out/
 contracts/cache/
 web/.open-next/
+# Wrangler state from tools run at the repository root may hold local data.
+/.wrangler/
 web/.wrangler/
 web/cloudflare/.wrangler/
 web/cloudflare/.open-next/

@@ -1014,7 +1014,7 @@ test(
         owner: "Payment flow",
         status: "PASS",
         scope:
-          "Local end-to-end owner route, persistent jobs worker, native signer, native relayer, and vault payment. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet or Groq evidence.",
+          "Local end-to-end owner route and vault payment through the hosted jobs, signer and relayer Worker code running in local loopback hosts over the local D1 gateway. The model is deterministic/fake and the chain is disposable Anvil; this is not ME testnet, Cloudflare or Groq evidence.",
         revision: `${execFileSync("git", ["rev-parse", "HEAD"], {
           cwd: repositoryRoot,
           encoding: "utf8",
