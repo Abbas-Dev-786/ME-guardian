@@ -1,7 +1,17 @@
 # Phase 2 rollout on Cloudflare (chain 400)
 
-These steps need your Cloudflare accounts and keys. Run them in order, on staging
-first. Nothing here has been run yet. Each step says how to check it.
+These steps need your Cloudflare accounts and keys. Run them in order. Each step says how to check it.
+
+## Progress
+
+| Step | State |
+| --- | --- |
+| 1. Register the issuer | Not run: `ADMIN_KEY` was not visible to the agent's shell. |
+| 2. Migrations 0013 to 0017 | Done 2026-12-16 on `guardian-identity` (account `cc26d2b5…`, the only account; it serves production). Time Travel bookmark before the change: `000002cf-00000000-00005143-dfcbc0718c3b4e33877d64b26953e273`. |
+| 3. Backfill | Done 2026-12-16: 2 of 2 operations now carry chain 400 and the legacy vault; 0 rows without a vault. |
+| 4. Move the issuer key | Not run. Moving it before step 5 would break enrollment on the deployed app, which still signs claims itself. |
+| 5. Release | Not run. |
+| 6. Two-owner check | Not run. It needs two ME ID-associated wallets signing in the browser. |
 
 ## 1. Register the issuer on registry set-1
 

@@ -20,7 +20,8 @@ const publicConfig = JSON.parse(
 const multiTenant = typeof publicConfig.GUARDIAN_PLATFORM_JSON === "string";
 const keys = [
   "GUARDIAN_DEPLOYMENT_JSON",
-  ...(multiTenant ? [] : ["GUARDIAN_EXPECTED_OWNER"]),
+  // The app keeps it for the arena deployment routes; owner routes ignore it.
+  "GUARDIAN_EXPECTED_OWNER",
   "GUARDIAN_AGENT_ID",
   "GUARDIAN_AGENT_SIGNER_ADDRESS",
   "GUARDIAN_ISSUER_ID",
