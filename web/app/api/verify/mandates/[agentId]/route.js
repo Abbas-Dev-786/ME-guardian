@@ -18,7 +18,12 @@ export async function GET(request, context) {
     return Response.json(await verifiedMandate(id, vault || undefined), {
       headers: { "Cache-Control": "no-store" },
     })
-  } catch {
+  } catch (error) {
+    if (error?.name === "RejectedVault")
+      return Response.json(
+        { error: "Vault is not recognised by this platform" },
+        { status: 404, headers: { "Cache-Control": "no-store" } }
+      )
     return Response.json(
       { error: "Mandate data unavailable" },
       { status: 503, headers: { "Cache-Control": "no-store" } }

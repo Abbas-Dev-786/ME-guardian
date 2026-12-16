@@ -14,6 +14,7 @@ registry admin multisig is on hold (see `docs/phase0/05-multisig.md`).
 | Event indexer, legacy registration | `web/server/vaults/indexer.mjs` |
 | Tables `tenant_vaults`, `chain_cursors` | `web/migrations/0013_tenant_vaults.sql` |
 | Verifier accepts `?vault=0x…` | `web/app/api/verify/mandates/[agentId]/route.js`, `web/server/verification/runtime.mjs` |
+| Local registry-set deploy (chain 31337 only) | `web/scripts/deploy-registry-set.mjs` |
 | Anvil integration test | `tests/integration/tenant-vaults.test.mjs` |
 
 ## Factory trust rules
@@ -51,6 +52,13 @@ vaults; a look-alike factory and a directly deployed vault ignored; tampered cre
 code refused; a factory pinned to another build refused; paginated scan; resume;
 reorg; legacy registration. `GuardianVaultFactory.t.sol` covers per-owner configure
 and recover, with wrong-owner attempts failing.
+
+## Review notes
+
+Manual review of the factory, indexer and verifier path found no exploitable issue.
+An unrecognised vault returns 404 from the verifier. The verifier endpoint is public and
+each vault request makes a few RPC reads, as the existing endpoints do; rate limiting
+belongs with the Phase 2 route work.
 
 ## Not done in Phase 1
 
