@@ -1,0 +1,70 @@
+{
+  "checkedAt": "2026-12-16T15:20:38.712Z",
+  "deployment": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "checks": [
+    {
+      "name": "public mandate list for the original vault completes",
+      "pass": true,
+      "status": 200,
+      "mandates": [
+        {
+          "agentId": "1",
+          "active": false,
+          "revoked": true
+        },
+        {
+          "agentId": "2",
+          "active": false,
+          "revoked": true
+        },
+        {
+          "agentId": "3",
+          "active": true,
+          "revoked": false
+        }
+      ],
+      "activeCount": 1
+    },
+    {
+      "name": "public mandate list hides the owner's private agent selection",
+      "pass": true
+    },
+    {
+      "name": "public mandate list refuses a vault no approved factory created",
+      "pass": true,
+      "status": 404
+    },
+    {
+      "name": "agent signature endpoint rejects a malformed body",
+      "pass": true,
+      "status": 400
+    },
+    {
+      "name": "agent signature for no waiting payment is refused",
+      "pass": true,
+      "status": 404
+    },
+    {
+      "name": "agent signature with a high s is refused",
+      "pass": true,
+      "status": 400,
+      "error": "Use a canonical signature (low s, v of 27 or 28)"
+    },
+    {
+      "name": "agent signature with v not 27/28 is refused",
+      "pass": true,
+      "status": 400
+    },
+    {
+      "name": "owner agent list needs a session",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "revoke preparation needs a session",
+      "pass": true,
+      "status": 401
+    }
+  ],
+  "passed": true
+}

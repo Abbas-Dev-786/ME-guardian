@@ -1,6 +1,16 @@
 # Phase 3: per-agent signing and payment routing
 
-Status: built and tested locally. Not deployed.
+Status: built and tested locally, reviewed, and deployed to staging
+(`https://guardian-verifier-staging.abbasbhp787.workers.dev`, app version
+`46f83af3-ed08-4cd9-b6a6-5286d77f70eb`; relayer `61ff3f3c-4b9b-4624-9eab-b6353bde549d` with its
+one-minute cron). `scripts/staging-phase3-smoke.mjs` checks the new routes on staging without
+keys or transactions; results are in `evidence/phase3/staging-smoke.json`. Not released to
+production.
+
+Found on staging: the original vault has three mandates. Agents 1 and 2 are revoked; agent 3
+is active. The production public config still sets `GUARDIAN_AGENT_ID=2`. Before the
+production release, set it to `3`, or have the owner activate agent 3 so it becomes the
+vault's selected agent. Otherwise the one-active rule blocks the original vault's payments.
 
 ## What the contracts already guarantee
 
@@ -122,8 +132,8 @@ payment, a relay or relayer gas spend. It found one medium issue and three to ve
 
 ## Not done in Phase 3
 
-- Staging deployment and a live run: both need funded test wallets with an ME ID
-  association, and vault creation in the app is Phase 4.
+- A live two-tenant run with payments on staging: it needs funded test wallets with an
+  ME ID association, and vault creation in the app is Phase 4.
 - Agent integration instructions and an agent SDK call for step 3 (Phase 4 onboarding).
 - On-chain exclusivity (an `activeAgent[vault]` mapping) is deferred, as the plan says.
 - Several concurrent mandates with independent limits need per-mandate caps in the
