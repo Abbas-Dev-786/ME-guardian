@@ -6,13 +6,48 @@ These steps need your Cloudflare accounts and keys. Run them in order. Each step
 
 | Step | State |
 | --- | --- |
-| 1. Register the issuer | Not run: `ADMIN_KEY` was not visible to the agent's shell. |
-| 2. Migrations 0013 to 0017 | Done 2026-12-16 on `guardian-identity` (account `cc26d2b5…`, the only account; it serves production). Time Travel bookmark before the change: `000002cf-00000000-00005143-dfcbc0718c3b4e33877d64b26953e273`. |
-| 3. Backfill | Done 2026-12-16: 2 of 2 operations now carry chain 400 and the legacy vault; 0 rows without a vault. |
-| 4. Move the issuer key | Not run. Moving it before step 5 would break enrollment on the deployed app, which still signs claims itself. |
-| 5. Release | Not run. |
-| 6. Two-owner check | Not run. It needs two ME ID-associated wallets signing in the browser. |
+| 1. Register the issuer | Done 2026-12-16: the existing claim issuer `0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0` is registered on set-1 (`rotateIssuer`, tx `0xf7ebee0a8190ce22bafbd341df83fb11220f178021eff9770d2a3017657c238c`). One issuer key now serves set-1 and the legacy registries. |
+| 2. Migrations 0013 to 0017 | Done 2026-12-16 on production `guardian-identity`. Time Travel bookmark before the change: `000002cf-00000000-00005143-dfcbc0718c3b4e33877d64b26953e273`. The deployed production code ignores the new tables and columns. |
+| 3. Backfill | Done 2026-12-16 on production: 2 of 2 operations now carry chain 400 and the legacy vault. |
+| 4. Move the issuer key | Staging: done (the key is only on `guardian-identity-staging`). Production: not done; the production app still signs claims itself until production is released. |
+| 5. Release | Staging: done (below). Production: not done. |
+| 6. Two-owner check | Staging: see `evidence/phase2/staging-two-owner.json`. |
 
+## Staging deployment
+
+Staging runs in the same Cloudflare account as production (`cc26d2b5…`), under separate
+names. This departs from decision D8, which asks for separate accounts; no second
+account exists yet. No staging resource can reach a production one:
+`scripts/prepare-cloudflare-staging.mjs` renames every Worker and database and refuses
+to write a config that still names a production Worker or database ID.
+
+| Resource | Staging name |
+| --- | --- |
+| App | `guardian-verifier-staging` (`https://guardian-verifier-staging.abbasbhp787.workers.dev`) |
+| Identity Worker | `guardian-identity-staging` (holds the issuer key) |
+| Signer, relayer, jobs | `guardian-payment-signer-staging`, `guardian-payment-relayer-staging`, `guardian-payment-jobs-staging` |
+| D1 | `guardian-identity-staging` (`975f47c8-6bfb-4607-a027-5673ed472371`), `guardian-jobs-staging` (`b015f52d-45d2-4d08-b05a-68f3c010e8c3`) |
+
+Staging differences:
+
+- The arena is not deployed on staging.
+- The staging signer and relayer use new, unfunded keys (agent `0xc5B37D458b2AE9236c9E1d2CaC94Ea3B7DC2014d`,
+  relayer `0x6Fe03ad3Bc367c44B67514E137054798b1161a91`). Staging cannot spend production gas or
+  collide with the production relayer's nonces. Payments do not run on staging.
+- The jobs Worker has no Groq key, so invoice extraction is unavailable on staging.
+- Staging secrets are created by `.guardian/provision-staging-secrets.mjs` (outside the
+  repository). Values go to Wrangler over stdin and are kept in `.guardian/staging-secrets.json`.
+
+Redeploy staging:
+
+```
+node scripts/cloudflare-stage.mjs
+$env:GUARDIAN_PUBLIC_CONFIG_PATH=".guardian/cloudflare-public-config-staging.json"
+$env:GUARDIAN_PAYMENT_MAX_BASE_UNITS="1000000000000"; $env:GUARDIAN_RELAYER_GAS_LIMIT="300000"; $env:GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY="10"
+node scripts/prepare-cloudflare-release.mjs <stage>
+node scripts/prepare-cloudflare-staging.mjs <stage> 975f47c8-6bfb-4607-a027-5673ed472371 b015f52d-45d2-4d08-b05a-68f3c010e8c3
+cd <stage>; npx wrangler deploy -c <each staged config>
+```
 ## 1. Register the issuer on registry set-1
 
 Only the registry admin (`0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8`, decision D6)

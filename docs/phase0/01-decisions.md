@@ -141,6 +141,11 @@ Content was rephrased for compliance with licensing restrictions.
 - Record the token creation and revocation in the change log for that
   migration.
 
+> **Deviation (2026-12-16):** staging runs in the production account under separate
+> Worker and database names, because no second account exists. See
+> `docs/phase2/rollout.md`. Production and staging tokens are therefore not separated
+> by account.
+
 ## D9. Workers observability (Decided)
 
 Logs and traces are enabled on the app Worker and the seven deployable private Workers:

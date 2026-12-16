@@ -12,7 +12,11 @@ if (
 )
   throw new Error("A verified isolated Cloudflare stage is required");
 const publicConfig = JSON.parse(
-  await readFile(".guardian/cloudflare-public-config.json", "utf8"),
+  await readFile(
+    process.env.GUARDIAN_PUBLIC_CONFIG_PATH ||
+      ".guardian/cloudflare-public-config.json",
+    "utf8",
+  ),
 );
 // A multi-user release carries a platform manifest and no pinned owner: each
 // wallet reaches the vaults it owns, checked on chain. A release without one
