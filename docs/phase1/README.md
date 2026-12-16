@@ -1,7 +1,7 @@
 # Phase 1: vault factory and discovery
 
-Status: built and tested locally. Nothing is deployed to chain 400, because the
-registry admin multisig is on hold (see `docs/phase0/05-multisig.md`).
+Status: built and tested locally. Nothing is deployed to chain 400 yet. The multisig
+was dropped on 2026-12-16 and a single dedicated admin key was accepted (D6).
 
 ## What exists
 
@@ -62,7 +62,7 @@ belongs with the Phase 2 route work.
 
 ## Not done in Phase 1
 
-- Deploying registries and the factory on chain 400 (multisig on hold).
+- Deploying registries and the factory on chain 400. It is no longer blocked by the multisig; it needs the dedicated admin key and your go-ahead.
 - Resolving the vault from receipt logs and any UI for choosing a vault (Phase 2).
 - A scheduled Worker that runs the indexer. The function is ready; wiring it to a
   cron trigger belongs with the Phase 2 tenant routes.

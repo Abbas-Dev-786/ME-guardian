@@ -4,13 +4,14 @@ import { createPublicClient, createWalletClient, http, keccak256 } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 
 // Deploys one registry set (identity registry, passport registry, vault factory)
-// to a LOCAL chain and writes a platform manifest for it.
+// and writes a platform manifest for it.
 //
-// This script refuses any chain except 31337. Shared-chain registries need a
-// Guardian-controlled 2-of-3 multisig as admin, which is not set up yet; a
-// single key must not be the admin there.
+// The admin is one dedicated key (decision D6, risk accepted 2026-12-16). On any chain
+// other than local 31337 the script needs --accept-single-admin-key, so a shared-chain
+// deploy is always a deliberate act. Use a dedicated key that is not the owner,
+// issuer, relayer or any tenant key.
 //
-//   LOCAL_ADMIN_KEY=0x… node web/scripts/deploy-registry-set.mjs \
+//   ADMIN_KEY=0x... node web/scripts/deploy-registry-set.mjs \
 //     --rpc http://127.0.0.1:8545 --out deployments/platform-local.json
 
 const args = process.argv.slice(2)
@@ -21,15 +22,15 @@ const option = (name, fallback) => {
 const rpc = option("rpc", "http://127.0.0.1:8545")
 const out = resolve(option("out", "deployments/platform-local.json"))
 const setId = option("id", "local-1")
-const key = process.env.LOCAL_ADMIN_KEY
+const key = process.env.ADMIN_KEY
 if (!/^0x[0-9a-fA-F]{64}$/.test(key || ""))
-  throw new Error("Set LOCAL_ADMIN_KEY to a local test private key")
+  throw new Error("Set ADMIN_KEY to the dedicated admin private key")
 
 const client = createPublicClient({ transport: http(rpc) })
 const chainId = await client.getChainId()
-if (chainId !== 31337)
+if (chainId !== 31337 && !args.includes("--accept-single-admin-key"))
   throw new Error(
-    `Refusing to deploy on chain ${chainId}: only local chain 31337 is allowed until the multisig admin exists`
+    `Chain ${chainId} is not local. Re-run with --accept-single-admin-key to confirm the single admin key (D6)`
   )
 const admin = privateKeyToAccount(key)
 const wallet = createWalletClient({ account: admin, transport: http(rpc) })

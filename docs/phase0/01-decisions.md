@@ -92,16 +92,29 @@ only if all of these hold:
 
 The legacy vault keeps its exact `runtimeHash` check.
 
-## D6. Registries: new set, 2-of-3 Safe admin (Decided; multisig work on hold since 2026-12-15)
+## D6. Registries: new set, single admin key (Decided 2026-12-16; replaces the 2-of-3 Safe)
 
-The new `IdentityAttestationRegistry` takes a Safe v1.4.1 2-of-3 as its
-immutable `admin`. Its three owners are independent project operators. None of
-them is a tenant, the issuer signer, or a relayer key holder.
+The new `IdentityAttestationRegistry` takes one dedicated admin key as its
+immutable `admin`. The project owner accepted the risk on 2026-12-16 and dropped
+the multisig. The earlier 2-of-3 Safe design is kept in `05-admin-multisig.md`
+as a record and as the upgrade path.
 
-Chain 400 has no Safe deployment, so Guardian deploys Safe itself and verifies
-it against Safe's published runtime code hashes. Anvil confirmed this works,
-see `05-admin-multisig.md`. If that cannot be done and verified on chain 400,
-the multi-tenant launch is deferred.
+Accepted risk: whoever holds this key can rotate the issuer signer and forge
+identity claims, or quarantine an epoch and suspend every tenant mandate
+enrolled under it. The admin is immutable, so the key cannot be replaced without
+deploying a new registry set and moving tenants to it. Loss of the key means
+`rotateIssuer` and `quarantineEpoch` can never be called again.
+
+Conditions that still apply:
+
+- The admin key is a dedicated key. It is not the live owner wallet, the issuer
+  signer, a relayer key or any tenant wallet.
+- It is generated and kept off the machines that run the app, and is never
+  stored in Cloudflare secrets, `.env` files or the repository.
+- It is used only for the admin calls (`setPassportRegistry`, `rotateIssuer`,
+  `quarantineEpoch`).
+- The admin address is recorded in the platform manifest notes and checked against
+  `admin()` on chain before any registry set is approved.
 
 ## D7. Chain and asset: chain 400, native MEC, test funds (Decided)
 

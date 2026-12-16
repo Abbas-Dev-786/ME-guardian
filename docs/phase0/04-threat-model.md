@@ -9,7 +9,7 @@ The tests are written in the phase named.
 - Vault funds, each controlled on chain by its owner and agent mandate.
 - Each tenant's private data: identity evidence, supplier signatures, model
   proposals and payment history.
-- The registry admin (2-of-3 Safe), the issuer key, the shared relayer key and
+- The registry admin (single dedicated key, D6), the issuer key, the shared relayer key and
   gas balance, and the legacy agent key.
 - Availability of the shared relayer and the ME ID lookup budget.
 
@@ -23,7 +23,7 @@ The tests are written in the phase named.
 | T4 | One tenant blocks the others on the shared relayer nonce | Per-tenant gas budget reserved before the nonce; a stuck transaction is cancelled 120 s after the intent deadline (D4) | Stuck-nonce test on Anvil: a second tenant pays within the timeout (3) |
 | T5 | Fake vault announcement: someone makes a vault look like it belongs to a victim | The factory sets `owner = msg.sender`. The app accepts only `VaultCreated` events from the pinned factory, with matching on-chain `owner()`, an approved registry set and the pinned creation-code hash | Factory and indexer tests with a look-alike factory and foreign events (1) |
 | T6 | Lookalike or unknown vault code | Factory trust (D5): the code hash is pinned in the factory constructor and the manifest | Tampered creation code rejected (shown by the Phase 0 probe; repeated in 1) |
-| T7 | A registry admin abuses or loses the key: a mass quarantine or a rogue issuer | The 2-of-3 Safe admin held by independent operators, none of them a tenant, issuer or relayer holder; the incident procedure is in `05` | Safe probe: single-operator call and 1-of-3 refused (done on Anvil); live verification on chain 400 (0) |
+| T7 | A registry admin abuses or loses the key: a mass quarantine or a rogue issuer | A dedicated admin key, separate from every tenant, issuer, relayer and owner key and kept off the app machines. **Residual risk accepted by the project owner (2026-12-16):** one stolen key can forge claims or quarantine all tenants, and a lost key can never rotate an issuer | Admin address read from `admin()` on chain and checked against the manifest before a registry set is approved |
 | T8 | Issuer key stolen from the web app, used to mint ME ID claims for any wallet | The issuer key moves into the isolated identity Worker; the web app holds no issuer key | Config test that the web environment has no issuer key (2) |
 | T9 | ME ID lookup cost exhausted by one wallet | Per-wallet lookup budget (`identity_lookup_budget`) plus a global cap | Rate-limit test with two wallets (2) |
 | T10 | Duplicate or concurrent submission causes a double payment | The operation ID is idempotent per owner; guarded D1 updates have one winner; vault nonces are single-use | Existing concurrency tests on D1, extended to per-vault scope (2) |
