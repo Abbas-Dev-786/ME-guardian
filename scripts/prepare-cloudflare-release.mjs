@@ -73,7 +73,7 @@ const identityPath = join(
   "cloudflare",
   "identity-wrangler.jsonc",
 );
-const monitorPath = join(stage, "web", "cloudflare", "monitor-wrangler.jsonc");
+const monitorPath = join(stage, "web", "cloudflare", "ops-wrangler.jsonc");
 const jobsPath = join(
   stage,
   "web",

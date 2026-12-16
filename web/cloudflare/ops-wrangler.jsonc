@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "guardian-monitor",
-  "main": "monitor-worker.mjs",
+  "name": "guardian-ops",
+  "main": "ops-worker.mjs",
   "compatibility_date": "2026-12-03",
   "observability": {
     "enabled": true,
@@ -25,5 +25,9 @@
       "database_id": "4d589fca-e905-49e0-8c6c-97adc318eccb",
       "migrations_dir": "../migrations"
     }
+  ],
+  "services": [
+    { "binding": "GUARDIAN_RELAYER", "service": "guardian-payment-relayer" },
+    { "binding": "GUARDIAN_JOBS", "service": "guardian-payment-jobs" }
   ]
 }

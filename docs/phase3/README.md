@@ -74,7 +74,7 @@ status does not block the next tenant.
 
 `web/server/payments/relayer-cancel.mjs` (`cancelStuckRelays`), run by the relayer Worker:
 
-- every minute (cron `* * * * *` in `payment-relayer-wrangler.jsonc`);
+- every 5 minutes, from the `guardian-ops` scheduled Worker (`POST /cancel-stuck`);
 - whenever a relay finds the shared nonce held by another operation;
 - on demand through the private `POST /cancel-stuck`.
 

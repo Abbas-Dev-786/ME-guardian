@@ -5,8 +5,11 @@ something needs a person and tells them.
 
 ## How it works
 
-`guardian-monitor` (`web/cloudflare/monitor-worker.mjs`, cron every 5 minutes) runs the
-checks in `web/server/monitor.mjs` against the identity database and the chain:
+`guardian-ops` (`web/cloudflare/ops-worker.mjs`, cron every 5 minutes) is the one scheduled
+Worker per environment. The Workers Free plan allows 5 cron triggers per account, so the
+monitor, stuck-transaction cancellation (through the relayer's private `/cancel-stuck`) and
+the daily retention (03:00–03:05 UTC; jobs through the jobs Worker's private `/retention`)
+all run from it. Each run applies the checks in `web/server/monitor.mjs`:
 
 | Alert | Severity | Fires when | Runbook |
 | --- | --- | --- | --- |
@@ -29,10 +32,12 @@ chat, set a webhook as a secret. The body carries both `text` (Slack) and `conte
 (Discord):
 
 ```
-npx wrangler secret put GUARDIAN_ALERT_WEBHOOK_URL -c web/cloudflare/monitor-wrangler.jsonc
+npx wrangler secret put GUARDIAN_ALERT_WEBHOOK_URL -c web/cloudflare/ops-wrangler.jsonc
 ```
 
-(staging: the staged `monitor-wrangler.jsonc`, Worker `guardian-monitor-staging`). The URL
+(staging: the staged `ops-wrangler.jsonc`, Worker `guardian-ops-staging`). The ops Worker
+also needs `GUARDIAN_RELAYER_SERVICE_TOKEN` and `GUARDIAN_JOBS_SERVICE_TOKEN`, the same
+values the app holds. A failed scheduled task is logged as a `GUARDIAN ALERT`. The URL
 must be `https://`. Thresholds can be changed with the `GUARDIAN_ALERT_*` variables listed
 at the top of `web/server/monitor.mjs`.
 

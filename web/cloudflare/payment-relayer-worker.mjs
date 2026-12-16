@@ -33,14 +33,6 @@ const worker = {
       return Response.json({ error: "Relay request failed" }, { status: 400 })
     }
   },
-  // Every minute: cancel relayed payments stuck past their deadline (D4).
-  async scheduled(_event, env, context) {
-    context.waitUntil(
-      cancelStuckRelays(env).catch((error) =>
-        console.error("Stuck relay check failed:", error?.name || "unknown")
-      )
-    )
-  },
 }
 
 export default worker

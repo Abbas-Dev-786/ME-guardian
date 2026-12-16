@@ -25,7 +25,7 @@ Incident procedures that call for a rotation are in [`incident-runbook.md`](inci
 
 The web app holds no issuer key in a release where `GUARDIAN_PLATFORM_JSON` is set and `docs/phase2/rollout.md` step 4 is done. Until step 4 is done on production, the production app still holds `GUARDIAN_ISSUER_PRIVATE_KEY` as well, and a rotation must replace it there too. Staging already holds it only on the identity Worker.
 
-The retention Worker `guardian-retention` (`web/cloudflare/retention-wrangler.jsonc`, cron `17 3 * * *`) binds `guardian-identity` and has one public variable, `EVM_RPC_URL`. Its config names no secret, so it has no row here. If a secret is added later, add a row.
+The scheduled Worker `guardian-ops` (`web/cloudflare/ops-wrangler.jsonc`; retention runs in the daily 03:00–03:05 UTC window of its 5-minute cron) binds `guardian-identity` and has one public variable, `EVM_RPC_URL`. Its config names no secret, so it has no row here. If a secret is added later, add a row.
 
 ### Where each Worker is configured
 

@@ -90,9 +90,9 @@ Payments do not run on staging today (its relayer and signer keys are unfunded, 
 | App | `guardian-verifier` | `guardian-verifier-staging` | `web/wrangler.jsonc` |
 | Identity (holds the issuer key) | `guardian-phase3-identity` | `guardian-identity-staging` | `web/cloudflare/identity-wrangler.jsonc` |
 | Signer | `guardian-payment-signer` | `guardian-payment-signer-staging` | `web/cloudflare/payment-signer-wrangler.jsonc` |
-| Relayer (cron every minute) | `guardian-payment-relayer` | `guardian-payment-relayer-staging` | `web/cloudflare/payment-relayer-wrangler.jsonc` |
+| Relayer (no cron; `/cancel-stuck` is called by `guardian-ops`) | `guardian-payment-relayer` | `guardian-payment-relayer-staging` | `web/cloudflare/payment-relayer-wrangler.jsonc` |
 | Jobs | `guardian-payment-jobs` | `guardian-payment-jobs-staging` | `web/cloudflare/payment-jobs-wrangler.jsonc` |
-| Retention (cron `17 3 * * *`, daily) | `guardian-retention` | Not staged | `web/cloudflare/retention-wrangler.jsonc` |
+| Monitor, stuck-transaction cancellation and retention (cron every 5 minutes; retention daily) | `guardian-ops` | `guardian-ops-staging` | `web/cloudflare/ops-wrangler.jsonc` |
 
 Databases: `guardian-identity` (binding `GUARDIAN_IDENTITY_DB`, used by the app, signer, relayer and retention Workers) and `guardian-jobs` (binding `GUARDIAN_JOBS_DB`, jobs Worker only). Staging: `guardian-identity-staging` and `guardian-jobs-staging`. The signer, relayer, jobs, identity and retention Workers have no public route.
 
@@ -319,7 +319,7 @@ npx wrangler d1 execute guardian-identity --remote -c web/wrangler.jsonc --comma
 
 **Why it happens.** The relayer allows one unconfirmed transaction at a time. Every tenant shares the lane. A payment that is not mined holds it. The D4 timeout is the intent deadline plus 120 seconds. The signer only signs intents that expire within 600 seconds, so a stuck transaction blocks the lane for about 12 minutes at most.
 
-**Automatic handling** (`web/server/payments/relayer-cancel.mjs`, `cancelStuckRelays`). The relayer Worker runs it every minute (cron `* * * * *`), when a relay finds the nonce held, and on the private `POST /cancel-stuck`. For an operation in `submitted`, `submission-unknown` or `dropped` whose deadline plus 120 seconds has passed:
+**Automatic handling** (`web/server/payments/relayer-cancel.mjs`, `cancelStuckRelays`). The `guardian-ops` Worker calls it every 5 minutes through the relayer's private `/cancel-stuck`, when a relay finds the nonce held, and on the private `POST /cancel-stuck`. For an operation in `submitted`, `submission-unknown` or `dropped` whose deadline plus 120 seconds has passed:
 
 - It signs a 0-value transfer from the relayer to itself on the same nonce, with a fee at least 12.5% higher than the original or the current estimate, whichever is higher.
 - It records `status=cancelling` before broadcasting, and rebroadcasts the stored cancellation on later runs.
@@ -464,7 +464,7 @@ The stop switch does not pause this cron.
    ```
 
    Keep the file offline. It holds tenant data, including private identity evidence. Delete it when the incident closes.
-4. If the retention Worker (`guardian-retention`) is running, pause its cron first. It deletes data on a schedule (rules in `docs/phase0/03-tenant-data-model.md`, code in `web/server/retention.mjs`), and you do not want it to run against a half-restored database. Remove the `triggers.crons` entry in `web/cloudflare/retention-wrangler.jsonc` and redeploy, or disable the trigger in the dashboard. Put the cron back when the incident closes.
+4. If the scheduled Worker (`guardian-ops`) is running, pause its cron first. It deletes data on a schedule (rules in `docs/phase0/03-tenant-data-model.md`, code in `web/server/retention.mjs`), and you do not want it to run against a half-restored database. Remove the `triggers.crons` entry in `web/cloudflare/retention-wrangler.jsonc` and redeploy, or disable the trigger in the dashboard. Put the cron back when the incident closes.
 
 **Recovery: Time Travel**
 
@@ -594,6 +594,6 @@ Many wallets, each below its own limit, is the pattern the per-wallet limit cann
 - Who holds each role, and how to reach them.
 - Where the admin key is kept and whether a backup exists.
 - A command to rotate the legacy registries' issuer, and a supported way to clear a `replaced` operation.
-- Whether `guardian-retention` is deployed. It runs the identity-database rules; the jobs rule runs from the jobs Worker's own daily cron.
+- Whether `guardian-ops` is deployed in production. It runs the identity retention rules, and the jobs rule through the jobs Worker's `/retention`.
 - A second RPC endpoint for chain 400, and the ME ID lookup fee.
 - Time Travel retention on this Cloudflare account.

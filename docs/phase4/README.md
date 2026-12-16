@@ -35,7 +35,7 @@ The Phase 3 staging checks still pass 9 of 9.
 | Stop control | `platform_control` (migration 0020). While paused: no payment is prepared, no agent signature accepted, nothing relayed. Owner wallet actions and stuck-transaction cancellation still work. `incident-runbook.md` §2. |
 | Per-tenant budgets | Relayer gas per vault and global (Phase 2); payment operations per vault per day; model jobs per owner (20) and for the platform (500) per UTC day, one guarded insert; ME ID lookups per wallet per minute (6) and per day (20), and for the platform per day (2,000). |
 | Rate limits | Per client network (IPv6 /64) on every public route: agent requests and signatures (30/min), verifier routes (30/min, vault mandate list 20/min), sign-in routes (20/min) before the global bucket; signing in skips the global bucket. |
-| Privacy controls | Retention rules run daily: `guardian-retention` Worker for the identity database, the jobs Worker's own cron for proposals (`web/server/retention.mjs`). Bounds for the chain-dependent rules are documented in the code. |
+| Privacy controls | Retention rules run daily: the `guardian-ops` scheduled Worker, daily, for the identity database and (through the jobs Worker) for proposals (`web/server/retention.mjs`). Bounds for the chain-dependent rules are documented in the code. |
 | Monitoring | Workers logs and traces (D9). Alerting is not set up; signals are listed in `incident-runbook.md`. |
 | Incident and key-rotation runbooks | `incident-runbook.md`, `key-rotation-runbook.md`. |
 | On-chain deployment claims | `scripts/verify-platform.mjs` checks 15 claims read-only; all hold (`evidence/phase4/platform-claims.json`). What it does not check is listed in the evidence file. |

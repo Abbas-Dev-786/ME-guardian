@@ -10,7 +10,7 @@
     "traces": { "enabled": true, "head_sampling_rate": 0.01 }
   },
   "compatibility_flags": ["nodejs_compat"],
-  "triggers": { "crons": ["37 3 * * *"] },
+  "triggers": { "crons": [] },
   "workers_dev": false,
   "preview_urls": false,
   "d1_databases": [

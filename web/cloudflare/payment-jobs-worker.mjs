@@ -61,18 +61,6 @@ function exposeModelSettings(env) {
 
 export function createJobsWorker({ propose = proposePayment } = {}) {
   return {
-    // Daily: clear proposal data from jobs older than 90 days (retention rule).
-    async scheduled(_event, env, context) {
-      context.waitUntil(
-        runJobsRetention({ db: env.GUARDIAN_JOBS_DB })
-          .then((result) =>
-            console.log("Jobs retention run", JSON.stringify(result))
-          )
-          .catch((error) =>
-            console.error("Jobs retention failed:", error?.name || "unknown")
-          )
-      )
-    },
     async fetch(request, env) {
       const url = new URL(request.url)
       if (request.method !== "POST")
@@ -126,6 +114,19 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
             { status: 503 }
           )
         }
+      }
+      // Daily retention, called by the ops Worker with the jobs service token.
+      if (url.pathname === "/retention") {
+        if (
+          !authorizedPaymentWorkerRequest(
+            request,
+            env.GUARDIAN_JOBS_SERVICE_TOKEN
+          )
+        )
+          return Response.json({ error: "Unauthorized" }, { status: 401 })
+        return Response.json(
+          await runJobsRetention({ db: env.GUARDIAN_JOBS_DB })
+        )
       }
       if (url.pathname !== "/jobs")
         return Response.json({ error: "Not found" }, { status: 404 })
