@@ -18,18 +18,16 @@ Records for Phase 0 of `docs/multi-user-platform-plan.md`.
 | --- | --- |
 | Architecture decisions approved internally | Done: approved 2026-12-15, including the D4 relayer parameters, D8 token scope, the retention rules in `03`, and D9 observability |
 | Each tenant-owned resource has an authorization key and server-side lookup path | Done (`03`); planned SQL checked on local D1 |
-| Open parameters of the recorded decisions are set | Done except two: the names of the three multisig operators, and the incident response time (`05`) |
-| A 2-of-3 multisig is deployable and verifiable on chain 400 | **On hold** (your decision, 2026-12-15). Proven on Anvil with chain ID 400; the live check waits until you name the operators |
+| Open parameters of the recorded decisions are set | Done. The multisig operators and incident response time no longer apply (D6) |
+| Registry admin decided | **Single dedicated admin key, risk accepted** (your decision, 2026-12-16; replaces the 2-of-3 multisig) |
 
-## Multisig on hold
+## Multisig dropped
 
-The multisig work is paused by your decision of 2026-12-15. Until it resumes:
+On 2026-12-16 you dropped the multisig and accepted a single admin key (decision D6).
 
-- Phase 1 builds and tests the factory, registries and indexer on local chains (Anvil), with a local test admin.
-- No new registry set is deployed on chain 400. The admin is immutable, and no single personal key may stand in for the multisig (decision D6).
-- The multi-tenant launch stays blocked on this item.
-
-To resume: name the three operators and the incident response time, then run `05-admin-multisig.md` steps 1 to 4.
+- The multi-tenant launch is no longer blocked on the multisig.
+- The registry admin is immutable, so changing it later means a new registry set.
+- `05-admin-multisig.md` stays as a record of the design and the Anvil feasibility result.
 
 ## Reproducing the probes
 

@@ -33,6 +33,17 @@
       "sourceHash": "0x84d9024d953472b8c0c52fab39c4374a72b267dd116cb4d738d2a3e1e5512f5f",
       "creationBytecodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd",
       "runtimeTemplateHash": "0xe12e721a19a0318e40e697a5bcb07bb15d287b9a52e5a5283c4d5c347f61a7e3"
+    },
+    "GuardianVaultFactory": {
+      "compiler": "0.8.39+commit.ce47f2c8",
+      "evmVersion": "paris",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "sourceHash": "0x9d59c1d586c84ee0e1518987b584287f1fbb27920f891f2c4feeaec39eb8e9d1",
+      "creationBytecodeHash": "0x1989a2cdef8708b7307dbfe5ee6498d9e4de94b2c5073cb4f828dd92098677e6",
+      "runtimeTemplateHash": "0xd8389db5bda68ea236f10fb3f978a4a3a7dd817ae0e4aa8eeea9cfc6ff8693f7"
     }
   }
 }

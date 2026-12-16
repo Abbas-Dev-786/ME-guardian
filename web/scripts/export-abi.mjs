@@ -13,6 +13,7 @@ for (const name of [
   "IdentityAttestationRegistry",
   "AgentPassportRegistry",
   "GuardianVault",
+  "GuardianVaultFactory",
 ]) {
   const artifact = JSON.parse(
     await readFile(
