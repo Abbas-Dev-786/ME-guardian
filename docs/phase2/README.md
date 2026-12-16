@@ -52,12 +52,20 @@ makes the Worker multi-tenant.
 | `tests/job-route-auth.test.mjs` | Foreign sessions and foreign vaults are refused. |
 | `tests/arena-isolation.test.mjs` | Unchanged and passing. |
 
-## Not done in Phase 2
+## Completed after the first Phase 2 pass
 
-- A vault picker in the web UI. Pages call the routes without naming a vault, which works
-  while a wallet has one vault. A wallet with several gets `400 Choose a vault` until the UI sends `x-guardian-vault`.
+| Item | Where |
+| --- | --- |
+| Vault picker | `web/app/owner/vault-picker.jsx` lists the wallet's vaults (`GET /api/owner/vaults`). One vault is chosen automatically; several show a select. Every vault-scoped call sends the choice as `x-guardian-vault` (`web/app/owner/selected-vault.mjs`), and each console remounts when the vault changes. |
+| Gas settlement | Migration 0017. When an operation's transaction is final, its reservation is replaced by `gasUsed × effectiveGasPrice`, once (`settleTenantGas`). Budgets count reserved plus spent. |
+| Backfill | `web/scripts/backfill-operation-scope.mjs` prints the one-off SQL that gives old operations the legacy vault; `backfillOperationScope` runs it through D1. |
+| Issuer registration | `web/scripts/register-issuer.mjs` registers the issuer on a registry set, after checking that the key is the registry admin. Dry run by default. |
+| Issuer key out of the app | The local app environment drops `GUARDIAN_ISSUER_PRIVATE_KEY`; only the identity role keeps it. |
+| Rollout | `docs/phase2/rollout.md`: the ordered Cloudflare steps and their checks. |
+
+## Not done
+
+- Everything in `rollout.md`. It needs the admin key, Cloudflare tokens and two funded
+  test wallets, and it includes the staging run that the Phase 2 exit asks for.
 - Per-agent signing, one-active-agent checks and payment routing are Phase 3.
-- A scheduled Worker for the indexer. Access discovers new vaults on demand; the cron is an optimisation.
-- Backfill of legacy `payment_operations` rows. Rows without a vault are treated as the legacy vault's.
-- Hosted deployment: the identity Worker needs `GUARDIAN_ISSUER_PRIVATE_KEY` as a secret, the platform manifest in public config, and the web app needs the key removed. The provisioning scripts under `.guardian/` are not part of the repository and were not changed.
-- Relayer gas "spent" accounting. The ledger reserves the most one transaction can cost and does not release the unused part.
+- A scheduled indexer Worker. Access finds new vaults on demand; a cron is an optimisation.

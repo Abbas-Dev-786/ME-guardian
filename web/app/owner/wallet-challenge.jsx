@@ -9,6 +9,7 @@ import { PaymentConsole } from "./payment-console"
 import { VaultControls } from "./vault-controls"
 import { EnrollmentConsole } from "./enrollment-console"
 import { PayeeConsole } from "./payee-console"
+import { VaultPicker } from "./vault-picker"
 import {
   subscribeWalletProviders,
   verifyWalletNetwork,
@@ -21,6 +22,12 @@ export function WalletChallenge({ children }) {
   const [selectedId, setSelectedId] = useState("")
   const [verifiedAddress, setVerifiedAddress] = useState("")
   const [association, setAssociation] = useState(null)
+  // The chosen vault belongs to the wallet it was chosen for.
+  const [vaultChoice, setVaultChoice] = useState({ address: "", vault: "" })
+  const vault =
+    vaultChoice.address && vaultChoice.address === verifiedAddress
+      ? vaultChoice.vault
+      : ""
   const version = useRef(0)
 
   useEffect(() => {
@@ -262,6 +269,14 @@ export function WalletChallenge({ children }) {
       </Card>
       {children}
       {verifiedAddress && (
+        <VaultPicker
+          key={verifiedAddress}
+          onSelect={(chosen) =>
+            setVaultChoice({ address: verifiedAddress, vault: chosen })
+          }
+        />
+      )}
+      {verifiedAddress && vault && (
         <>
           <nav
             aria-label="Go to a workspace section"
@@ -288,17 +303,29 @@ export function WalletChallenge({ children }) {
             <GateTransaction wallet={wallet} address={verifiedAddress} />
           )}
           <div id="payments" className="scroll-mt-6">
-            <PaymentConsole key={verifiedAddress} address={verifiedAddress} />
+            <PaymentConsole
+              key={`${verifiedAddress}:${vault}`}
+              address={verifiedAddress}
+            />
           </div>
           <div id="vault" className="scroll-mt-6">
-            <VaultControls wallet={wallet} address={verifiedAddress} />
+            <VaultControls
+              key={vault}
+              wallet={wallet}
+              address={verifiedAddress}
+            />
           </div>
           <div id="suppliers" className="scroll-mt-6">
-            <PayeeConsole wallet={wallet} address={verifiedAddress} />
+            <PayeeConsole
+              key={vault}
+              wallet={wallet}
+              address={verifiedAddress}
+            />
           </div>
           {association?.status === "associated" && (
             <div id="agent" className="scroll-mt-6">
               <EnrollmentConsole
+                key={vault}
                 wallet={wallet}
                 address={verifiedAddress}
                 observation={association}

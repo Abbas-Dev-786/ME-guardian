@@ -55,8 +55,8 @@ export async function reserveTenantGas(
     .prepare(
       `INSERT INTO tenant_gas_ledger (chain_id,vault_address,day_key,reserved_wei,spent_wei)
        SELECT ?,?,?,?,'0'
-       WHERE (SELECT COALESCE(SUM(CAST(reserved_wei AS INTEGER)),0) FROM tenant_gas_ledger WHERE chain_id=? AND day_key=?) + ? <= ?
-         AND COALESCE((SELECT CAST(reserved_wei AS INTEGER) FROM tenant_gas_ledger WHERE chain_id=? AND vault_address=? AND day_key=?),0) + ? <= ?
+       WHERE (SELECT COALESCE(SUM(CAST(reserved_wei AS INTEGER) + CAST(spent_wei AS INTEGER)),0) FROM tenant_gas_ledger WHERE chain_id=? AND day_key=?) + CAST(? AS INTEGER) <= CAST(? AS INTEGER)
+         AND COALESCE((SELECT CAST(reserved_wei AS INTEGER) + CAST(spent_wei AS INTEGER) FROM tenant_gas_ledger WHERE chain_id=? AND vault_address=? AND day_key=?),0) + CAST(? AS INTEGER) <= CAST(? AS INTEGER)
        ON CONFLICT(chain_id,vault_address,day_key) DO UPDATE SET
          reserved_wei = CAST(CAST(tenant_gas_ledger.reserved_wei AS INTEGER) + CAST(excluded.reserved_wei AS INTEGER) AS TEXT)`
     )
@@ -67,30 +67,69 @@ export async function reserveTenantGas(
       amount.toString(),
       chainId,
       day,
-      Number(amount),
-      Number(limits.global),
+      amount.toString(),
+      limits.global.toString(),
       chainId,
       key,
       day,
-      Number(amount),
-      Number(limits.tenant)
+      amount.toString(),
+      limits.tenant.toString()
     )
     .run()
   if (taken.meta.changes !== 1) return false
   // Mark the operation. If another attempt marked it first, give this back.
   const marked = await db
     .prepare(
-      "UPDATE payment_operations SET gas_reserved_wei=? WHERE operation_id=? AND owner_address=? AND gas_reserved_wei IS NULL"
+      "UPDATE payment_operations SET gas_reserved_wei=?,gas_reserved_day=? WHERE operation_id=? AND owner_address=? AND gas_reserved_wei IS NULL"
     )
-    .bind(amount.toString(), operationId.toLowerCase(), owner.toLowerCase())
+    .bind(
+      amount.toString(),
+      day,
+      operationId.toLowerCase(),
+      owner.toLowerCase()
+    )
     .run()
   if (marked.meta.changes !== 1) {
     await db
       .prepare(
-        "UPDATE tenant_gas_ledger SET reserved_wei = CAST(CAST(reserved_wei AS INTEGER) - ? AS TEXT) WHERE chain_id=? AND vault_address=? AND day_key=?"
+        "UPDATE tenant_gas_ledger SET reserved_wei = CAST(CAST(reserved_wei AS INTEGER) - CAST(? AS INTEGER) AS TEXT) WHERE chain_id=? AND vault_address=? AND day_key=?"
       )
-      .bind(Number(amount), chainId, key, day)
+      .bind(amount.toString(), chainId, key, day)
       .run()
   }
   return true
+}
+
+// Replaces an operation's reservation with what its transaction actually cost,
+// once. Both statements run in one D1 batch: the ledger changes only while the
+// operation is still unsettled, and the second statement marks it settled.
+export async function settleTenantGas(
+  db,
+  { chainId, operationId, owner, spentWei }
+) {
+  if (typeof spentWei !== "bigint" || spentWei < 0n || spentWei > MAX_SAFE)
+    throw new Error("Spent gas amount is invalid")
+  const id = operationId.toLowerCase()
+  const key = owner.toLowerCase()
+  const unsettled =
+    "SELECT 1 FROM payment_operations WHERE operation_id=? AND owner_address=? AND gas_reserved_wei IS NOT NULL AND gas_spent_wei IS NULL"
+  const [ledger, marked] = await db.batch([
+    db
+      .prepare(
+        `UPDATE tenant_gas_ledger SET
+           reserved_wei = CAST(MAX(0, CAST(reserved_wei AS INTEGER) - (SELECT CAST(gas_reserved_wei AS INTEGER) FROM payment_operations WHERE operation_id=? AND owner_address=?)) AS TEXT),
+           spent_wei = CAST(CAST(spent_wei AS INTEGER) + CAST(? AS INTEGER) AS TEXT)
+         WHERE chain_id=?
+           AND vault_address=(SELECT vault_address FROM payment_operations WHERE operation_id=? AND owner_address=?)
+           AND day_key=(SELECT gas_reserved_day FROM payment_operations WHERE operation_id=? AND owner_address=?)
+           AND EXISTS (${unsettled})`
+      )
+      .bind(id, key, spentWei.toString(), chainId, id, key, id, key, id, key),
+    db
+      .prepare(
+        "UPDATE payment_operations SET gas_spent_wei=? WHERE operation_id=? AND owner_address=? AND gas_reserved_wei IS NOT NULL AND gas_spent_wei IS NULL"
+      )
+      .bind(spentWei.toString(), id, key),
+  ])
+  return ledger.meta.changes === 1 && marked.meta.changes === 1
 }

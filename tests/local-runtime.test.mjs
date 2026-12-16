@@ -143,3 +143,11 @@ test("the local identity service rejects callers without its token", async () =>
   });
   assert.match(env.GUARDIAN_IDENTITY_SERVICE_TOKEN, /^[A-Za-z0-9_-]{32,256}$/);
 });
+
+test("the local app environment never carries the issuer key", () => {
+  const env = createLocalRuntimeEnv({
+    GUARDIAN_D1_IDENTITY_TOKEN: "x".repeat(40),
+    GUARDIAN_ISSUER_PRIVATE_KEY: `0x${"04".repeat(32)}`,
+  });
+  assert.equal(env.GUARDIAN_ISSUER_PRIVATE_KEY, undefined);
+});

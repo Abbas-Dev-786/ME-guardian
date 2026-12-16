@@ -50,6 +50,8 @@ export function createLocalRuntimeEnv(
   { identityLookup } = {}
 ) {
   const env = { ...source }
+  // Claims are signed by the identity role, never by the app (Phase 2).
+  delete env.GUARDIAN_ISSUER_PRIVATE_KEY
   env.GUARDIAN_IDENTITY_DB = createGatewayD1({
     url: source.GUARDIAN_D1_URL || "http://127.0.0.1:4320",
     token: source.GUARDIAN_D1_IDENTITY_TOKEN,

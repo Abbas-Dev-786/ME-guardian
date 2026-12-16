@@ -24,6 +24,7 @@ export async function exerciseCloudflarePayments(
       "0014_vault_agents.sql",
       "0015_operation_scope.sql",
       "0016_tenant_limits.sql",
+      "0017_gas_settlement.sql",
     ],
   });
   const relayerKey = `0x${"6".repeat(64)}`;

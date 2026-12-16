@@ -12,6 +12,7 @@ import {
   sessionWallet,
 } from "../vaults/access.mjs"
 import { agentForVault } from "../vaults/agents.mjs"
+import { settleTenantGas } from "./tenant-gas.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 import {
   recoverByRequestHash,
@@ -94,6 +95,23 @@ async function body(request) {
 async function authorize(request, state, config, write, vault = null) {
   requireOrigin(request, config, { write })
   return authorizeVaultAccess({ request, state, config, vault })
+}
+
+// Once a relayed transaction is final, replace its gas reservation with the
+// gas it used. Failure here never changes the payment result.
+async function settleGasFor(env, client, config, row) {
+  if (!row.gas_reserved_wei || row.gas_spent_wei || !row.tx_hash) return
+  try {
+    const receipt = await client.getTransactionReceipt({ hash: row.tx_hash })
+    await settleTenantGas(env.GUARDIAN_IDENTITY_DB, {
+      chainId: config.chainId,
+      operationId: row.operation_id,
+      owner: row.owner_address,
+      spentWei: receipt.gasUsed * receipt.effectiveGasPrice,
+    })
+  } catch {
+    // Settled on a later status read.
+  }
 }
 
 // A stored operation belongs to one vault. Rows from before vaults were
@@ -543,9 +561,12 @@ export async function getCloudflarePayment(request, state, config) {
               row.operation_id,
               row.owner_address
             )
+          await settleGasFor(state.env, client, config, row)
         } else if (
           ["orphaned", "confirming", "reverted"].includes(result.status)
         ) {
+          if (result.status === "reverted")
+            await settleGasFor(state.env, client, config, row)
           await state.db
             .prepare(
               "UPDATE payment_operations SET status=?,updated_at=? WHERE operation_id=? AND owner_address=?"

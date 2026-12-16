@@ -1,5 +1,6 @@
 "use client"
 
+import { ownerFetch } from "./selected-vault.mjs"
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -114,7 +115,7 @@ export function PaymentConsole({ address }) {
         documentText: invoiceText,
       }
       localStorage.setItem(savedKey, JSON.stringify(jobDraft))
-      const response = await fetch("/api/owner/payment-jobs", {
+      const response = await ownerFetch("/api/owner/payment-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -216,7 +217,7 @@ export function PaymentConsole({ address }) {
     let cancelled = false
     const refresh = async () => {
       try {
-        const response = await fetch(
+        const response = await ownerFetch(
           `/api/owner/payment-jobs/${modelJob.jobId}`,
           { cache: "no-store" }
         )
@@ -255,7 +256,7 @@ export function PaymentConsole({ address }) {
     }
     let cancelled = false
     const timer = setTimeout(() => {
-      fetch(
+      ownerFetch(
         `/api/owner/payment-config?payeeId=${encodeURIComponent(payeeId.trim())}`,
         {
           cache: "no-store",
@@ -297,7 +298,7 @@ export function PaymentConsole({ address }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch("/api/owner/payment-config", { cache: "no-store" })
+    ownerFetch("/api/owner/payment-config", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Payment configuration unavailable")
         return response.json()
@@ -331,7 +332,7 @@ export function PaymentConsole({ address }) {
     let timer
     async function refresh() {
       try {
-        const response = await fetch(
+        const response = await ownerFetch(
           `/api/owner/payment-operations?operationId=${encodeURIComponent(operation.operationId)}`,
           { cache: "no-store" }
         )
@@ -427,7 +428,7 @@ export function PaymentConsole({ address }) {
       }
       let response
       try {
-        response = await fetch("/api/owner/payment-operations", {
+        response = await ownerFetch("/api/owner/payment-operations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ operationId, ...payload }),
@@ -459,7 +460,7 @@ export function PaymentConsole({ address }) {
           setOperation(rejected)
           localStorage.setItem(storageKey, JSON.stringify(rejected))
           try {
-            const statusResponse = await fetch(
+            const statusResponse = await ownerFetch(
               `/api/owner/payment-operations?operationId=${encodeURIComponent(operationId)}`,
               { cache: "no-store" }
             )
@@ -492,7 +493,7 @@ export function PaymentConsole({ address }) {
           localStorage.getItem(`${storageKey}.model-job`) || "null"
         )
         if (modelJob?.jobId) {
-          const linkResponse = await fetch(
+          const linkResponse = await ownerFetch(
             `/api/owner/payment-jobs/${modelJob.jobId}`,
             {
               method: "PATCH",
