@@ -47,7 +47,10 @@ export function parsePlatformManifest(input, expectedChainId) {
     if (seen.has(set.id))
       throw new Error("Platform manifest: duplicate registry set id")
     seen.add(set.id)
-    if (!Number.isSafeInteger(set.factory?.deployBlock) || set.factory.deployBlock < 0)
+    if (
+      !Number.isSafeInteger(set.factory?.deployBlock) ||
+      set.factory.deployBlock < 0
+    )
       throw new Error("Platform manifest: factory.deployBlock is invalid")
     return {
       id: set.id,
@@ -108,7 +111,8 @@ export async function verifyFactory(client, set) {
     throw new Error(`Factory ${set.id} uses a different passport registry`)
   if (
     codeHash.toLowerCase() !== set.factory.vaultCreationCodeHash ||
-    codeHash.toLowerCase() !== build.contracts.GuardianVault.creationBytecodeHash
+    codeHash.toLowerCase() !==
+      build.contracts.GuardianVault.creationBytecodeHash
   )
     throw new Error(`Factory ${set.id} deploys a different vault build`)
 }
@@ -125,7 +129,11 @@ export async function verifyFactoryVault(client, set, { vault, owner }) {
       functionName: "vaultOwner",
       args: [vault],
     }),
-    client.readContract({ address: vault, abi: vaultAbi, functionName: "owner" }),
+    client.readContract({
+      address: vault,
+      abi: vaultAbi,
+      functionName: "owner",
+    }),
     client.readContract({
       address: vault,
       abi: vaultAbi,

@@ -32,7 +32,14 @@ function writeCursor(db, stream, nextBlock, now) {
 
 // Drops stored factory vaults whose creation block was replaced by a reorg and
 // returns the lowest affected block so the scan can start there again.
-async function dropReorgedVaults(client, db, chainId, factory, head, confirmations) {
+async function dropReorgedVaults(
+  client,
+  db,
+  chainId,
+  factory,
+  head,
+  confirmations
+) {
   const floor = Math.max(0, head - confirmations)
   const { results } = await db
     .prepare(
@@ -45,18 +52,20 @@ async function dropReorgedVaults(client, db, chainId, factory, head, confirmatio
   for (const row of results) {
     let hash = null
     try {
-      hash = (
-        await client.getBlock({ blockNumber: BigInt(row.created_block) })
-      ).hash
+      hash = (await client.getBlock({ blockNumber: BigInt(row.created_block) }))
+        .hash
     } catch {
       // The block no longer exists.
     }
     if (hash?.toLowerCase() === row.created_block_hash) continue
     await db
-      .prepare("DELETE FROM tenant_vaults WHERE chain_id = ? AND vault_address = ?")
+      .prepare(
+        "DELETE FROM tenant_vaults WHERE chain_id = ? AND vault_address = ?"
+      )
       .bind(chainId, row.vault_address)
       .run()
-    lowest = lowest === null ? row.created_block : Math.min(lowest, row.created_block)
+    lowest =
+      lowest === null ? row.created_block : Math.min(lowest, row.created_block)
   }
   return lowest
 }
@@ -106,7 +115,12 @@ export async function indexFactory({
     const statements = []
     for (const log of logs) {
       if (log.removed || log.blockHash === null) continue
-      const { owner, vault, asset, chainId: eventChain } = {
+      const {
+        owner,
+        vault,
+        asset,
+        chainId: eventChain,
+      } = {
         ...log.args,
       }
       if (Number(eventChain) !== chainId) {
@@ -141,7 +155,8 @@ export async function indexFactory({
       }
     }
     // Rows and cursor commit together, so a crash never skips a window.
-    const stored = to >= head ? Math.max(next, head + 1 - confirmations) : to + 1
+    const stored =
+      to >= head ? Math.max(next, head + 1 - confirmations) : to + 1
     statements.push(writeCursor(db, stream, stored, now()))
     await db.batch(statements)
     summary.added += statements.length - 1
@@ -161,7 +176,11 @@ export async function registerLegacyVault({
   now = () => Math.floor(Date.now() / 1000),
 }) {
   if (!platform.legacy) return false
-  const legacy = await verifyLegacyVault(client, platform, platform.legacy.vault)
+  const legacy = await verifyLegacyVault(
+    client,
+    platform,
+    platform.legacy.vault
+  )
   const block = await client.getBlock({
     blockNumber: BigInt(legacy.createdBlock),
   })

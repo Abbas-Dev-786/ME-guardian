@@ -41,7 +41,15 @@ async function startAnvil() {
   const url = `http://127.0.0.1:${port}`;
   const node = spawn(
     "anvil",
-    ["--host", "127.0.0.1", "--port", String(port), "--chain-id", "31337", "--silent"],
+    [
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--chain-id",
+      "31337",
+      "--silent",
+    ],
     { stdio: "ignore", windowsHide: true },
   );
   const chain = defineChain({
@@ -57,7 +65,8 @@ async function startAnvil() {
   for (let attempt = 0; attempt < 50; attempt++) {
     if (node.exitCode !== null) throw new Error("Anvil exited");
     try {
-      if ((await client.getChainId()) === 31337) return { node, client, chain, url };
+      if ((await client.getChainId()) === 31337)
+        return { node, client, chain, url };
     } catch {
       await delay(100);
     }
@@ -67,7 +76,9 @@ async function startAnvil() {
 }
 
 async function load(name) {
-  return JSON.parse(await readFile(`contracts/out/${name}.sol/${name}.json`, "utf8"));
+  return JSON.parse(
+    await readFile(`contracts/out/${name}.sol/${name}.json`, "utf8"),
+  );
 }
 
 test(
@@ -105,7 +116,12 @@ test(
       assert.equal(receipt.status, "success");
       return receipt;
     }
-    async function createVault(signer, factory, salt, code = vaultCreationCode) {
+    async function createVault(
+      signer,
+      factory,
+      salt,
+      code = vaultCreationCode,
+    ) {
       const hash = await wallet(signer).writeContract({
         address: factory,
         abi: artifacts.GuardianVaultFactory.abi,
@@ -116,11 +132,15 @@ test(
     }
     const salt = (n) => toHex(n, { size: 32 });
 
-    const identity = (await deploy(admin, "IdentityAttestationRegistry", [admin.address]))
-      .contractAddress;
+    const identity = (
+      await deploy(admin, "IdentityAttestationRegistry", [admin.address])
+    ).contractAddress;
     const passport = (await deploy(admin, "AgentPassportRegistry", [identity]))
       .contractAddress;
-    const factoryReceipt = await deploy(admin, "GuardianVaultFactory", [passport, codeHash]);
+    const factoryReceipt = await deploy(admin, "GuardianVaultFactory", [
+      passport,
+      codeHash,
+    ]);
     const factory = factoryReceipt.contractAddress;
     const factoryCode = await client.getCode({ address: factory });
 
@@ -152,12 +172,17 @@ test(
     assert.equal(bobReceipt.status, "success");
 
     // A look-alike factory: same bytecode, different address, not in the manifest.
-    const rogueFactory = (await deploy(mallory, "GuardianVaultFactory", [passport, codeHash]))
-      .contractAddress;
+    const rogueFactory = (
+      await deploy(mallory, "GuardianVaultFactory", [passport, codeHash])
+    ).contractAddress;
     const rogueReceipt = await createVault(mallory, rogueFactory, salt(1));
     // A vault deployed directly, outside any factory.
     const direct = (
-      await deploy(mallory, "GuardianVault", [mallory.address, passport, zeroAddress])
+      await deploy(mallory, "GuardianVault", [
+        mallory.address,
+        passport,
+        zeroAddress,
+      ])
     ).contractAddress;
 
     // Small windows prove pagination across many blocks.
@@ -176,7 +201,9 @@ test(
     assert.equal(bobVaults.length, 1);
     assert.notEqual(aliceVaults[0].vault_address, bobVaults[0].vault_address);
     assert.deepEqual(await vaultsForOwner(db, 31337, mallory.address), []);
-    const all = await db.prepare("SELECT vault_address FROM tenant_vaults").all();
+    const all = await db
+      .prepare("SELECT vault_address FROM tenant_vaults")
+      .all();
     assert.equal(all.results.length, 2);
     assert.ok(
       !all.results.some((row) => row.vault_address === direct.toLowerCase()),
@@ -187,9 +214,17 @@ test(
     const verified = await verifyTenantVault(client, platform, aliceVault);
     assert.equal(verified.owner, alice.address);
     assert.equal(verified.source, "factory");
-    const rogueVault = getAddress(rogueReceipt.logs[0].topics[2].replace(/^0x0{24}/, "0x"));
-    await assert.rejects(verifyTenantVault(client, platform, rogueVault), RejectedVault);
-    await assert.rejects(verifyTenantVault(client, platform, direct), RejectedVault);
+    const rogueVault = getAddress(
+      rogueReceipt.logs[0].topics[2].replace(/^0x0{24}/, "0x"),
+    );
+    await assert.rejects(
+      verifyTenantVault(client, platform, rogueVault),
+      RejectedVault,
+    );
+    await assert.rejects(
+      verifyTenantVault(client, platform, direct),
+      RejectedVault,
+    );
 
     // Wrong implementation: the factory refuses other creation code.
     await assert.rejects(
@@ -198,7 +233,10 @@ test(
 
     // Wrong implementation: a factory pinned to another build is not trusted.
     const wrongFactory = (
-      await deploy(admin, "GuardianVaultFactory", [passport, keccak256("0x1234")])
+      await deploy(admin, "GuardianVaultFactory", [
+        passport,
+        keccak256("0x1234"),
+      ])
     ).contractAddress;
     const wrongCode = await client.getCode({ address: wrongFactory });
     const wrongPlatform = parsePlatformManifest(
@@ -237,7 +275,13 @@ test(
       .prepare("SELECT next_block FROM chain_cursors")
       .first();
     assert.ok(cursor.next_block > factoryReceipt.blockNumber);
-    const again = await indexFactory({ client, db, platform, setId: "set-1", confirmations: 2 });
+    const again = await indexFactory({
+      client,
+      db,
+      platform,
+      setId: "set-1",
+      confirmations: 2,
+    });
     assert.ok(again.scanned <= 3, "only the confirmation tail is re-read");
     assert.equal(
       (await db.prepare("SELECT count(*) AS n FROM tenant_vaults").first()).n,
@@ -246,17 +290,38 @@ test(
 
     // A new vault after resume is found.
     await createVault(alice, factory, salt(3));
-    await indexFactory({ client, db, platform, setId: "set-1", confirmations: 2 });
+    await indexFactory({
+      client,
+      db,
+      platform,
+      setId: "set-1",
+      confirmations: 2,
+    });
     assert.equal((await vaultsForOwner(db, 31337, alice.address)).length, 2);
 
     // Reorg: a vault whose block is replaced disappears from the index.
     const snapshot = await client.request({ method: "evm_snapshot" });
     await createVault(bob, factory, salt(9));
-    await indexFactory({ client, db, platform, setId: "set-1", confirmations: 5 });
+    await indexFactory({
+      client,
+      db,
+      platform,
+      setId: "set-1",
+      confirmations: 5,
+    });
     assert.equal((await vaultsForOwner(db, 31337, bob.address)).length, 2);
-    assert.equal(await client.request({ method: "evm_revert", params: [snapshot] }), true);
+    assert.equal(
+      await client.request({ method: "evm_revert", params: [snapshot] }),
+      true,
+    );
     await client.request({ method: "anvil_mine", params: ["0x3"] });
-    await indexFactory({ client, db, platform, setId: "set-1", confirmations: 5 });
+    await indexFactory({
+      client,
+      db,
+      platform,
+      setId: "set-1",
+      confirmations: 5,
+    });
     assert.equal((await vaultsForOwner(db, 31337, bob.address)).length, 1);
 
     // Legacy vault: exact runtime hash, no factory.
@@ -273,9 +338,15 @@ test(
       },
       31337,
     );
-    assert.equal(await registerLegacyVault({ client, db, platform: legacyPlatform }), true);
+    assert.equal(
+      await registerLegacyVault({ client, db, platform: legacyPlatform }),
+      true,
+    );
     const legacyRow = (await vaultsForOwner(db, 31337, mallory.address))[0];
     assert.equal(legacyRow.source, "legacy");
-    assert.equal((await verifyTenantVault(client, legacyPlatform, direct)).source, "legacy");
+    assert.equal(
+      (await verifyTenantVault(client, legacyPlatform, direct)).source,
+      "legacy",
+    );
   },
 );

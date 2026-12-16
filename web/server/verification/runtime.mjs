@@ -1,10 +1,14 @@
 import { readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import { createPublicClient, http } from "viem"
+import { createPublicClient, getAddress, http } from "viem"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { readMandate } from "./mandate.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 import { runtimeEnv } from "../runtime-env.mjs"
+import {
+  parsePlatformManifest,
+  verifyTenantVault,
+} from "../vaults/platform.mjs"
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import identityAbi from "../../shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 
@@ -36,7 +40,28 @@ export async function configuredMandateId() {
   return process.env.GUARDIAN_AGENT_ID
 }
 
-export async function verifiedMandate(agentId) {
+// Resolves a vault named by the caller against the platform manifest and the
+// factory that created it. Anything else is refused.
+async function tenantDeployment(client, config, root, base, vault) {
+  const text =
+    process.env.GUARDIAN_PLATFORM_JSON ||
+    (await readFile(
+      join(root, "deployments", `platform-${config.profile}.json`),
+      "utf8"
+    ))
+  const platform = parsePlatformManifest(text, config.chainId)
+  const tenant = await verifyTenantVault(client, platform, vault)
+  if (tenant.source === "legacy") return { ...base, vault: tenant.vault }
+  const set = platform.registrySets.find((s) => s.id === tenant.registrySet)
+  return {
+    chainId: config.chainId,
+    identityRegistry: set.identityRegistry,
+    passportRegistry: set.passportRegistry,
+    vault: tenant.vault,
+  }
+}
+
+export async function verifiedMandate(agentId, vaultInput) {
   const config = loadConfig()
   const cwd = process.cwd()
   const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
@@ -46,7 +71,7 @@ export async function verifiedMandate(agentId) {
       join(root, "deployments", `${config.profile}.json`),
       "utf8"
     ))
-  const deployment = deploymentFromEnvironment(manifest, config.chainId)
+  let deployment = deploymentFromEnvironment(manifest, config.chainId)
   let observation = null
   try {
     if (process.env.GUARDIAN_IDENTITY_OBSERVATION_JSON) {
@@ -73,6 +98,13 @@ export async function verifiedMandate(agentId) {
       },
     }),
   })
+  if (vaultInput) {
+    const base = deployment
+    deployment = await tenantDeployment(client, config, root, base, vaultInput)
+    // Archived ID-03 evidence belongs to the legacy vault only.
+    if (getAddress(deployment.vault) !== getAddress(base.vault))
+      observation = null
+  }
   try {
     const mandate = await client.readContract({
       address: deployment.passportRegistry,

@@ -1,0 +1,60 @@
+# Phase 1: vault factory and discovery
+
+Status: built and tested locally. Nothing is deployed to chain 400, because the
+registry admin multisig is on hold (see `docs/phase0/05-multisig.md`).
+
+## What exists
+
+| Piece | File |
+| --- | --- |
+| Factory contract | `contracts/src/GuardianVaultFactory.sol` |
+| Factory tests (Foundry) | `contracts/test/GuardianVaultFactory.t.sol` |
+| ABI and build hashes | `web/shared/abi/GuardianVaultFactory.json`, `build.json` |
+| Platform manifest parser, factory and vault checks | `web/server/vaults/platform.mjs` |
+| Event indexer, legacy registration | `web/server/vaults/indexer.mjs` |
+| Tables `tenant_vaults`, `chain_cursors` | `web/migrations/0013_tenant_vaults.sql` |
+| Verifier accepts `?vault=0x…` | `web/app/api/verify/mandates/[agentId]/route.js`, `web/server/verification/runtime.mjs` |
+| Anvil integration test | `tests/integration/tenant-vaults.test.mjs` |
+
+## Factory trust rules
+
+- Anyone can call `createVault`. The vault owner is always `msg.sender`.
+- The caller supplies the vault creation code. The factory accepts it only if its
+  hash equals the `vaultCreationCodeHash` fixed at construction, so every vault
+  from one factory runs the audited build and uses the factory's passport registry.
+- The factory has no admin, no upgrade path and no call into any vault.
+- The app trusts a vault only if all of these hold: the event came from the factory
+  address in the platform manifest; the factory bytecode hash and code hash match the
+  manifest and the current build; `factory.vaultOwner(vault)`, `vault.owner()` and the
+  event owner agree; the vault's passport registry is the set's registry; the asset is
+  the native asset (v1); the vault has code.
+- The pre-factory vault keeps an exact runtime-hash check.
+
+## Indexer behaviour
+
+- Scans in windows of at most 10,000 blocks (the RPC limit), starting at
+  `factory.deployBlock` or the stored cursor.
+- Each window commits its rows and the cursor in one batch.
+- The stored cursor trails the head by `confirmations` blocks. Rows whose
+  `created_block_hash` no longer matches the chain are deleted and rescanned.
+
+## Platform manifest
+
+`deployments/platform-<profile>.json` or the `GUARDIAN_PLATFORM_JSON` environment
+variable. Format is documented at the top of `web/server/vaults/platform.mjs`.
+No manifest is committed yet because no factory exists on a shared chain.
+
+## Phase 1 exit check
+
+`tests/integration/tenant-vaults.test.mjs` covers: two wallets creating separate
+vaults; a look-alike factory and a directly deployed vault ignored; tampered creation
+code refused; a factory pinned to another build refused; paginated scan; resume;
+reorg; legacy registration. `GuardianVaultFactory.t.sol` covers per-owner configure
+and recover, with wrong-owner attempts failing.
+
+## Not done in Phase 1
+
+- Deploying registries and the factory on chain 400 (multisig on hold).
+- Resolving the vault from receipt logs and any UI for choosing a vault (Phase 2).
+- A scheduled Worker that runs the indexer. The function is ready; wiring it to a
+  cron trigger belongs with the Phase 2 tenant routes.
