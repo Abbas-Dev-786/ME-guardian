@@ -95,6 +95,8 @@ const manifest = {
     },
   ],
 }
+// Print first: the contracts exist on chain even if writing the file fails.
+console.log(JSON.stringify(manifest, null, 2))
 await mkdir(dirname(out), { recursive: true })
 await writeFile(out, JSON.stringify(manifest, null, 2) + "\n")
 console.log(`Wrote ${out}`)

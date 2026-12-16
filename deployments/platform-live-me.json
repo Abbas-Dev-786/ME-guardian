@@ -1,0 +1,16 @@
+{
+  "chainId": 400,
+  "registrySets": [
+    {
+      "id": "set-1",
+      "identityRegistry": "0xB5f3D2a70FE2bC6fa310029ed82c90937D4eD5dC",
+      "passportRegistry": "0x88ee8Eb925950Df90BBC840e144b3485Ce599dAe",
+      "factory": {
+        "address": "0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701",
+        "runtimeHash": "0x6c83c367122058d16bfa50230eed4f46e7fd6b454f227b55c976b0007fb8a466",
+        "vaultCreationCodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd",
+        "deployBlock": 5877635
+      }
+    }
+  ]
+}
