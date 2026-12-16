@@ -24,6 +24,8 @@ const paymentStatuses = new Set([
   "ambiguous",
   "unavailable",
   "failed",
+  "cancelling",
+  "cancelled",
 ])
 
 const jobStatuses = new Set([

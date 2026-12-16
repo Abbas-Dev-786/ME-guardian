@@ -28,6 +28,8 @@ const paymentStatuses = new Set([
   "ambiguous",
   "unavailable",
   "failed",
+  "cancelling",
+  "cancelled",
 ])
 
 async function openSessionStore() {

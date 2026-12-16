@@ -10,6 +10,11 @@ import {
   sessionWallet,
 } from "@/server/vaults/access.mjs"
 import { selectAgent } from "@/server/vaults/agents.mjs"
+import { mandatesForAccess } from "@/server/payments/cloudflare-owner-route.mjs"
+import {
+  MandateConflict,
+  requireOnlyActive,
+} from "@/server/vaults/mandates.mjs"
 import { openOwnerState, saveOwnerAgentId } from "@/server/owner-state.mjs"
 import { assertActiveOwnerMandate } from "@/server/owner-mandate-activation.mjs"
 
@@ -44,12 +49,13 @@ export async function POST(request) {
         { error: "Confirmed enrollment transaction and agent ID are required" },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       )
-    const { owner, deployment, client, tenant } = await authorizeVaultAccess({
+    const access = await authorizeVaultAccess({
       request,
       state,
       config,
       vault: requestedVault(request, body.vault),
     })
+    const { owner, deployment, client, tenant } = access
     const hash = body.transactionHash
     const [transaction, receipt] = await Promise.all([
       client.getTransaction({ hash }),
@@ -136,6 +142,13 @@ export async function POST(request) {
     })
     if (currentBlock.hash !== latestBlock.hash)
       throw new Error("Chain reorganized during mandate activation")
+    // The vault's only active mandate must be this one.
+    const { mandates } = await mandatesForAccess(
+      state.env.GUARDIAN_IDENTITY_DB,
+      config,
+      access
+    )
+    requireOnlyActive(mandates, agentId.toString())
     await selectAgent(
       state.env.GUARDIAN_IDENTITY_DB,
       config.chainId,
@@ -155,6 +168,11 @@ export async function POST(request) {
     )
   } catch (error) {
     if (error instanceof AccessError) return accessResponse(error)
+    if (error instanceof MandateConflict)
+      return Response.json(
+        { error: error.message, activeMandates: error.mandates },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      )
     return Response.json(
       {
         error:

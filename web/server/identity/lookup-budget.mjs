@@ -26,3 +26,20 @@ export async function consumeWalletBudget(
     .run()
   return result.meta.changes === 1
 }
+
+// The same one-minute budget for any key, for example a hashed client IP on a
+// public endpoint. Keys share the table with wallet budgets but never collide:
+// wallet keys are addresses, other keys carry a prefix.
+export async function consumeBudget(db, key, now = Date.now(), limit = 30) {
+  if (typeof key !== "string" || !/^[a-z-]+:[0-9a-f]{64}$/.test(key))
+    throw new Error("Invalid budget key")
+  const windowStart = Math.floor(now / 60_000) * 60_000
+  const result = await db
+    .prepare(
+      "INSERT INTO identity_lookup_budget (wallet_address, window_start, requests) VALUES (?, ?, 1) " +
+        "ON CONFLICT(wallet_address, window_start) DO UPDATE SET requests = requests + 1 WHERE requests < ?"
+    )
+    .bind(key, windowStart, limit)
+    .run()
+  return result.meta.changes === 1
+}

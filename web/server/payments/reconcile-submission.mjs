@@ -278,7 +278,7 @@ export async function reconcileRelayerNonce({
   chainId,
 }) {
   if (
-    row.status === "replaced" ||
+    ["replaced", "cancelling", "cancelled"].includes(row.status) ||
     row.relayer_nonce === null ||
     row.relayer_nonce === undefined ||
     !row.relayer_address

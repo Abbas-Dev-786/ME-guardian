@@ -18,6 +18,7 @@ import {
 import { paymentOperationContext } from "./cloudflare-worker-context.mjs"
 import { gasLimitsFromEnv, reserveTenantGas } from "./tenant-gas.mjs"
 import { reserveRelayerNonce, persistRaw } from "./cloudflare-relayer-store.mjs"
+import { cancelStuckRelays } from "./relayer-cancel.mjs"
 
 function parseIntent(value) {
   const intent = JSON.parse(value)
@@ -187,6 +188,9 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
     if (row.status !== "relaying")
       throw new Error("Operation has no recoverable raw transaction")
     const intent = parseIntent(row.intent_json)
+    // The operation was prepared for one agent; relay nothing else.
+    if (row.agent_id && String(intent.agentId) !== String(row.agent_id))
+      throw new Error("Stored intent names another agent")
     const digest = paymentIntentDigest(
       context.chainId,
       context.deployment.vault,
@@ -313,24 +317,38 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
       }))
     )
       throw new Error("Daily relayer gas budget for this vault is used up")
-    const { nonce, serialized, transactionHash } = await allocateAndSign(
-      db,
-      row,
-      relayerAddress,
-      pendingNonce,
-      latestBlock,
-      account,
-      {
-        chainId: context.chainId,
-        to: context.deployment.vault,
-        data: calldata,
-        value: 0n,
-        gas: gasLimit,
-        ...feeOptions,
-      },
-      context.deployment.vault,
-      digest
-    )
+    // A payment stuck past its deadline holds the shared nonce; cancel it and
+    // try once more before giving up.
+    const allocate = () =>
+      allocateAndSign(
+        db,
+        row,
+        relayerAddress,
+        pendingNonce,
+        latestBlock,
+        account,
+        {
+          chainId: context.chainId,
+          to: context.deployment.vault,
+          data: calldata,
+          value: 0n,
+          gas: gasLimit,
+          ...feeOptions,
+        },
+        context.deployment.vault,
+        digest
+      )
+    let allocated
+    try {
+      allocated = await allocate()
+    } catch (error) {
+      if (error?.message !== "Relayer nonce is reserved by another operation")
+        throw error
+      const cleared = await cancelStuckRelays(env, { client: context.client })
+      if (!cleared.settled.length) throw error
+      allocated = await allocate()
+    }
+    const { nonce, serialized, transactionHash } = allocated
     try {
       const wallet = createWalletClient({
         account,

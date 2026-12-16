@@ -1,7 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { getAddress, keccak256, stringToHex, zeroAddress } from "viem"
 import { exactBaseUnits } from "../../shared/asset-amount.mjs"
-import { paymentIntentDigest } from "../../shared/typed-data.mjs"
+import {
+  paymentIntentDigest,
+  paymentIntentTypes,
+} from "../../shared/typed-data.mjs"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import {
@@ -13,6 +16,12 @@ import {
 } from "../vaults/access.mjs"
 import { agentForVault } from "../vaults/agents.mjs"
 import { settleTenantGas } from "./tenant-gas.mjs"
+import { settleMinedRelays } from "./relayer-queue.mjs"
+import {
+  MandateConflict,
+  currentMandates,
+  requireOnlyActive,
+} from "../vaults/mandates.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 import {
   recoverByRequestHash,
@@ -111,6 +120,54 @@ async function settleGasFor(env, client, config, row) {
     })
   } catch {
     // Settled on a later status read.
+  }
+}
+
+// The block a vault's mandates can start at: its creation block.
+export async function vaultStartBlock(db, chainId, access) {
+  if (access.tenant.source === "legacy")
+    return access.platform.legacy.createdBlock
+  const row = await db
+    .prepare(
+      "SELECT created_block FROM tenant_vaults WHERE chain_id = ? AND vault_address = ?"
+    )
+    .bind(chainId, access.vault.toLowerCase())
+    .first()
+  if (!row) throw new Error("Vault record unavailable")
+  return Number(row.created_block)
+}
+
+export async function mandatesForAccess(db, config, access) {
+  return currentMandates({
+    client: access.client,
+    db,
+    chainId: config.chainId,
+    passportRegistry: access.deployment.passportRegistry,
+    vault: access.vault,
+    fromBlock: await vaultStartBlock(db, config.chainId, access),
+    confirmations: config.confirmations || 1,
+  })
+}
+
+// What a user-managed agent signs: the exact EIP-712 intent the app prepared.
+// The agent returns the signature to POST /api/agent/payment-signatures.
+function awaitingAgentSignature(row, chainId, vault) {
+  const intent = JSON.parse(row.intent_json)
+  return {
+    ...view(row),
+    status: "awaiting-agent-signature",
+    agentId: String(intent.agentId),
+    typedData: {
+      domain: {
+        name: "GuardianVault",
+        version: "1",
+        chainId,
+        verifyingContract: vault,
+      },
+      types: paymentIntentTypes,
+      primaryType: "PaymentIntent",
+      message: intent,
+    },
   }
 }
 
@@ -255,6 +312,16 @@ export async function postCloudflarePayment(request, state, config) {
       )
     if (!inVault(row, access))
       return json({ error: "Operation ID was used for another vault." }, 409)
+    if (
+      row.status === "signing-requested" &&
+      !row.signature &&
+      access.tenant.source !== "legacy" &&
+      row.payload_hash === payloadHash
+    )
+      return json(
+        awaitingAgentSignature(row, config.chainId, deployment.vault),
+        202
+      )
     if (row.payload_hash !== payloadHash)
       return json({ error: "Operation ID was used with different input." }, 409)
     if (
@@ -265,6 +332,8 @@ export async function postCloudflarePayment(request, state, config) {
         "replaced",
         "failed",
         "ambiguous",
+        "cancelled",
+        "cancelling",
       ].includes(row.status) ||
       (row.tx_hash &&
         !["submission-unknown", "dropped", "orphaned"].includes(row.status))
@@ -345,6 +414,13 @@ export async function postCloudflarePayment(request, state, config) {
         getAddress(mandate.vault) !== deployment.vault
       )
         throw new Error("Mandate mismatch")
+      // One active mandate per vault: refuse while any other is active.
+      const { mandates } = await mandatesForAccess(
+        state.env.GUARDIAN_IDENTITY_DB,
+        config,
+        access
+      )
+      requireOnlyActive(mandates, agentId)
       const decimals =
         asset.toLowerCase() === zeroAddress.toLowerCase()
           ? 18
@@ -411,6 +487,21 @@ export async function postCloudflarePayment(request, state, config) {
           { error: "Operation lease expired. Check its status." },
           409
         )
+      // Tenants sign with their own agent key (D2). The hosted signer holds
+      // only the legacy agent key, so a factory vault waits for the agent.
+      if (access.tenant.source !== "legacy")
+        return json(
+          awaitingAgentSignature(
+            await db
+              .prepare(
+                "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+              )
+              .get(operationId, ownerKey),
+            config.chainId,
+            deployment.vault
+          ),
+          202
+        )
       phase = "sign"
       await worker(
         state.env.GUARDIAN_SIGNER,
@@ -427,6 +518,14 @@ export async function postCloudflarePayment(request, state, config) {
       if (!signed) throw new Error("Signer did not persist the operation")
     }
     phase = "relay"
+    await settleMinedRelays({
+      env: state.env,
+      client,
+      chainId: config.chainId,
+      confirmations: config.confirmations || 1,
+      owner,
+      vault: deployment.vault,
+    })
     const relayed = await worker(
       state.env.GUARDIAN_RELAYER,
       state.env.GUARDIAN_RELAYER_SERVICE_TOKEN,
@@ -456,6 +555,16 @@ export async function postCloudflarePayment(request, state, config) {
   } catch (error) {
     if (error instanceof AccessError)
       return json({ error: error.message }, error.status)
+    if (error instanceof MandateConflict) {
+      if (operationId && ownerKey && token)
+        await db
+          .prepare(
+            "UPDATE payment_operations SET status='failed',status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=? AND processing_token=? AND status='processing'"
+          )
+          .run("mandate-conflict", Date.now(), operationId, ownerKey, token)
+          .catch(() => {})
+      return json({ error: error.message, activeMandates: error.mandates }, 409)
+    }
     const known = [
       "Origin rejected",
       "Session required",
@@ -526,7 +635,13 @@ export async function getCloudflarePayment(request, state, config) {
       })
       if (
         row.tx_hash &&
-        !["replaced", "dropped", "ambiguous"].includes(row.status)
+        ![
+          "replaced",
+          "dropped",
+          "ambiguous",
+          "cancelling",
+          "cancelled",
+        ].includes(row.status)
       ) {
         const result = await readPaymentReceipt(
           client,
