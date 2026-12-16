@@ -60,6 +60,28 @@ records the outcome of earlier operations whose transactions are already mined a
 (`web/server/payments/relayer-queue.mjs`), so a tenant that never reads its payment
 status does not block the next tenant.
 
+## Cancelling stuck relayer transactions (D4)
+
+`web/server/payments/relayer-cancel.mjs` (`cancelStuckRelays`), run by the relayer Worker:
+
+- every minute (cron `* * * * *` in `payment-relayer-wrangler.jsonc`);
+- whenever a relay finds the shared nonce held by another operation;
+- on demand through the private `POST /cancel-stuck`.
+
+A relayed payment is cancelled when its transaction is still unmined 120 seconds after the
+signed intent's deadline. By then the vault would deny it anyway (`INTENT_EXPIRED`).
+The relayer signs a 0-value transfer to itself with the same nonce and a fee at least 12.5%
+higher (or the current estimate, if higher), within `GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI`.
+It records the cancellation (`status=cancelling`, migration 0018 keeps the signed
+cancellation for rebroadcast) before broadcasting it. On a later run:
+
+- cancellation mined: the operation ends as `cancelled`, a final state that no longer blocks
+  the relayer; the tenant's gas reservation is settled at the cancellation's cost;
+- original mined first: the operation returns to `submitted` and is reconciled as usual.
+
+A cancellation Guardian did not send still ends as `replaced`, which keeps blocking for
+operator review, as before.
+
 ## Tests
 
 `tests/integration/tenant-agents.test.mjs` runs two tenants on Anvil through the app's
@@ -80,8 +102,10 @@ own route handlers, the agent signature path and the real relayer Worker:
 | Agent and relayer keys | `setSpendingCaps`, `setFrozen`, `recover`, `approvePayee` all revert `Unauthorized` |
 | Receipts | Each decision resolves to its own vault; each operation row carries its vault |
 | Unpolled payment of tenant A | Settled by tenant B's relay |
+| Relayed payment dropped from the pool | Not cancelled before deadline + 120 s; then cancelled once by a 0-value self-transfer on the same nonce; ends `cancelled`; the next tenant pays normally |
 
-`tests/mandate-rules.test.mjs` covers the one-active and enrollment rules.
+`tests/mandate-rules.test.mjs` covers the one-active and enrollment rules, and
+`tests/relayer-cancel.test.mjs` the cancellation fee bump.
 
 ## Not done in Phase 3
 
@@ -91,5 +115,3 @@ own route handlers, the agent signature path and the real relayer Worker:
 - On-chain exclusivity (an `activeAgent[vault]` mapping) is deferred, as the plan says.
 - Several concurrent mandates with independent limits need per-mandate caps in the
   contract first; not started.
-- Cancelling a stuck relayer transaction at the intent deadline + 120 s (D4) is not
-  automated; the existing `dropped`/`replaced` handling still applies.

@@ -332,6 +332,8 @@ export async function postCloudflarePayment(request, state, config) {
         "replaced",
         "failed",
         "ambiguous",
+        "cancelled",
+        "cancelling",
       ].includes(row.status) ||
       (row.tx_hash &&
         !["submission-unknown", "dropped", "orphaned"].includes(row.status))
@@ -633,7 +635,13 @@ export async function getCloudflarePayment(request, state, config) {
       })
       if (
         row.tx_hash &&
-        !["replaced", "dropped", "ambiguous"].includes(row.status)
+        ![
+          "replaced",
+          "dropped",
+          "ambiguous",
+          "cancelling",
+          "cancelled",
+        ].includes(row.status)
       ) {
         const result = await readPaymentReceipt(
           client,

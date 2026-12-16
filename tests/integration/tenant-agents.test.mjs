@@ -23,6 +23,7 @@ import {
   submitAgentSignature,
 } from "../../web/server/payments/agent-signature.mjs";
 import { authorizeVaultAccess } from "../../web/server/vaults/access.mjs";
+import { cancelStuckRelays } from "../../web/server/payments/relayer-cancel.mjs";
 import { selectAgent } from "../../web/server/vaults/agents.mjs";
 import {
   MandateConflict,
@@ -581,6 +582,66 @@ test(
           `${fn} must be owner-only`,
         );
     }
+
+    // 10. A relayed payment that never gets mined is cancelled after its
+    // deadline + 120 s, which frees the shared relayer for every tenant.
+    await client.request({ method: "evm_setAutomine", params: [false] });
+    const stuck = await prepare(B, "0.00000000000001");
+    const stuckRelay = await submitAgentSignature({
+      env: appEnv,
+      config,
+      client,
+      input: {
+        requestHash: stuck.body.requestHash,
+        signature: await sign(B.agent, stuck.body.typedData),
+      },
+    });
+    await client.request({
+      method: "anvil_dropTransaction",
+      params: [stuckRelay.transactionHash],
+    });
+    await client.request({ method: "evm_setAutomine", params: [true] });
+    const early = await cancelStuckRelays(relayerEnv, { client });
+    assert.deepEqual(
+      early.cancelled,
+      [],
+      "nothing is cancelled before the deadline",
+    );
+    await client.request({ method: "evm_increaseTime", params: [600 + 121] });
+    await client.request({ method: "anvil_mine", params: ["0x1"] });
+    const first = await cancelStuckRelays(relayerEnv, { client });
+    assert.equal(first.cancelled.length, 1);
+    assert.equal(first.cancelled[0].operationId, stuck.operationId);
+    const cancelReceipt = await client.waitForTransactionReceipt({
+      hash: first.cancelled[0].cancellation,
+    });
+    assert.equal(cancelReceipt.status, "success");
+    assert.equal(
+      getAddress(cancelReceipt.to),
+      relayer.address,
+      "a 0-value transfer to the relayer itself",
+    );
+    const second = await cancelStuckRelays(relayerEnv, { client });
+    assert.deepEqual(second.settled, [
+      { operationId: stuck.operationId, status: "cancelled" },
+    ]);
+    assert.equal((await statusOf(B, stuck.operationId)).status, "cancelled");
+    assert.deepEqual(
+      (await cancelStuckRelays(relayerEnv, { client })).cancelled,
+      [],
+      "cancelled once",
+    );
+    // The nonce is free again: Alice pays normally.
+    // The app selects the replacement agent when its enrollment is activated.
+    await selectAgent(db, 31337, A.vault, {
+      agentId: replacement,
+      signer: agentA3.address,
+      enrolledBlock: 1,
+    });
+    const after1 = await prepare(A, "0.00000000000001");
+    assert.equal(after1.status, 202, JSON.stringify(after1.body));
+    const afterRelay = await submit(A, after1, agentA3);
+    assert.equal(await decisionOf(afterRelay.transactionHash), "executed");
 
     // 9. Receipts reconcile to the right tenant.
     const legacyDeployment = {

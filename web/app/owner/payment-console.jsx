@@ -36,6 +36,7 @@ const finalStates = new Set([
   "replaced",
   "ambiguous",
   "failed",
+  "cancelled",
 ])
 const reasonMeanings = {
   1: "The vault is frozen.",
@@ -554,6 +555,9 @@ export function PaymentConsole({ address }) {
     signed: "Intent signed; awaiting relayer",
     "awaiting-agent-signature": "Prepared; waiting for your agent to sign",
     "signing-requested": "Prepared; waiting for the agent signature",
+    cancelling:
+      "Deadline passed before the transaction was mined; Guardian is cancelling it",
+    cancelled: "Cancelled after its deadline; the payment did not run",
     submitted: "Submitted; awaiting chain confirmation",
     confirming: "Receipt found; waiting for confirmations",
     "confirmed-executed": "Payment executed",
