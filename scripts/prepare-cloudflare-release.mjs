@@ -73,6 +73,7 @@ const identityPath = join(
   "cloudflare",
   "identity-wrangler.jsonc",
 );
+const monitorPath = join(stage, "web", "cloudflare", "monitor-wrangler.jsonc");
 const jobsPath = join(
   stage,
   "web",
@@ -108,9 +109,9 @@ function parseConfig(source) {
   }
   return JSON.parse(output);
 }
-const [app, signer, relayer, jobs, identity] = await Promise.all(
-  [appPath, signerPath, relayerPath, jobsPath, identityPath].map(async (path) =>
-    parseConfig(await readFile(path, "utf8")),
+const [app, signer, relayer, jobs, identity, monitor] = await Promise.all(
+  [appPath, signerPath, relayerPath, jobsPath, identityPath, monitorPath].map(
+    async (path) => parseConfig(await readFile(path, "utf8")),
   ),
 );
 app.vars = {
@@ -154,8 +155,19 @@ if (multiTenant)
     GUARDIAN_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
     GUARDIAN_ISSUER_ID: publicConfig.GUARDIAN_ISSUER_ID,
   };
+// The monitor reads the same platform and deployment the payment Workers use.
+monitor.vars = {
+  ...monitor.vars,
+  EXPECTED_EVM_CHAIN_ID: shared.EXPECTED_EVM_CHAIN_ID,
+  EVM_RPC_URL: shared.EVM_RPC_URL,
+  GUARDIAN_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
+  ...(multiTenant
+    ? { GUARDIAN_PLATFORM_JSON: publicConfig.GUARDIAN_PLATFORM_JSON }
+    : {}),
+};
 for (const [path, config] of [
   [appPath, app],
+  [monitorPath, monitor],
   [identityPath, identity],
   [signerPath, signer],
   [relayerPath, relayer],
