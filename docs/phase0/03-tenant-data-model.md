@@ -34,6 +34,7 @@ CREATE TABLE tenant_vaults (
   registry_set TEXT NOT NULL,           -- approved registry set ID
   source TEXT NOT NULL CHECK (source IN ('factory', 'legacy')),
   created_block INTEGER NOT NULL,
+  created_block_hash TEXT NOT NULL,     -- re-checked after reorgs
   created_tx TEXT NOT NULL,
   discovered_at INTEGER NOT NULL,
   PRIMARY KEY (chain_id, vault_address)
