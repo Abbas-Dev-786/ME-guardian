@@ -53,6 +53,12 @@ code refused; a factory pinned to another build refused; paginated scan; resume;
 reorg; legacy registration. `GuardianVaultFactory.t.sol` covers per-owner configure
 and recover, with wrong-owner attempts failing.
 
+## Live deployment (chain 400, 2026-12-16)
+
+Registry set `set-1` and its factory are recorded in `deployments/platform-live-me.json` together with the legacy vault.
+The admin is `0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8` (single dedicated key, D6). A read-only run of the indexer
+against the chain registered the legacy vault, verified it, and scanned the factory with no vaults yet.
+
 ## Review notes
 
 Manual review of the factory, indexer and verifier path found no exploitable issue.
@@ -62,7 +68,9 @@ belongs with the Phase 2 route work.
 
 ## Not done in Phase 1
 
-- Deploying registries and the factory on chain 400. It is no longer blocked by the multisig; it needs the dedicated admin key and your go-ahead.
+- Registering the issuer on the new identity registry. Only the admin key can call `rotateIssuer`.
+- Live two-wallet check: two funded test wallets creating vaults through the factory on chain 400.
+- The `solidity-auditor` skill scan. A manual review found no issue.
 - Resolving the vault from receipt logs and any UI for choosing a vault (Phase 2).
 - A scheduled Worker that runs the indexer. The function is ready; wiring it to a
   cron trigger belongs with the Phase 2 tenant routes.
