@@ -6,31 +6,51 @@ function rejectAuthority() {
   })
 }
 
+// A pinned deployment (context.expectedOwner set, as for the arena) serves one
+// owner and vault. Otherwise the app route has already verified, on chain, that
+// the session wallet owns the vault; this Worker has no RPC by design, so it
+// keeps every row scoped to the (owner, chain, vault) the route names.
+const address = /^0x[0-9a-fA-F]{40}$/
+function authorised(context, input, { vault = true } = {}) {
+  if (!address.test(input?.owner || "")) return false
+  if (context.expectedOwner) {
+    if (input.owner.toLowerCase() !== context.expectedOwner.toLowerCase())
+      return false
+    if (!vault) return true
+    return (
+      input.chainId === context.chainId &&
+      input.vault?.toLowerCase() === context.deployment.vault.toLowerCase()
+    )
+  }
+  return (
+    !vault ||
+    (input.chainId === context.chainId && address.test(input.vault || ""))
+  )
+}
+
 export function createJobsHandler({ context, jobs, propose = proposePayment }) {
   return async (input) => {
     if (input?.action === "get") {
-      if (input.owner?.toLowerCase() !== context.expectedOwner.toLowerCase())
-        throw rejectAuthority()
-      return await jobs.get({ jobId: input.jobId, owner: input.owner })
+      if (!authorised(context, input, { vault: false })) throw rejectAuthority()
+      return await jobs.get({
+        jobId: input.jobId,
+        owner: input.owner,
+        vault: context.expectedOwner ? undefined : input.vault,
+      })
     }
     if (input?.action === "attach-payment") {
-      if (input.owner?.toLowerCase() !== context.expectedOwner.toLowerCase())
-        throw rejectAuthority()
+      if (!authorised(context, input, { vault: false })) throw rejectAuthority()
       return {
         attached: await jobs.attachPaymentOperation(
           input.jobId,
           input.owner,
-          input.paymentOperationId
+          input.paymentOperationId,
+          context.expectedOwner ? undefined : input.vault
         ),
       }
     }
     if (input?.action !== "create") throw new Error("Invalid job action")
-    if (
-      input.owner?.toLowerCase() !== context.expectedOwner.toLowerCase() ||
-      input.chainId !== context.chainId ||
-      input.vault?.toLowerCase() !== context.deployment.vault.toLowerCase()
-    )
-      throw rejectAuthority()
+    if (!authorised(context, input)) throw rejectAuthority()
     const job = await jobs.create({
       owner: input.owner,
       chainId: input.chainId,

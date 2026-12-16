@@ -14,9 +14,13 @@ if (
 const publicConfig = JSON.parse(
   await readFile(".guardian/cloudflare-public-config.json", "utf8"),
 );
+// A multi-user release carries a platform manifest and no pinned owner: each
+// wallet reaches the vaults it owns, checked on chain. A release without one
+// keeps the single-owner configuration.
+const multiTenant = typeof publicConfig.GUARDIAN_PLATFORM_JSON === "string";
 const keys = [
   "GUARDIAN_DEPLOYMENT_JSON",
-  "GUARDIAN_EXPECTED_OWNER",
+  ...(multiTenant ? [] : ["GUARDIAN_EXPECTED_OWNER"]),
   "GUARDIAN_AGENT_ID",
   "GUARDIAN_AGENT_SIGNER_ADDRESS",
   "GUARDIAN_ISSUER_ID",
@@ -58,6 +62,12 @@ const relayerPath = join(
   "cloudflare",
   "payment-relayer-wrangler.jsonc",
 );
+const identityPath = join(
+  stage,
+  "web",
+  "cloudflare",
+  "identity-wrangler.jsonc",
+);
 const jobsPath = join(
   stage,
   "web",
@@ -93,8 +103,8 @@ function parseConfig(source) {
   }
   return JSON.parse(output);
 }
-const [app, signer, relayer, jobs] = await Promise.all(
-  [appPath, signerPath, relayerPath, jobsPath].map(async (path) =>
+const [app, signer, relayer, jobs, identity] = await Promise.all(
+  [appPath, signerPath, relayerPath, jobsPath, identityPath].map(async (path) =>
     parseConfig(await readFile(path, "utf8")),
   ),
 );
@@ -107,9 +117,13 @@ app.vars = {
 const shared = {
   EXPECTED_EVM_CHAIN_ID: app.vars.EXPECTED_EVM_CHAIN_ID,
   EVM_RPC_URL: app.vars.EVM_RPC_URL,
-  GUARDIAN_EXPECTED_OWNER: publicConfig.GUARDIAN_EXPECTED_OWNER,
+  ...(multiTenant
+    ? { GUARDIAN_PLATFORM_JSON: publicConfig.GUARDIAN_PLATFORM_JSON }
+    : { GUARDIAN_EXPECTED_OWNER: publicConfig.GUARDIAN_EXPECTED_OWNER }),
   GUARDIAN_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
 };
+if (multiTenant)
+  app.vars.GUARDIAN_PLATFORM_JSON = publicConfig.GUARDIAN_PLATFORM_JSON;
 signer.vars = {
   ...shared,
   GUARDIAN_AGENT_ID: publicConfig.GUARDIAN_AGENT_ID,
@@ -118,12 +132,26 @@ signer.vars = {
 relayer.vars = { ...shared, GUARDIAN_RELAYER_GAS_LIMIT: gas };
 jobs.vars = {
   EXPECTED_EVM_CHAIN_ID: shared.EXPECTED_EVM_CHAIN_ID,
-  GUARDIAN_EXPECTED_OWNER: shared.GUARDIAN_EXPECTED_OWNER,
+  ...(multiTenant
+    ? {}
+    : { GUARDIAN_EXPECTED_OWNER: shared.GUARDIAN_EXPECTED_OWNER }),
   GUARDIAN_DEPLOYMENT_JSON: shared.GUARDIAN_DEPLOYMENT_JSON,
   GUARDIAN_MODEL_ID: qualification.modelId,
 };
+// The identity Worker signs claims, so it needs the chain and platform it checks
+// them against. Its issuer key is a secret and is provisioned separately.
+if (multiTenant)
+  identity.vars = {
+    ...identity.vars,
+    EXPECTED_EVM_CHAIN_ID: shared.EXPECTED_EVM_CHAIN_ID,
+    EVM_RPC_URL: shared.EVM_RPC_URL,
+    GUARDIAN_PLATFORM_JSON: publicConfig.GUARDIAN_PLATFORM_JSON,
+    GUARDIAN_DEPLOYMENT_JSON: publicConfig.GUARDIAN_DEPLOYMENT_JSON,
+    GUARDIAN_ISSUER_ID: publicConfig.GUARDIAN_ISSUER_ID,
+  };
 for (const [path, config] of [
   [appPath, app],
+  [identityPath, identity],
   [signerPath, signer],
   [relayerPath, relayer],
   [jobsPath, jobs],

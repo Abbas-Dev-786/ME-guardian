@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
+import { keccak256 } from "viem";
 import { openTestD1 } from "./helpers/d1.mjs";
 
 register("./helpers/alias-hooks.mjs", import.meta.url);
@@ -22,12 +23,30 @@ const manifest = readFileSync(
   new URL("../deployments/live-me.json", import.meta.url),
   "utf8",
 );
+const vaultCode = "0x6001";
+const platform = JSON.stringify({
+  chainId: 400,
+  registrySets: [],
+  legacy: {
+    vault: JSON.parse(manifest).vault,
+    owner,
+    runtimeHash: keccak256(vaultCode),
+    createdBlock: 1,
+    createdTx: `0x${"ab".repeat(32)}`,
+  },
+});
 const sessionToken = "a".repeat(43);
 const serviceToken = "s".repeat(48);
 
 async function d1(sessions) {
   const { db, proxy } = await openTestD1(undefined, {
-    only: ["0001_identity.sql", "0003_payment_operations.sql"],
+    only: [
+      "0001_identity.sql",
+      "0003_payment_operations.sql",
+      "0013_tenant_vaults.sql",
+      "0015_operation_scope.sql",
+      "0016_tenant_limits.sql",
+    ],
   });
   for (const [token, address, expiresAt] of sessions)
     await db
@@ -54,10 +73,35 @@ async function rpc(chainOwner) {
     request.on("end", () => {
       seen.push(request.headers);
       const call = JSON.parse(body);
+      const block = {
+        number: "0x1",
+        hash: `0x${"11".repeat(32)}`,
+        parentHash: `0x${"00".repeat(32)}`,
+        timestamp: "0x1",
+        transactions: [],
+        gasLimit: "0x1",
+        gasUsed: "0x0",
+        miner: `0x${"00".repeat(20)}`,
+        nonce: "0x0000000000000000",
+        difficulty: "0x0",
+        totalDifficulty: "0x0",
+        size: "0x1",
+        extraData: "0x",
+        logsBloom: `0x${"00".repeat(256)}`,
+        sha3Uncles: `0x${"00".repeat(32)}`,
+        stateRoot: `0x${"00".repeat(32)}`,
+        receiptsRoot: `0x${"00".repeat(32)}`,
+        transactionsRoot: `0x${"00".repeat(32)}`,
+        uncles: [],
+      };
       const result =
         call.method === "eth_chainId"
           ? "0x190"
-          : `0x${"0".repeat(24)}${chainOwner.slice(2).toLowerCase()}`;
+          : call.method === "eth_getCode"
+            ? vaultCode
+            : call.method === "eth_getBlockByNumber"
+              ? block
+              : `0x${"0".repeat(24)}${chainOwner.slice(2).toLowerCase()}`;
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify({ jsonrpc: "2.0", id: call.id, result }));
     });
@@ -100,7 +144,7 @@ async function hosted(
   });
   globalThis.__cloudflareEnv = {
     GUARDIAN_IDENTITY_DB: store.db,
-    GUARDIAN_EXPECTED_OWNER: owner,
+    GUARDIAN_PLATFORM_JSON: platform,
     GUARDIAN_DEPLOYMENT_JSON: manifest,
     GUARDIAN_JOBS_SERVICE_TOKEN: serviceToken,
     ...cloudflareEnv,
@@ -144,16 +188,17 @@ test("hosted authorization accepts the owner session and verifies the vault owne
 
 test("hosted authorization rejects missing, unknown, expired and foreign sessions", async () => {
   const cases = [
-    [live, { cookie: "" }],
-    [[], {}],
-    [[[sessionToken, owner, Date.now() - 1]], {}],
-    [[[sessionToken, stranger, Date.now() + 60_000]], {}],
+    [live, { cookie: "" }, 401],
+    [[], {}, 401],
+    [[[sessionToken, owner, Date.now() - 1]], {}, 401],
+    // A wallet that owns no vault is refused, not treated as the configured owner.
+    [[[sessionToken, stranger, Date.now() + 60_000]], {}, 403],
   ];
-  for (const [sessions, options] of cases)
+  for (const [sessions, options, status] of cases)
     await hosted({ sessions }, async () => {
       await assert.rejects(
         authorizeJobRequest(request(options)),
-        (error) => error.status === 401,
+        (error) => error.status === status,
       );
     });
 });
@@ -167,17 +212,24 @@ test("hosted authorization rejects a wrong origin and a vault owned by someone e
       (error) => error.status === 403,
     );
   });
+  // The chain says someone else owns the vault: access is refused.
   await hosted({ sessions: live, chainOwner: stranger }, async () => {
     await assert.rejects(
       authorizeJobRequest(request()),
-      (error) => error.status === 401,
+      (error) => error.status === 403,
     );
   });
 });
 
 test("a missing hosted deployment manifest fails without leaking internals", async () => {
   await hosted(
-    { sessions: live, cloudflareEnv: { GUARDIAN_DEPLOYMENT_JSON: "" } },
+    {
+      sessions: live,
+      cloudflareEnv: {
+        GUARDIAN_DEPLOYMENT_JSON: "",
+        GUARDIAN_PLATFORM_JSON: "",
+      },
+    },
     async () => {
       const failure = await authorizeJobRequest(request()).then(
         () => assert.fail("expected failure"),

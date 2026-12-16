@@ -54,13 +54,21 @@ export function openD1JobStore(binding) {
       )?.meta?.changes ?? 0
     )
 
-  async function get({ jobId, owner }) {
+  // With `vault`, a job is found only in the vault it was created for.
+  async function get({ jobId, owner, vault }) {
     const normalizedOwner = getAddress(owner).toLowerCase()
-    const row = await first(
-      "SELECT * FROM payment_jobs WHERE job_id=? AND owner_address=?",
-      jobId,
-      normalizedOwner
-    )
+    const row = vault
+      ? await first(
+          "SELECT * FROM payment_jobs WHERE job_id=? AND owner_address=? AND vault_address=?",
+          jobId,
+          normalizedOwner,
+          getAddress(vault).toLowerCase()
+        )
+      : await first(
+          "SELECT * FROM payment_jobs WHERE job_id=? AND owner_address=?",
+          jobId,
+          normalizedOwner
+        )
     return row ? view(row) : null
   }
 
@@ -124,14 +132,9 @@ export function openD1JobStore(binding) {
       )
       return row ? view(row) : null
     },
-    async attachPaymentOperation(jobId, owner, paymentOperationId) {
+    async attachPaymentOperation(jobId, owner, paymentOperationId, vault) {
       const normalizedOwner = getAddress(owner).toLowerCase()
-      const job = await first(
-        "SELECT job_id FROM payment_jobs WHERE job_id=? AND owner_address=?",
-        jobId,
-        normalizedOwner
-      )
-      if (!job) return false
+      if (!(await get({ jobId, owner, vault }))) return false
       await run(
         `UPDATE payment_jobs SET payment_operation_id=?,updated_at=?
           WHERE job_id=? AND owner_address=?`,

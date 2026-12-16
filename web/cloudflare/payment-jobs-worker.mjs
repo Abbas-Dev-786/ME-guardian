@@ -12,12 +12,12 @@ const MAX_BODY_BYTES = 90000
 // during an RPC outage.
 export function jobsWorkerContext(env) {
   const chainId = Number(env.EXPECTED_EVM_CHAIN_ID)
-  if (
-    !Number.isSafeInteger(chainId) ||
-    !env.GUARDIAN_EXPECTED_OWNER ||
-    !env.GUARDIAN_DEPLOYMENT_JSON ||
-    !env.GUARDIAN_JOBS_DB
-  )
+  if (!Number.isSafeInteger(chainId) || !env.GUARDIAN_JOBS_DB)
+    throw new Error("Jobs worker configuration is incomplete")
+  // Without a pinned owner this Worker serves every tenant, scoped per request.
+  if (!env.GUARDIAN_EXPECTED_OWNER)
+    return { chainId, expectedOwner: null, deployment: null }
+  if (!env.GUARDIAN_DEPLOYMENT_JSON)
     throw new Error("Jobs worker configuration is incomplete")
   return {
     chainId,

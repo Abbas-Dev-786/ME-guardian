@@ -11,13 +11,13 @@ export const dynamic = "force-dynamic"
 
 export async function GET(request, { params }) {
   try {
-    const { owner } = await authorizeJobRequest(request)
+    const { owner, vault, scope } = await authorizeJobRequest(request)
     const { jobId } = await params
     if (!/^[0-9a-f-]{36}$/i.test(jobId))
       return Response.json({ error: "Payment job not found." }, { status: 404 })
-    const job = await callJobsWorker({ action: "get", owner, jobId })
+    const job = await callJobsWorker({ action: "get", owner, jobId, vault })
     const operation = job?.paymentOperationId
-      ? await paymentOperationForOwner(job.paymentOperationId, owner)
+      ? await paymentOperationForOwner(job.paymentOperationId, owner, scope)
       : null
     const current = mergePaymentOperationStatus(job, operation)
     return current
@@ -32,7 +32,9 @@ export async function GET(request, { params }) {
 
 export async function PATCH(request, { params }) {
   try {
-    const { owner } = await authorizeJobRequest(request, { write: true })
+    const { owner, vault, scope } = await authorizeJobRequest(request, {
+      write: true,
+    })
     const { jobId } = await params
     const body = await request.json()
     if (
@@ -43,11 +45,14 @@ export async function PATCH(request, { params }) {
         { error: "Invalid payment job update." },
         { status: 400 }
       )
-    if (!(await paymentOperationForOwner(body.paymentOperationId, owner)))
+    if (
+      !(await paymentOperationForOwner(body.paymentOperationId, owner, scope))
+    )
       return Response.json({ error: "Payment job not found." }, { status: 404 })
     const result = await callJobsWorker({
       action: "attach-payment",
       owner,
+      vault,
       jobId,
       paymentOperationId: body.paymentOperationId.toLowerCase(),
     })

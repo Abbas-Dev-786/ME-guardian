@@ -1,11 +1,20 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { createPublicClient, getAddress, http, zeroAddress } from "viem"
+import { getAddress, zeroAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
 import { openOwnerState, ownerAgentId } from "@/server/owner-state.mjs"
+import {
+  AccessError,
+  accessResponse,
+  authorizeVaultAccess,
+  createChainClient,
+  requestedVault,
+  requireOrigin,
+} from "@/server/vaults/access.mjs"
+import { agentForVault } from "@/server/vaults/agents.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -29,53 +38,59 @@ export async function GET(request) {
           rpcUrl: state.env.GUARDIAN_ARENA_RPC_URL,
         }
       : defaultConfig
-    const cookie = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-    if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
+    let session
+    let deployment
+    let client
+    let tenant = null
+    if (arenaScope) {
+      // The arena keeps its own single-owner deployment.
+      const cookie = request.headers
+        .get("cookie")
+        ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
+      if (
+        !cookie ||
+        request.headers.get("host") !== new URL(config.origin).host
       )
-    const tokenHash = createHash("sha256").update(cookie[1]).digest("hex")
-    const session = await db
-      .prepare(
-        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
+        return Response.json(
+          { error: "Owner session required" },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        )
+      const tokenHash = createHash("sha256").update(cookie[1]).digest("hex")
+      session = await db
+        .prepare(
+          "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
+        )
+        .get(tokenHash, Date.now())
+      const expectedOwner = state.env.GUARDIAN_ARENA_OWNER
+      if (
+        !session ||
+        !expectedOwner ||
+        getAddress(session.address) !== getAddress(expectedOwner)
       )
-      .get(tokenHash, Date.now())
-    const expectedOwner = arenaScope
-      ? state.env.GUARDIAN_ARENA_OWNER
-      : state.env.GUARDIAN_EXPECTED_OWNER
-    if (
-      !session ||
-      !expectedOwner ||
-      getAddress(session.address) !== getAddress(expectedOwner)
-    )
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
-    const manifest = arenaManifest || state.env.GUARDIAN_DEPLOYMENT_JSON
-    if (!manifest) throw new Error("Deployment configuration is unavailable")
-    const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 15000,
-        retryCount: 1,
-      }),
-    })
-    if ((await client.getChainId()) !== config.chainId)
-      return Response.json(
-        { error: "Configured chain mismatch" },
-        { status: 503, headers: { "Cache-Control": "no-store" } }
-      )
+        return Response.json(
+          { error: "Owner session required" },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        )
+      deployment = deploymentFromEnvironment(arenaManifest, config.chainId)
+      client = createChainClient(config)
+      if ((await client.getChainId()) !== config.chainId)
+        return Response.json(
+          { error: "Configured chain mismatch" },
+          { status: 503, headers: { "Cache-Control": "no-store" } }
+        )
+    } else {
+      requireOrigin(request, config, { write: false })
+      const access = await authorizeVaultAccess({
+        request,
+        state,
+        config,
+        vault: requestedVault(request),
+      })
+      session = { address: access.owner }
+      deployment = access.deployment
+      client = access.client
+      tenant = access.tenant
+    }
     const block = await client.getBlock({ blockTag: "latest" })
     if (block.number === null || !block.hash)
       throw new Error("Chain snapshot unavailable")
@@ -111,7 +126,16 @@ export async function GET(request) {
     const dayIndex = BigInt(block.timestamp) / 86400n
     const agentIdValue = arenaScope
       ? state.env.GUARDIAN_ARENA_AGENT_ID
-      : await ownerAgentId(state, owner, state.env.GUARDIAN_AGENT_ID)
+      : await agentForVault(state.env.GUARDIAN_IDENTITY_DB, {
+          chainId: config.chainId,
+          vault: deployment.vault,
+          source: tenant.source,
+          legacyAgentId: await ownerAgentId(
+            state,
+            owner,
+            state.env.GUARDIAN_AGENT_ID
+          ),
+        })
     const mandate =
       agentIdValue && /^\d+$/.test(agentIdValue)
         ? await client.readContract({
@@ -307,7 +331,8 @@ export async function GET(request) {
       },
       { headers: { "Cache-Control": "no-store, private" } }
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError) return accessResponse(error)
     return Response.json(
       { error: "Vault status unavailable" },
       { status: 503, headers: { "Cache-Control": "no-store" } }

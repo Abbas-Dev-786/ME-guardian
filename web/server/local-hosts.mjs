@@ -22,7 +22,7 @@ export const roles = {
     binding: "GUARDIAN_IDENTITY_DB",
     databaseTokenName: "GUARDIAN_D1_IDENTITY_TOKEN",
     keyName: "GUARDIAN_AGENT_PRIVATE_KEY",
-    required: ["GUARDIAN_EXPECTED_OWNER", "GUARDIAN_AGENT_ID"],
+    required: ["GUARDIAN_AGENT_ID"],
   },
   relayer: {
     workerPath: "../cloudflare/payment-relayer-worker.mjs",
@@ -35,7 +35,6 @@ export const roles = {
     databaseTokenName: "GUARDIAN_D1_IDENTITY_TOKEN",
     keyName: "GUARDIAN_RELAYER_PRIVATE_KEY",
     required: [
-      "GUARDIAN_EXPECTED_OWNER",
       "GUARDIAN_RELAYER_GAS_LIMIT",
       "GUARDIAN_RELAYER_MAX_COST_WEI",
       "GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI",
@@ -66,7 +65,7 @@ export const roles = {
     database: "jobs",
     binding: "GUARDIAN_JOBS_DB",
     databaseTokenName: "GUARDIAN_D1_JOBS_TOKEN",
-    required: ["GUARDIAN_EXPECTED_OWNER", "EXPECTED_EVM_CHAIN_ID"],
+    required: ["EXPECTED_EVM_CHAIN_ID"],
   },
 }
 

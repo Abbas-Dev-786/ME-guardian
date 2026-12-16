@@ -86,7 +86,13 @@ async function discover({ db, client, platform, wallet, now, minInterval }) {
       )
       .bind(platform.chainId, platform.legacy.vault.toLowerCase())
       .first()
-    if (!known) await registerLegacyVault({ client, db, platform })
+    if (!known)
+      try {
+        await registerLegacyVault({ client, db, platform })
+      } catch (error) {
+        // A legacy vault that no longer matches its manifest is simply not registered.
+        if (!(error instanceof RejectedVault)) throw error
+      }
   }
   for (const set of platform.registrySets) {
     const stream = `factory:${set.factory.address.toLowerCase()}`
@@ -119,11 +125,12 @@ export async function authorizeVaultAccess({
   config,
   vault: named = null,
   client = createChainClient(config),
-  now = () => Math.floor(Date.now() / 1000),
+  clock = () => Date.now(),
   discoverInterval = 20,
 }) {
+  const now = () => Math.floor(clock() / 1000)
   const db = state.env.GUARDIAN_IDENTITY_DB
-  const owner = await sessionWallet(request, db)
+  const owner = await sessionWallet(request, db, clock())
   if (!owner) throw new AccessError(401, "Owner session required")
   const platform = platformFromEnvironment(state.env, config.chainId)
   if ((await client.getChainId()) !== config.chainId)
@@ -201,4 +208,40 @@ export function accessResponse(error) {
     { error: error instanceof AccessError ? error.message : "Unavailable" },
     { status, headers: { "Cache-Control": "no-store, private" } }
   )
+}
+
+// The vaults a session wallet owns, after a rate-limited look for new ones.
+// Each is the stored record; routes re-verify one vault before acting on it.
+export async function listWalletVaults({
+  request,
+  state,
+  config,
+  client = createChainClient(config),
+  now = () => Math.floor(Date.now() / 1000),
+  discoverInterval = 20,
+}) {
+  const db = state.env.GUARDIAN_IDENTITY_DB
+  const owner = await sessionWallet(request, db)
+  if (!owner) throw new AccessError(401, "Owner session required")
+  const platform = platformFromEnvironment(state.env, config.chainId)
+  if ((await client.getChainId()) !== config.chainId)
+    throw new AccessError(503, "Configured RPC chain mismatch")
+  await discover({
+    db,
+    client,
+    platform,
+    wallet: owner,
+    now,
+    minInterval: discoverInterval,
+  })
+  const vaults = await vaultsOf(db, config.chainId, owner)
+  return {
+    owner,
+    vaults: vaults.map((row) => ({
+      vault: getAddress(row.vault_address),
+      source: row.source,
+      registrySet: row.registry_set,
+      createdBlock: Number(row.created_block),
+    })),
+  }
 }

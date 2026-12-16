@@ -15,7 +15,8 @@ import {
   paymentIntentDigest,
   paymentIntentTypes,
 } from "../../shared/typed-data.mjs"
-import { paymentWorkerContext } from "./cloudflare-worker-context.mjs"
+import { paymentOperationContext } from "./cloudflare-worker-context.mjs"
+import { gasLimitsFromEnv, reserveTenantGas } from "./tenant-gas.mjs"
 import { reserveRelayerNonce, persistRaw } from "./cloudflare-relayer-store.mjs"
 
 function parseIntent(value) {
@@ -77,7 +78,6 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
     !/^0x[0-9a-f]{40}$/i.test(owner || "")
   )
     throw new Error("Invalid operation identity")
-  const context = await paymentWorkerContext(env)
   const db = env.GUARDIAN_IDENTITY_DB
   try {
     const relayerKey = env.GUARDIAN_RELAYER_PRIVATE_KEY?.trim()
@@ -100,6 +100,7 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
       .first()
     if (!row || !row.intent_json || !row.signature || !row.request_hash)
       throw new Error("Signed payment operation is unavailable")
+    const context = await paymentOperationContext(env, { row, owner })
     if (!["relaying", "submission-unknown", "dropped"].includes(row.status))
       throw new Error("Operation is not eligible for relay")
     if (row.signed_raw_tx && row.tx_hash) {
@@ -298,6 +299,20 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
     })
     if (availableGasBudget < requiredGasBudget)
       throw new Error("Relayer gas budget is insufficient")
+    // Take this vault's share of the daily gas budget before holding the shared
+    // relayer nonce, so an exhausted tenant cannot block the others.
+    if (
+      context.tenant &&
+      !(await reserveTenantGas(db, {
+        chainId: context.chainId,
+        vault: context.deployment.vault,
+        operationId: row.operation_id,
+        owner: row.owner_address,
+        amount: requiredGasBudget,
+        limits: gasLimitsFromEnv(env),
+      }))
+    )
+      throw new Error("Daily relayer gas budget for this vault is used up")
     const { nonce, serialized, transactionHash } = await allocateAndSign(
       db,
       row,

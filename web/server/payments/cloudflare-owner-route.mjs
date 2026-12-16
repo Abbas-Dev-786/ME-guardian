@@ -1,17 +1,17 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import {
-  createPublicClient,
-  getAddress,
-  http,
-  keccak256,
-  stringToHex,
-  zeroAddress,
-} from "viem"
+import { getAddress, keccak256, stringToHex, zeroAddress } from "viem"
 import { exactBaseUnits } from "../../shared/asset-amount.mjs"
 import { paymentIntentDigest } from "../../shared/typed-data.mjs"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
-import { deploymentFromEnvironment } from "../verification/deployment.mjs"
+import {
+  AccessError,
+  authorizeVaultAccess,
+  requestedVault,
+  requireOrigin,
+  sessionWallet,
+} from "../vaults/access.mjs"
+import { agentForVault } from "../vaults/agents.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 import {
   recoverByRequestHash,
@@ -60,7 +60,10 @@ function validate(input) {
     input.purpose.length > 240
   )
     throw new Error("Invalid proposal")
+  if (input.vault !== undefined && input.vault !== null)
+    requestedVault(null, input.vault)
   return {
+    vault: input.vault ?? null,
     operationId: input.operationId.toLowerCase(),
     payeeId: input.payeeId.toLowerCase(),
     proposedRecipient: getAddress(input.proposedRecipient),
@@ -87,59 +90,21 @@ async function body(request) {
   return JSON.parse(Buffer.concat(parts).toString("utf8"))
 }
 
-async function authorize(request, state, config, write) {
-  if (
-    (write && request.headers.get("origin") !== config.origin) ||
-    request.headers.get("host") !== new URL(config.origin).host
-  )
-    throw new Error("Origin rejected")
-  const cookie = request.headers
-    .get("cookie")
-    ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-  if (!cookie) throw new Error("Session required")
-  const hash = createHash("sha256").update(cookie[1]).digest("hex")
-  const row = await state.db
-    .prepare(
-      "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-    )
-    .get(hash, Date.now())
-  if (
-    !row ||
-    !state.env.GUARDIAN_EXPECTED_OWNER ||
-    getAddress(row.address) !== getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
-  )
-    throw new Error("Session required")
-  const owner = getAddress(row.address)
-  const deployment = deploymentFromEnvironment(
-    state.env.GUARDIAN_DEPLOYMENT_JSON,
-    config.chainId
-  )
-  const client = createPublicClient({
-    transport: http(config.rpcUrl, {
-      fetchOptions: {
-        headers: {
-          accept: "application/json",
-          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-        },
-      },
-      timeout: 15000,
-      retryCount: 1,
-    }),
-  })
-  if (
-    (await client.getChainId()) !== config.chainId ||
-    getAddress(
-      await client.readContract({
-        address: deployment.vault,
-        abi: vaultAbi,
-        functionName: "owner",
-      })
-    ) !== owner
-  )
-    throw new Error("Session required")
-  return { owner, deployment, client }
+// Origin, session and vault access. The vault is one of the session wallet's
+// own vaults, checked on chain; a request can name it but never choose an owner.
+async function authorize(request, state, config, write, vault = null) {
+  requireOrigin(request, config, { write })
+  return authorizeVaultAccess({ request, state, config, vault })
 }
 
+// A stored operation belongs to one vault. Rows from before vaults were
+// recorded belong to the legacy vault.
+function inVault(row, access) {
+  return row.vault_address
+    ? row.vault_address.toLowerCase() === access.vault.toLowerCase() &&
+        Number(row.chain_id) === access.deployment.chainId
+    : access.tenant.source === "legacy"
+}
 async function worker(binding, token, path, operationId, owner) {
   if (!binding?.fetch || !token)
     throw new Error("Private payment service unavailable")
@@ -156,20 +121,41 @@ async function worker(binding, token, path, operationId, owner) {
 }
 
 // One D1 statement enforces the daily cap even under concurrent requests.
+// With a `scope` (the multi-tenant path) the cap and the stored row are per
+// vault; the legacy vault also counts rows written before vaults were recorded.
 export async function insertOperation(
   db,
   proposal,
   owner,
   payloadHash,
   limit,
-  now
+  now,
+  scope = null
 ) {
   const utcStart = new Date(now)
   utcStart.setUTCHours(0, 0, 0, 0)
+  if (!scope)
+    return db
+      .prepare(
+        `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at)
+    SELECT ?,?,?,'queued',?,? WHERE (SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=?) < ?
+    ON CONFLICT(operation_id,owner_address) DO NOTHING`
+      )
+      .run(
+        proposal.operationId,
+        owner,
+        payloadHash,
+        now,
+        now,
+        owner,
+        utcStart.getTime(),
+        limit
+      )
+  const vault = scope.vault.toLowerCase()
   return db
     .prepare(
-      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at)
-    SELECT ?,?,?,'queued',?,? WHERE (SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=?) < ?
+      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address)
+    SELECT ?,?,?,'queued',?,?,?,? WHERE (SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=? AND ((chain_id=? AND vault_address=?) OR (vault_address IS NULL AND ?=1))) < ?
     ON CONFLICT(operation_id,owner_address) DO NOTHING`
     )
     .run(
@@ -178,8 +164,13 @@ export async function insertOperation(
       payloadHash,
       now,
       now,
+      scope.chainId,
+      vault,
       owner,
       utcStart.getTime(),
+      scope.chainId,
+      vault,
+      scope.legacy ? 1 : 0,
       limit
     )
 }
@@ -189,14 +180,21 @@ export async function postCloudflarePayment(request, state, config) {
   let operationId, ownerKey, token
   let phase = "authorize"
   try {
-    const { owner, deployment, client } = await authorize(
+    requireOrigin(request, config, { write: true })
+    if (!(await sessionWallet(request, state.env.GUARDIAN_IDENTITY_DB)))
+      throw new AccessError(401, "Owner session required")
+    phase = "validate"
+    const proposal = validate(await body(request))
+    phase = "authorize"
+    const access = await authorize(
       request,
       state,
       config,
-      true
+      true,
+      requestedVault(request, proposal.vault)
     )
+    const { owner, deployment, client } = access
     phase = "validate"
-    const proposal = validate(await body(request))
     operationId = proposal.operationId
     ownerKey = owner.toLowerCase()
     const payloadHash = createHash("sha256")
@@ -221,7 +219,12 @@ export async function postCloudflarePayment(request, state, config) {
       ownerKey,
       payloadHash,
       limit,
-      Date.now()
+      Date.now(),
+      {
+        chainId: config.chainId,
+        vault: access.vault,
+        legacy: access.tenant.source === "legacy",
+      }
     )
     let row = await db
       .prepare(
@@ -233,6 +236,8 @@ export async function postCloudflarePayment(request, state, config) {
         { error: "The daily payment operation limit has been reached." },
         429
       )
+    if (!inVault(row, access))
+      return json({ error: "Operation ID was used for another vault." }, 409)
     if (row.payload_hash !== payloadHash)
       return json({ error: "Operation ID was used with different input." }, 409)
     if (
@@ -286,12 +291,19 @@ export async function postCloudflarePayment(request, state, config) {
         frozen
       )
         throw new Error("Vault unavailable")
+      // The vault's selected agent. Only the legacy vault may fall back to the
+      // owner-wide setting and the configured agent ID from before vaults.
       const agentRow = await db
         .prepare(
           "SELECT setting_value FROM guardian_owner_settings WHERE lower(owner_address)=lower(?) AND setting_key='active_agent_id'"
         )
         .get(owner)
-      const agentId = agentRow?.setting_value || state.env.GUARDIAN_AGENT_ID
+      const agentId = await agentForVault(state.env.GUARDIAN_IDENTITY_DB, {
+        chainId: config.chainId,
+        vault: deployment.vault,
+        source: access.tenant.source,
+        legacyAgentId: agentRow?.setting_value || state.env.GUARDIAN_AGENT_ID,
+      })
       const max = state.env.GUARDIAN_PAYMENT_MAX_BASE_UNITS
       if (!/^[1-9][0-9]*$/.test(agentId || "") || !/^\d+$/.test(max || ""))
         throw new Error("Payment configuration unavailable")
@@ -363,7 +375,7 @@ export async function postCloudflarePayment(request, state, config) {
         throw new Error("Chain reorganized")
       const prepared = await db
         .prepare(
-          "UPDATE payment_operations SET status='signing-requested',request_hash=?,prepared_block=?,prepared_block_hash=?,intent_json=?,payload_json=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='processing' AND processing_token=? RETURNING operation_id"
+          "UPDATE payment_operations SET status='signing-requested',request_hash=?,prepared_block=?,prepared_block_hash=?,intent_json=?,payload_json=?,agent_id=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='processing' AND processing_token=? RETURNING operation_id"
         )
         .get(
           digest,
@@ -371,6 +383,7 @@ export async function postCloudflarePayment(request, state, config) {
           block.hash,
           serialise(intent),
           JSON.stringify(proposal),
+          agentId,
           Date.now(),
           operationId,
           ownerKey,
@@ -424,6 +437,8 @@ export async function postCloudflarePayment(request, state, config) {
       .get(operationId, ownerKey)
     return json(view(updated))
   } catch (error) {
+    if (error instanceof AccessError)
+      return json({ error: error.message }, error.status)
     const known = [
       "Origin rejected",
       "Session required",
@@ -458,12 +473,14 @@ export async function postCloudflarePayment(request, state, config) {
 
 export async function getCloudflarePayment(request, state, config) {
   try {
-    const { owner, deployment, client } = await authorize(
+    const access = await authorize(
       request,
       state,
       config,
-      false
+      false,
+      requestedVault(request)
     )
+    const { owner, deployment, client } = access
     const operationId = new URL(request.url).searchParams.get("operationId")
     if (!operationId || !/^[0-9a-f-]{36}$/i.test(operationId))
       return json({ error: "Invalid operation ID" }, 400)
@@ -472,7 +489,8 @@ export async function getCloudflarePayment(request, state, config) {
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
       )
       .get(operationId.toLowerCase(), owner.toLowerCase())
-    if (!row) return json({ error: "Operation not found" }, 404)
+    if (!row || !inVault(row, access))
+      return json({ error: "Operation not found" }, 404)
     let versions = {}
     if (row.request_hash) {
       row = await recoverByRequestHash({
@@ -544,6 +562,8 @@ export async function getCloudflarePayment(request, state, config) {
       .get(operationId.toLowerCase(), owner.toLowerCase())
     return json({ ...view(row), ...versions })
   } catch (error) {
+    if (error instanceof AccessError)
+      return json({ error: error.message }, error.status)
     return json(
       {
         error:

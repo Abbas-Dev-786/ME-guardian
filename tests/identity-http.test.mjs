@@ -21,7 +21,11 @@ function request(path, value, requestOrigin = origin, cookie = "") {
 }
 
 async function identityDb(t) {
-  return (await openTestD1(t, { only: ["0001_identity.sql"] })).db;
+  return (
+    await openTestD1(t, {
+      only: ["0001_identity.sql", "0016_tenant_limits.sql"],
+    })
+  ).db;
 }
 
 test("HTTP challenges enforce origin and issue only one wallet session", async (t) => {

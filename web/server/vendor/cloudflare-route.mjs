@@ -13,8 +13,7 @@ export async function cloudflareVendorHandlers() {
   return createCloudflareVendorHandlers({
     db: env.GUARDIAN_IDENTITY_DB,
     config,
-    expectedOwner: settings.GUARDIAN_EXPECTED_OWNER,
-    manifest: settings.GUARDIAN_DEPLOYMENT_JSON,
+    env: { ...settings, GUARDIAN_IDENTITY_DB: env.GUARDIAN_IDENTITY_DB },
     client: createPublicClient({
       transport: http(config.rpcUrl, {
         fetchOptions: {

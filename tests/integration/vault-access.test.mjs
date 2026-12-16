@@ -16,7 +16,6 @@ import {
 import { openTestD1 } from "../helpers/d1.mjs";
 
 const origin = "https://guardian.example";
-let counter = 0;
 
 async function session(db, address, { expiresAt = Date.now() + 60_000 } = {}) {
   const token = randomBytes(32).toString("base64url");
