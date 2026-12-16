@@ -22,7 +22,7 @@ export const roles = {
     binding: "GUARDIAN_IDENTITY_DB",
     databaseTokenName: "GUARDIAN_D1_IDENTITY_TOKEN",
     keyName: "GUARDIAN_AGENT_PRIVATE_KEY",
-    required: ["GUARDIAN_EXPECTED_OWNER", "GUARDIAN_AGENT_ID"],
+    required: ["GUARDIAN_AGENT_ID"],
   },
   relayer: {
     workerPath: "../cloudflare/payment-relayer-worker.mjs",
@@ -35,7 +35,6 @@ export const roles = {
     databaseTokenName: "GUARDIAN_D1_IDENTITY_TOKEN",
     keyName: "GUARDIAN_RELAYER_PRIVATE_KEY",
     required: [
-      "GUARDIAN_EXPECTED_OWNER",
       "GUARDIAN_RELAYER_GAS_LIMIT",
       "GUARDIAN_RELAYER_MAX_COST_WEI",
       "GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI",
@@ -46,6 +45,17 @@ export const roles = {
       "GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI",
     ],
   },
+  // The only role that holds the issuer key. It reads the chain and signs
+  // claims; it has no database.
+  identity: {
+    workerPath: "../cloudflare/identity-local-worker.mjs",
+    portName: "GUARDIAN_IDENTITY_PORT",
+    defaultPort: 4314,
+    authTokenName: "GUARDIAN_IDENTITY_AUTH_TOKEN",
+    serviceTokenName: "GUARDIAN_IDENTITY_SERVICE_TOKEN",
+    keyName: "GUARDIAN_ISSUER_PRIVATE_KEY",
+    required: ["EXPECTED_EVM_CHAIN_ID", "EVM_RPC_URL"],
+  },
   jobs: {
     workerPath: "../cloudflare/payment-jobs-worker.mjs",
     portName: "GUARDIAN_JOBS_PORT",
@@ -55,7 +65,7 @@ export const roles = {
     database: "jobs",
     binding: "GUARDIAN_JOBS_DB",
     databaseTokenName: "GUARDIAN_D1_JOBS_TOKEN",
-    required: ["GUARDIAN_EXPECTED_OWNER", "EXPECTED_EVM_CHAIN_ID"],
+    required: ["EXPECTED_EVM_CHAIN_ID"],
   },
 }
 
@@ -74,30 +84,37 @@ export function buildHostEnv(roleName, source = process.env) {
     throw new Error(
       `${roleName} host needs ${role.authTokenName} of 32 to 256 letters, digits, "-" or "_"`
     )
-  if (!source[role.databaseTokenName])
+  if (role.database && !source[role.databaseTokenName])
     throw new Error(`${roleName} host needs ${role.databaseTokenName}`)
   const port = Number(source[role.portName] || role.defaultPort)
   const env = { ...source }
   env[role.serviceTokenName] = authToken
-  env[role.binding] = createGatewayD1({
-    url: source.GUARDIAN_D1_URL || "http://127.0.0.1:4320",
-    token: source[role.databaseTokenName],
-    database: role.database,
-  })
+  if (role.database)
+    env[role.binding] = createGatewayD1({
+      url: source.GUARDIAN_D1_URL || "http://127.0.0.1:4320",
+      token: source[role.databaseTokenName],
+      database: role.database,
+    })
   // A role must not hold another role's database token or private key.
   for (const other of Object.values(roles)) {
-    if (other.databaseTokenName !== role.databaseTokenName)
+    if (
+      other.databaseTokenName &&
+      other.databaseTokenName !== role.databaseTokenName
+    )
       delete env[other.databaseTokenName]
     if (other.keyName && other.keyName !== role.keyName)
       delete env[other.keyName]
   }
-  delete env.GUARDIAN_ISSUER_PRIVATE_KEY
+  if (roleName !== "identity") delete env.GUARDIAN_ISSUER_PRIVATE_KEY
   if (role.keyName) {
     const key = source[role.keyName]
     if (!/^0x[0-9a-fA-F]{64}$/.test(key || ""))
       throw new Error(`${roleName} host needs ${role.keyName}`)
     const address = getAddress(privateKeyToAccount(key).address)
-    if (address === getAddress(source.GUARDIAN_EXPECTED_OWNER))
+    if (
+      source.GUARDIAN_EXPECTED_OWNER &&
+      address === getAddress(source.GUARDIAN_EXPECTED_OWNER)
+    )
       throw new Error(`${roleName} key must be distinct from the owner`)
     if (roleName === "relayer") {
       if (
@@ -113,5 +130,19 @@ export function buildHostEnv(roleName, source = process.env) {
       join(repositoryRoot, "deployments", `${source.GUARDIAN_PROFILE}.json`),
       "utf8"
     )
+  if (!env.GUARDIAN_PLATFORM_JSON && source.GUARDIAN_PROFILE) {
+    try {
+      env.GUARDIAN_PLATFORM_JSON = readFileSync(
+        join(
+          repositoryRoot,
+          "deployments",
+          `platform-${source.GUARDIAN_PROFILE}.json`
+        ),
+        "utf8"
+      )
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error
+    }
+  }
   return { port, env, workerPath: role.workerPath }
 }

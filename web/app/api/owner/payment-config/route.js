@@ -1,9 +1,14 @@
 import "server-only"
-import { createHash } from "node:crypto"
-import { createPublicClient, getAddress, http } from "viem"
+import { getAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
-import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
+import {
+  AccessError,
+  accessResponse,
+  authorizeVaultAccess,
+  requestedVault,
+  requireOrigin,
+} from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 
 export const runtime = "nodejs"
@@ -15,68 +20,18 @@ export async function GET(request) {
     const config = loadConfig()
     const state = await openOwnerState()
     db = state.db
-    const cookie = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-    if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    const digest = createHash("sha256").update(cookie[1]).digest("hex")
-    const session = await db
-      .prepare(
-        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-      )
-      .get(digest, Date.now())
-    if (
-      !session ||
-      !state.env.GUARDIAN_EXPECTED_OWNER ||
-      getAddress(session.address) !==
-        getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
-    )
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
-    const manifest = state.env.GUARDIAN_DEPLOYMENT_JSON
-    if (!manifest) throw new Error("Deployment configuration is unavailable")
-    const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 12000,
-        retryCount: 1,
-      }),
+    requireOrigin(request, config, { write: false })
+    const { owner, deployment, client } = await authorizeVaultAccess({
+      request,
+      state,
+      config,
+      vault: requestedVault(request),
     })
-    const [owner, asset] = await Promise.all([
-      client.readContract({
-        address: deployment.vault,
-        abi: vaultAbi,
-        functionName: "owner",
-      }),
-      client.readContract({
-        address: deployment.vault,
-        abi: vaultAbi,
-        functionName: "supportedAsset",
-      }),
-    ])
-    if ((await client.getChainId()) !== config.chainId)
-      return Response.json(
-        { error: "Configured chain mismatch" },
-        { status: 503, headers: { "Cache-Control": "no-store" } }
-      )
-    if (getAddress(owner) !== getAddress(session.address))
-      return Response.json(
-        { error: "Current vault owner authorization required" },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
-      )
+    const asset = await client.readContract({
+      address: deployment.vault,
+      abi: vaultAbi,
+      functionName: "supportedAsset",
+    })
     let symbol = "Native asset"
     let decimals = 18
     if (asset !== "0x0000000000000000000000000000000000000000") {
@@ -143,7 +98,8 @@ export async function GET(request) {
       },
       { headers: { "Cache-Control": "no-store, private" } }
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError) return accessResponse(error)
     return Response.json(
       { error: "Payment configuration unavailable" },
       { status: 503, headers: { "Cache-Control": "no-store" } }

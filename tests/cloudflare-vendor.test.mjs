@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { decodeFunctionData, zeroAddress } from "viem";
+import { decodeFunctionData, keccak256, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import vaultAbi from "../web/shared/abi/GuardianVault.json" with { type: "json" };
 import { createCloudflareVendorHandlers } from "../web/server/vendor/cloudflare.mjs";
@@ -9,7 +9,12 @@ import { openTestD1 } from "./helpers/d1.mjs";
 
 async function fixture(t) {
   const { db } = await openTestD1(t, {
-    only: ["0001_identity.sql", "0002_vendor_proofs.sql"],
+    only: [
+      "0001_identity.sql",
+      "0002_vendor_proofs.sql",
+      "0013_tenant_vaults.sql",
+      "0016_tenant_limits.sql",
+    ],
   });
   const owner = privateKeyToAccount(`0x${"01".repeat(32)}`);
   const vendor = privateKeyToAccount(`0x${"02".repeat(32)}`);
@@ -29,6 +34,7 @@ async function fixture(t) {
       timestamp * 1000,
     )
     .run();
+  const vaultCode = "0x6001";
   const state = {
     chainId: 400,
     owner: owner.address,
@@ -40,6 +46,9 @@ async function fixture(t) {
   const client = {
     async getChainId() {
       return state.chainId;
+    },
+    async getCode() {
+      return vaultCode;
     },
     async getBlock({ blockTag }) {
       return {
@@ -66,13 +75,23 @@ async function fixture(t) {
     client,
     now: () => timestamp * 1000,
     config: { chainId: 400, origin },
-    expectedOwner: owner.address,
-    manifest: JSON.stringify({
-      chainId: 400,
-      vault,
-      identityRegistry,
-      passportRegistry,
-    }),
+    env: {
+      GUARDIAN_IDENTITY_DB: db,
+      GUARDIAN_DEPLOYMENT_JSON: JSON.stringify({
+        chainId: 400,
+        vault,
+        owner: owner.address,
+        identityRegistry,
+        passportRegistry,
+        contracts: {
+          GuardianVault: {
+            runtimeHash: keccak256(vaultCode),
+            receipt: { blockNumber: "12" },
+          },
+        },
+        deploymentTransactions: { vault: `0x${"ab".repeat(32)}` },
+      }),
+    },
     requireCurrentVaultBuild: async () => {},
   });
   const request = (
@@ -186,4 +205,56 @@ test("Cloudflare supplier proof rejects missing sessions, stale authority and re
     ).count,
     0,
   );
+});
+
+test("Cloudflare supplier proof refuses a wallet that does not own the vault", async (t) => {
+  const f = await fixture(t);
+  const stranger = privateKeyToAccount(`0x${"09".repeat(32)}`);
+  const strangerToken = "b".repeat(43);
+  await f.db
+    .prepare("INSERT INTO owner_sessions VALUES (?,?,?,?,?)")
+    .bind(
+      createHash("sha256").update(strangerToken).digest("hex"),
+      stranger.address,
+      1_700_000_000 * 1000 + 100000,
+      "challenge",
+      1_700_000_000 * 1000,
+    )
+    .run();
+  const input = {
+    supplierId: "demo",
+    vendorKey: f.vendor.address,
+    payoutAddress: f.vendor.address,
+  };
+  const asStranger = { cookie: `guardian_session=${strangerToken}` };
+  // A wallet with no vault cannot start a proof, and naming the owner's vault does not help.
+  assert.equal(
+    (await f.handlers.challenge(f.request(input, asStranger))).status,
+    400,
+  );
+  const vault = "0x1111111111111111111111111111111111111111";
+  assert.equal(
+    (await f.handlers.challenge(f.request({ ...input, vault }, asStranger)))
+      .status,
+    400,
+  );
+  // The owner's challenge cannot be finished by another wallet.
+  const challenge = await (await f.handlers.challenge(f.request(input))).json();
+  const payload = {
+    challengeId: challenge.challengeId,
+    vendorSignature: await f.vendor.signTypedData(challenge.typedData),
+  };
+  assert.equal(
+    (await f.handlers.proof(f.request(payload, asStranger))).status,
+    400,
+  );
+  assert.equal(
+    (
+      await f.db
+        .prepare("SELECT COUNT(*) AS count FROM vendor_registration_proofs")
+        .first()
+    ).count,
+    0,
+  );
+  assert.equal((await f.handlers.proof(f.request(payload))).status, 200);
 });

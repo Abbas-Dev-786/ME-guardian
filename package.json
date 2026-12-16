@@ -15,6 +15,7 @@
     "guardian:d1": "node --env-file=.guardian/d1.env web/scripts/local-d1.mjs",
     "guardian:signer": "node --env-file=.guardian/signer.env web/scripts/local-worker-host.mjs signer",
     "guardian:relayer": "node --env-file=.guardian/relayer.env web/scripts/local-worker-host.mjs relayer",
+    "guardian:identity": "node --env-file=.guardian/identity.env web/scripts/local-worker-host.mjs identity",
     "guardian:jobs": "node --env-file=.guardian/jobs.env web/scripts/local-worker-host.mjs jobs",
     "guardian:second-agent": "node --env-file-if-exists=.env web/scripts/second-agent.mjs",
     "test": "node --test tests/*.test.mjs",

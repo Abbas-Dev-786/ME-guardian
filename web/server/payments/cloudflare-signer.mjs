@@ -8,7 +8,7 @@ import {
 } from "../../shared/typed-data.mjs"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
-import { paymentWorkerContext } from "./cloudflare-worker-context.mjs"
+import { paymentOperationContext } from "./cloudflare-worker-context.mjs"
 
 function parseIntent(value) {
   const intent = JSON.parse(value)
@@ -77,7 +77,6 @@ export async function signPersistedOperation(env, { operationId, owner }) {
   const privateKey = env.GUARDIAN_AGENT_PRIVATE_KEY?.trim()
   if (!privateKey)
     throw new Error("Agent key is not configured in signer service")
-  const context = await paymentWorkerContext(env)
   const db = env.GUARDIAN_IDENTITY_DB
   try {
     const account = privateKeyToAccount(privateKey)
@@ -89,6 +88,11 @@ export async function signPersistedOperation(env, { operationId, owner }) {
       .first()
     if (!row || !row.intent_json || !row.payload_json || !row.request_hash)
       throw new Error("Prepared payment operation is unavailable")
+    const context = await paymentOperationContext(env, { row, owner })
+    // The hosted signer holds one agent key. Tenants sign with their own
+    // external signer (D2), so it never signs for a factory-created vault.
+    if (context.tenant && context.tenant.source !== "legacy")
+      throw new Error("The hosted signer serves only the legacy vault")
     if (
       row.signature &&
       [

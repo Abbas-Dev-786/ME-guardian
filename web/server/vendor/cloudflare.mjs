@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import {
   encodeFunctionData,
   getAddress,
@@ -8,7 +8,11 @@ import {
   stringToHex,
 } from "viem"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
-import { deploymentFromEnvironment } from "../verification/deployment.mjs"
+import {
+  authorizeVaultAccess,
+  requestedVault,
+  requireOrigin,
+} from "../vaults/access.mjs"
 import { vendorRegistrationTypedData } from "../../shared/vendor-registration.mjs"
 
 async function readBody(request, maxBytes) {
@@ -42,36 +46,6 @@ function result(value, status = 200) {
   })
 }
 
-async function ownerSession(request, db, config, expectedOwner, now) {
-  if (
-    request.headers.get("origin") !== config.origin ||
-    request.headers.get("host") !== new URL(config.origin).host
-  )
-    throw new Error("Origin rejected")
-  const cookies = (request.headers.get("cookie") || "")
-    .split(";")
-    .map((item) => item.trim())
-    .filter((item) => item.startsWith("guardian_session="))
-  if (cookies.length !== 1) throw new Error("Owner session required")
-  const token = cookies[0].slice("guardian_session=".length)
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
-    throw new Error("Owner session required")
-  const digest = createHash("sha256").update(token).digest("hex")
-  const session = await db
-    .prepare(
-      "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-    )
-    .bind(digest, now())
-    .first()
-  if (
-    !session ||
-    !expectedOwner ||
-    getAddress(session.address) !== getAddress(expectedOwner)
-  )
-    throw new Error("Owner session required")
-  return getAddress(session.address)
-}
-
 function approval(proof, challenge, deployment) {
   const data = encodeFunctionData({
     abi: vaultAbi,
@@ -96,44 +70,60 @@ function approval(proof, challenge, deployment) {
   }
 }
 
+// Supplier proofs for the signed-in wallet's own vaults. `env` carries the
+// platform configuration (and the identity D1 binding as GUARDIAN_IDENTITY_DB);
+// each request resolves its vault through the same on-chain access check as
+// every other owner route.
 export function createCloudflareVendorHandlers({
   db,
   config,
-  expectedOwner,
-  manifest,
+  env,
   client,
   requireCurrentVaultBuild,
   now = () => Date.now(),
 }) {
-  if (!db || !manifest || !client || !requireCurrentVaultBuild)
+  if (!db || !env || !client || !requireCurrentVaultBuild)
     throw new Error("Vendor service is not configured")
-  const deployment = deploymentFromEnvironment(manifest, config.chainId)
 
-  async function owner(request) {
-    return ownerSession(request, db, config, expectedOwner, now)
+  async function access(request, vault = null) {
+    requireOrigin(request, config, { write: true })
+    return authorizeVaultAccess({
+      request,
+      state: { env },
+      config,
+      client,
+      vault,
+      clock: now,
+    })
   }
 
-  async function checkVault(address) {
+  async function checkVault(acc) {
     if ((await client.getChainId()) !== config.chainId)
       throw new Error("Configured chain mismatch")
     const block = await client.getBlock({ blockTag: "latest" })
     if (block.number === null || !block.hash)
       throw new Error("Chain snapshot unavailable")
     const currentOwner = await client.readContract({
-      address: deployment.vault,
+      address: acc.deployment.vault,
       abi: vaultAbi,
       functionName: "owner",
       blockNumber: block.number,
     })
-    if (getAddress(currentOwner) !== address)
+    if (getAddress(currentOwner) !== acc.owner)
       throw new Error("Current vault owner required")
-    await requireCurrentVaultBuild(client, manifest, deployment.vault)
+    // A factory vault is the audited build by construction. The legacy vault
+    // is checked against its recorded manifest.
+    if (acc.tenant.source === "legacy")
+      await requireCurrentVaultBuild(
+        client,
+        env.GUARDIAN_DEPLOYMENT_JSON,
+        acc.deployment.vault
+      )
     return block
   }
-
-  async function payeeAt(payeeId, block) {
+  async function payeeAt(vault, payeeId, block) {
     return client.readContract({
-      address: deployment.vault,
+      address: vault,
       abi: vaultAbi,
       functionName: "approvedPayees",
       args: [payeeId],
@@ -150,8 +140,9 @@ export function createCloudflareVendorHandlers({
   return {
     async challenge(request) {
       try {
-        const address = await owner(request)
         const body = await readBody(request, 2048)
+        const acc = await access(request, requestedVault(request, body?.vault))
+        const deployment = acc.deployment
         const supplierId =
           typeof body?.supplierId === "string"
             ? body.supplierId.trim().toLowerCase()
@@ -163,8 +154,8 @@ export function createCloudflareVendorHandlers({
         const vendorKey = getAddress(body.vendorKey)
         const payoutAddress = getAddress(body.payoutAddress)
         const payeeId = keccak256(stringToHex(supplierId))
-        const block = await checkVault(address)
-        const payee = await payeeAt(payeeId, block)
+        const block = await checkVault(acc)
+        const payee = await payeeAt(deployment.vault, payeeId, block)
         if (payee[2])
           throw new Error(
             "Revoke the active payee before preparing a new proof"
@@ -196,7 +187,7 @@ export function createCloudflareVendorHandlers({
           )
           .bind(
             challengeId,
-            address.toLowerCase(),
+            acc.owner.toLowerCase(),
             deployment.vault.toLowerCase(),
             supplierId,
             payeeId.toLowerCase(),
@@ -238,7 +229,6 @@ export function createCloudflareVendorHandlers({
 
     async proof(request) {
       try {
-        const address = await owner(request)
         const body = await readBody(request, 4096)
         if (
           typeof body?.challengeId !== "string" ||
@@ -249,18 +239,21 @@ export function createCloudflareVendorHandlers({
           .prepare("SELECT * FROM vendor_proof_challenges WHERE challenge_id=?")
           .bind(body.challengeId)
           .first()
+        if (!challenge) throw new Error("Challenge unavailable")
+        // The challenge names its vault; access then proves this wallet owns it.
+        const acc = await access(request, getAddress(challenge.vault_address))
+        const deployment = acc.deployment
         if (
-          !challenge ||
-          challenge.owner_address !== address.toLowerCase() ||
+          challenge.owner_address !== acc.owner.toLowerCase() ||
           challenge.vault_address !== deployment.vault.toLowerCase() ||
           challenge.chain_id !== config.chainId ||
           challenge.payee_version === null
         )
           throw new Error("Challenge unavailable")
-        const block = await checkVault(address)
+        const block = await checkVault(acc)
         if (BigInt(block.timestamp) >= BigInt(challenge.deadline))
           throw new Error("Challenge expired")
-        const payee = await payeeAt(challenge.payee_id, block)
+        const payee = await payeeAt(deployment.vault, challenge.payee_id, block)
         if (payee[2] || BigInt(payee[1]) !== BigInt(challenge.payee_version))
           throw new Error("Payee state changed")
         await confirmBlock(block)

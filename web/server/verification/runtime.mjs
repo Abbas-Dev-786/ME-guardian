@@ -6,6 +6,7 @@ import { readMandate } from "./mandate.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 import { runtimeEnv } from "../runtime-env.mjs"
 import {
+  deploymentForTenant,
   parsePlatformManifest,
   verifyTenantVault,
 } from "../vaults/platform.mjs"
@@ -43,7 +44,10 @@ export async function configuredMandateId() {
 // Resolves a vault named by the caller against the platform manifest and the
 // factory that created it. Anything else is refused.
 async function tenantDeployment(client, config, root, base, vault) {
+  // Hosted values come from the Worker bindings; local runs fall back to the file.
+  const env = await runtimeEnv().catch(() => ({}))
   const text =
+    env.GUARDIAN_PLATFORM_JSON ||
     process.env.GUARDIAN_PLATFORM_JSON ||
     (await readFile(
       join(root, "deployments", `platform-${config.profile}.json`),
@@ -51,14 +55,7 @@ async function tenantDeployment(client, config, root, base, vault) {
     ))
   const platform = parsePlatformManifest(text, config.chainId)
   const tenant = await verifyTenantVault(client, platform, vault)
-  if (tenant.source === "legacy") return { ...base, vault: tenant.vault }
-  const set = platform.registrySets.find((s) => s.id === tenant.registrySet)
-  return {
-    chainId: config.chainId,
-    identityRegistry: set.identityRegistry,
-    passportRegistry: set.passportRegistry,
-    vault: tenant.vault,
-  }
+  return deploymentForTenant(platform, base, tenant)
 }
 
 export async function verifiedMandate(agentId, vaultInput) {

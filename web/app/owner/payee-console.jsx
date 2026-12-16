@@ -1,5 +1,6 @@
 "use client"
 
+import { ownerFetch } from "./selected-vault.mjs"
 import { useState } from "react"
 import {
   decodeEventLog,
@@ -48,7 +49,7 @@ export function PayeeConsole({ wallet, address }) {
     setError("")
     setMessage("")
     try {
-      const response = await fetch("/api/owner/vendor-challenges", {
+      const response = await ownerFetch("/api/owner/vendor-challenges", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ supplierId, vendorKey, payoutAddress }),
@@ -276,7 +277,7 @@ export function PayeeConsole({ wallet, address }) {
         throw new Error(
           `Receipt does not contain the expected payee approval. Inspect ${hash}`
         )
-      const readbackResponse = await fetch(
+      const readbackResponse = await ownerFetch(
         `/api/owner/payment-config?payeeId=${encodeURIComponent(draft.payeeId)}`,
         { cache: "no-store" }
       )

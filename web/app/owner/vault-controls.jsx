@@ -1,5 +1,6 @@
 "use client"
 
+import { ownerFetch } from "./selected-vault.mjs"
 import { useCallback, useEffect, useState } from "react"
 import {
   decodeEventLog,
@@ -137,7 +138,7 @@ export function VaultControls({
       params.set("heldHash", heldHash.trim())
     const endpoint = new URL(stateEndpoint, window.location.origin)
     for (const [key, value] of params) endpoint.searchParams.set(key, value)
-    const response = await fetch(endpoint, {
+    const response = await ownerFetch(endpoint, {
       cache: "no-store",
     })
     const result = await response.json()

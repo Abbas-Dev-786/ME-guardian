@@ -2,7 +2,8 @@ import { createHash } from "node:crypto"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import { isHostedRuntime, runtimeEnv } from "@/server/runtime-env.mjs"
 import { matchesTransaction, walletQueue } from "@/scripts/lib/wallet-queue.mjs"
-import { createPublicClient, http } from "viem"
+import { createPublicClient, getAddress, http } from "viem"
+import { vaultsOf } from "@/server/vaults/access.mjs"
 
 export const runtime = "nodejs"
 
@@ -28,10 +29,12 @@ export async function POST(request) {
       )
       .bind(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
       .first()
+    // The queue is local tooling for one wallet at a time: it serves only a
+    // wallet that owns a registered vault, and every row is keyed by that wallet.
     if (
       !session ||
-      session.address.toLowerCase() !==
-        process.env.GUARDIAN_EXPECTED_OWNER?.toLowerCase()
+      (await vaultsOf(db, config.chainId, getAddress(session.address)))
+        .length === 0
     )
       return new Response(null, { status: 403 })
     const queue = walletQueue(db, config.chainId, session.address)

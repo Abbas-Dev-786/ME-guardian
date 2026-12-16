@@ -391,11 +391,22 @@ test(
         claimSignature,
       ]);
 
+      // The configured vault is the legacy vault of this deployment: access to
+      // it is proven by its owner and exact runtime code, like any other vault.
+      const vaultCode = await client.getCode({ address: vault });
       const deployment = {
         chainId: rpcChain.id,
         identityRegistry: identity,
         passportRegistry: passport,
         vault,
+        owner: owner.address,
+        contracts: {
+          GuardianVault: {
+            runtimeHash: keccak256(vaultCode),
+            receipt: { blockNumber: "1" },
+          },
+        },
+        deploymentTransactions: { vault: `0x${"ab".repeat(32)}` },
       };
       const identityD1 = await openTestD1(t);
       const jobsD1 = await openTestD1(t, { database: "jobs" });

@@ -49,9 +49,12 @@ async function readInput(request) {
 
 export async function POST(request) {
   try {
-    const { config, owner, deployment } = await authorizeJobRequest(request, {
-      write: true,
-    })
+    const { config, owner, deployment, scope } = await authorizeJobRequest(
+      request,
+      {
+        write: true,
+      }
+    )
     const contentLength = Number(request.headers.get("content-length") || 0)
     if (contentLength > 90000)
       return response({ error: "Payment job request is too large." }, 413)
@@ -103,7 +106,7 @@ export async function POST(request) {
       proposalInput,
     })
     const operation = job?.paymentOperationId
-      ? await paymentOperationForOwner(job.paymentOperationId, owner)
+      ? await paymentOperationForOwner(job.paymentOperationId, owner, scope)
       : null
     return response(mergePaymentOperationStatus(job, operation), 200)
   } catch (error) {

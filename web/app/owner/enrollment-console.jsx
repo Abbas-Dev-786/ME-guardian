@@ -1,5 +1,6 @@
 "use client"
 
+import { ownerFetch } from "./selected-vault.mjs"
 import { useState } from "react"
 import { decodeFunctionData, encodeFunctionData, getAddress } from "viem"
 import { Button } from "@/components/ui/button"
@@ -32,7 +33,7 @@ export function EnrollmentConsole({ wallet, address, observation }) {
     setError("")
     setMessage("")
     try {
-      const response = await fetch("/api/owner/claims", {
+      const response = await ownerFetch("/api/owner/claims", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ replacesAgentId: replaceId.trim() }),
@@ -141,20 +142,23 @@ export function EnrollmentConsole({ wallet, address, observation }) {
       setOpen(false)
       let outcome
       for (let i = 0; i < 90; i++) {
-        const response = await fetch(
+        const response = await ownerFetch(
           `/api/owner/enrollments?txHash=${encodeURIComponent(hash)}`,
           { cache: "no-store" }
         )
         outcome = await response.json()
         if (outcome.status === "confirmed") {
-          const activation = await fetch("/api/owner/enrollments/activate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              transactionHash: hash,
-              agentId: outcome.agentId,
-            }),
-          })
+          const activation = await ownerFetch(
+            "/api/owner/enrollments/activate",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                transactionHash: hash,
+                agentId: outcome.agentId,
+              }),
+            }
+          )
           if (!activation.ok)
             throw new Error(
               "Enrollment is confirmed, but its active payment mandate could not be updated. Refresh the page and try again."

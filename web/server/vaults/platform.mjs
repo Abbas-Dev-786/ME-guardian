@@ -204,3 +204,49 @@ export async function verifyTenantVault(client, platform, vault) {
   }
   throw new RejectedVault("Vault was not created by an approved factory")
 }
+
+// Builds the platform from the environment. A deployment that only has the
+// single-vault manifest (GUARDIAN_DEPLOYMENT_JSON) still works: it becomes a
+// platform with no registry sets and one legacy vault.
+export function platformFromEnvironment(env, chainId) {
+  if (env.GUARDIAN_PLATFORM_JSON)
+    return parsePlatformManifest(env.GUARDIAN_PLATFORM_JSON, chainId)
+  if (!env.GUARDIAN_DEPLOYMENT_JSON)
+    throw new Error("Platform configuration is unavailable")
+  const manifest = JSON.parse(env.GUARDIAN_DEPLOYMENT_JSON)
+  const record = manifest.contracts?.GuardianVault
+  if (manifest.chainId !== chainId || !record?.runtimeHash)
+    throw new Error("Platform configuration is unavailable")
+  return parsePlatformManifest(
+    {
+      chainId,
+      registrySets: [],
+      legacy: {
+        vault: manifest.vault,
+        owner: manifest.owner,
+        runtimeHash: record.runtimeHash,
+        createdBlock: Number(record.receipt.blockNumber),
+        createdTx: manifest.deploymentTransactions.vault,
+      },
+    },
+    chainId
+  )
+}
+
+// The contracts a verified tenant vault runs against. A legacy vault uses the
+// registries of the single-vault manifest; a factory vault uses its set's.
+export function deploymentForTenant(platform, legacyDeployment, tenant) {
+  if (tenant.source === "legacy") {
+    if (!legacyDeployment)
+      throw new Error("Legacy deployment configuration is unavailable")
+    return { ...legacyDeployment, vault: tenant.vault }
+  }
+  const set = platform.registrySets.find((s) => s.id === tenant.registrySet)
+  if (!set) throw new Error("Unknown registry set")
+  return {
+    chainId: platform.chainId,
+    identityRegistry: set.identityRegistry,
+    passportRegistry: set.passportRegistry,
+    vault: tenant.vault,
+  }
+}

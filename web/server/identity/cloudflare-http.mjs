@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto"
+import { getAddress } from "viem"
 import { createCloudflareChallengeStore } from "./cloudflare-challenge-store.mjs"
 import { createCloudflareChallenges } from "./cloudflare-challenges.mjs"
+import { consumeWalletBudget } from "./lookup-budget.mjs"
 
 export function createCloudflareIdentityHandlers(
   db,
@@ -10,9 +12,11 @@ export function createCloudflareIdentityHandlers(
     createCloudflareChallengeStore(db),
     { origin, chainId, now }
   )
-  async function body(request) {
+  async function body(request, wallet) {
     if (request.headers.get("origin") !== origin)
       throw new Error("Invalid origin")
+    if (wallet && !(await consumeWalletBudget(db, wallet, now())))
+      throw new Error("Rate limited")
     const timestamp = now()
     await db
       .prepare("DELETE FROM identity_requests WHERE requested_at <= ?")
@@ -20,7 +24,7 @@ export function createCloudflareIdentityHandlers(
       .run()
     const result = await db
       .prepare(
-        "INSERT INTO identity_requests (requested_at) SELECT ? WHERE (SELECT COUNT(*) FROM identity_requests WHERE requested_at > ?) < 30"
+        "INSERT INTO identity_requests (requested_at) SELECT ? WHERE (SELECT COUNT(*) FROM identity_requests WHERE requested_at > ?) < 120"
       )
       .bind(timestamp, timestamp - 60_000)
       .run()
@@ -41,11 +45,17 @@ export function createCloudflareIdentityHandlers(
     }
     return JSON.parse(Buffer.concat(parts).toString("utf8"))
   }
+  async function challengeBody(request) {
+    const input = await body(request)
+    if (!(await consumeWalletBudget(db, getAddress(input.address), now())))
+      throw new Error("Rate limited")
+    return input
+  }
   return {
     async challenge(request) {
       try {
         return Response.json(
-          await challenges.issueOwnerChallenge(await body(request)),
+          await challenges.issueOwnerChallenge(await challengeBody(request)),
           { headers: { "Cache-Control": "no-store" } }
         )
       } catch {
@@ -94,7 +104,6 @@ export function createCloudflareIdentityHandlers(
     },
     async association(request) {
       try {
-        await body(request)
         const cookies = (request.headers.get("cookie") || "")
           .split(";")
           .map((v) => v.trim())
@@ -112,6 +121,7 @@ export function createCloudflareIdentityHandlers(
           .first()
         if (!session || !associationLookup || !network || !layer)
           throw new Error("Invalid session")
+        await body(request, session.address)
         const result = await associationLookup({
           address: session.address,
           network,

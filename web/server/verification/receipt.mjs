@@ -6,6 +6,12 @@ import { readPaymentReceipt } from "./payment-receipt.mjs"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 import { runtimeEnv } from "../runtime-env.mjs"
+import {
+  RejectedVault,
+  deploymentForTenant,
+  platformFromEnvironment,
+  verifyTenantVault,
+} from "../vaults/platform.mjs"
 
 function relayOutcome(row, transactionHash) {
   if (!row) return null
@@ -59,6 +65,38 @@ async function persistedRelayOutcome(transactionHash) {
   }
 }
 
+// The vault a payment belongs to is read from the transaction itself, then
+// proven against the approved factories (or the legacy vault). The caller never
+// names it, so a decision cannot be shown under a vault it does not belong to.
+// Returns null when the transaction cannot be read yet (it is still pending).
+export async function resolveDecisionDeployment(
+  client,
+  config,
+  transactionHash,
+  legacyDeployment,
+  env = process.env
+) {
+  let transaction
+  try {
+    transaction = await client.getTransaction({ hash: transactionHash })
+  } catch {
+    return null
+  }
+  const vault = transaction.to
+  if (!vault) throw new RejectedVault("Transaction is not a vault call")
+  let platform
+  try {
+    platform = platformFromEnvironment(env, config.chainId)
+  } catch {
+    // No platform information: only the configured vault can be shown.
+    if (vault.toLowerCase() === legacyDeployment.vault.toLowerCase())
+      return legacyDeployment
+    throw new RejectedVault("Vault is not recognised")
+  }
+  const tenant = await verifyTenantVault(client, platform, vault)
+  return deploymentForTenant(platform, legacyDeployment, tenant)
+}
+
 export async function verifyPaymentReceipt(transactionHash) {
   if (!/^0x[0-9a-f]{64}$/i.test(transactionHash))
     return { status: "invalid", error: "Enter a 32-byte transaction hash." }
@@ -85,16 +123,31 @@ export async function verifyPaymentReceipt(transactionHash) {
         retryCount: 2,
       }),
     })
+    const env = await runtimeEnv()
+    const resolved =
+      (await resolveDecisionDeployment(
+        client,
+        config,
+        transactionHash,
+        deployment,
+        { ...process.env, ...env }
+      )) || deployment
     const result = await readPaymentReceipt(
       client,
-      deployment,
+      resolved,
       transactionHash,
       config.confirmations
     )
     if (result.status === "pending")
       return (await persistedRelayOutcome(transactionHash)) || result
     return result
-  } catch {
+  } catch (error) {
+    if (error instanceof RejectedVault)
+      return {
+        status: "invalid",
+        error:
+          "This transaction is not a payment from a vault created by an approved Guardian factory.",
+      }
     return {
       status: "unavailable",
       error: "Payment evidence is currently unavailable.",
