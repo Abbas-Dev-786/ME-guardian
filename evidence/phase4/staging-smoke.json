@@ -1,0 +1,42 @@
+{
+  "checkedAt": "2026-12-16T16:32:49.739Z",
+  "deployment": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "checks": [
+    {
+      "name": "vault factory route names the pinned factory and vault code hash",
+      "pass": true,
+      "status": 200,
+      "factory": "0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701"
+    },
+    {
+      "name": "onboarding checklist needs a session",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "agent request from a key that is not the vault's agent is refused",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "stale agent request is refused",
+      "pass": true,
+      "status": 400
+    },
+    {
+      "name": "stop switch: open, paused (503 with the reason), open again",
+      "pass": true,
+      "statuses": [
+        404,
+        503,
+        404
+      ]
+    },
+    {
+      "name": "public routes are rate limited per client",
+      "pass": true,
+      "limitedAfter": 21
+    }
+  ],
+  "passed": true
+}

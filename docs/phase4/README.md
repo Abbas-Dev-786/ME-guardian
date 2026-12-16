@@ -1,8 +1,20 @@
 # Phase 4: multi-user beta
 
-Status: built and tested locally; deployed to staging (see "Staging" below). The beta
-itself has not started: it needs participants, an independent reviewer and live
-testnet runs (`beta-plan.md`).
+Status: built and tested locally, reviewed, and deployed to staging. The beta itself has
+not started: it needs participants, an independent reviewer and live testnet runs
+(`beta-plan.md`).
+
+## Staging
+
+Migrations through 0021 on `guardian-identity-staging`. Workers (2026-12-16): app
+`64787959-5857-48cb-9436-751774587307`, identity `2fa178a9…`, signer `e3baf1ad…`, relayer
+`9f913cf9…` (cron every minute), jobs `838f85eb…` (cron `37 3 * * *`), retention
+`guardian-retention-staging` `f3f843d5…` (cron `17 3 * * *`).
+
+`scripts/staging-phase4-smoke.mjs` (`evidence/phase4/staging-smoke.json`) passes 6 of 6:
+the factory route, refusals on the new agent and onboarding routes, a stop-switch drill on
+the staging database (open → paused with the reason → open), and the per-client rate limit.
+The Phase 3 staging checks still pass 9 of 9.
 
 ## Onboarding
 
