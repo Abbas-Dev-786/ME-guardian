@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { toHex } from "viem";
+import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { d1OwnerDatabase } from "../../web/server/owner-state.mjs";
 import {
@@ -20,6 +20,10 @@ export async function exerciseCloudflarePayments(
       "0001_identity.sql",
       "0003_payment_operations.sql",
       "0004_owner_settings.sql",
+      "0013_tenant_vaults.sql",
+      "0014_vault_agents.sql",
+      "0015_operation_scope.sql",
+      "0016_tenant_limits.sql",
     ],
   });
   const relayerKey = `0x${"6".repeat(64)}`;
@@ -67,10 +71,26 @@ export async function exerciseCloudflarePayments(
     privateKeyToAccount(signerEnv.GUARDIAN_AGENT_PRIVATE_KEY).address,
     agent.address,
   );
+  // The app finds the owner's vault as the platform's legacy vault, proven by
+  // its owner and exact runtime code; the Workers stay pinned to it.
+  const platform = JSON.stringify({
+    chainId: chain.id,
+    registrySets: [],
+    legacy: {
+      vault: deployment.vault,
+      owner: owner.address,
+      runtimeHash: keccak256(
+        await client.getCode({ address: deployment.vault }),
+      ),
+      createdBlock: 1,
+      createdTx: `0x${"ab".repeat(32)}`,
+    },
+  });
   const state = {
     db: d1OwnerDatabase(d1),
     env: {
       ...common,
+      GUARDIAN_PLATFORM_JSON: platform,
       GUARDIAN_SIGNER_SERVICE_TOKEN: signerToken,
       GUARDIAN_RELAYER_SERVICE_TOKEN: relayerToken,
       GUARDIAN_SIGNER: {

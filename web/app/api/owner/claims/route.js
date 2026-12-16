@@ -12,6 +12,7 @@ import {
 } from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 import { claimThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
+import { consumeWalletBudget } from "@/server/identity/lookup-budget.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -93,6 +94,13 @@ export async function POST(request) {
           ? BigInt(body.replacesAgentId)
           : -1n
     if (replacesAgentId < 0n) throw new Error("Invalid replacement mandate ID")
+    // Each claim runs an ME ID lookup, which can cost money. Charge this
+    // wallet's own budget so one tenant cannot use up the shared limit.
+    if (!(await consumeWalletBudget(opened.env.GUARDIAN_IDENTITY_DB, owner)))
+      return Response.json(
+        { error: "Too many identity checks. Try again in a minute." },
+        { status: 429, headers: { "Cache-Control": "no-store" } }
+      )
     // The identity Worker alone holds the issuer key. It checks this wallet's
     // vault on chain, runs the ME ID lookup and signs; nothing here can sign.
     const signed = await claimThroughIdentityService(

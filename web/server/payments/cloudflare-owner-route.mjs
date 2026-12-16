@@ -60,10 +60,9 @@ function validate(input) {
     input.purpose.length > 240
   )
     throw new Error("Invalid proposal")
-  if (input.vault !== undefined && input.vault !== null)
-    requestedVault(null, input.vault)
+  // Body fields such as `vault` or `chainId` are ignored: the vault comes from
+  // the x-guardian-vault header (one of the wallet's own) and the chain from config.
   return {
-    vault: input.vault ?? null,
     operationId: input.operationId.toLowerCase(),
     payeeId: input.payeeId.toLowerCase(),
     proposedRecipient: getAddress(input.proposedRecipient),
@@ -191,7 +190,7 @@ export async function postCloudflarePayment(request, state, config) {
       state,
       config,
       true,
-      requestedVault(request, proposal.vault)
+      requestedVault(request)
     )
     const { owner, deployment, client } = access
     phase = "validate"
