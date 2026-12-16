@@ -372,6 +372,25 @@ test(
     assert.equal(p1.status, 202, JSON.stringify(p1.body));
     assert.equal(p1.body.status, "awaiting-agent-signature");
     assert.equal(p1.body.typedData.domain.verifyingContract, A.vault);
+    // The malleable form of the same signature (s -> n - s, v flipped) recovers
+    // to the same key off chain, but the vault rejects it, so Guardian does too.
+    const good = await sign(A.agent, p1.body.typedData);
+    const n =
+      0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+    const high = (n - BigInt(`0x${good.slice(66, 130)}`))
+      .toString(16)
+      .padStart(64, "0");
+    const flipped = good.slice(130) === "1b" ? "1c" : "1b";
+    const malleable = `${good.slice(0, 66)}${high}${flipped}`;
+    await assert.rejects(
+      submitAgentSignature({
+        env: appEnv,
+        config,
+        client,
+        input: { requestHash: p1.body.requestHash, signature: malleable },
+      }),
+      (e) => e instanceof SignatureRejected && /canonical/.test(e.message),
+    );
     const s1 = await submit(A, p1, A.agent);
     assert.equal(s1.status, "submitted");
     assert.equal(await decisionOf(s1.transactionHash), "executed");

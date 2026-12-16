@@ -38,6 +38,7 @@ export async function indexVaultMandates({
   fromBlock,
   confirmations = 12,
   window = MAX_LOG_WINDOW,
+  maxWindows = Infinity,
   now = () => Math.floor(Date.now() / 1000),
 }) {
   const key = stream(passportRegistry, vault)
@@ -47,7 +48,9 @@ export async function indexVaultMandates({
     .first()
   let next = Math.max(row ? Number(row.next_block) : fromBlock, fromBlock)
   const head = Number(await client.getBlockNumber({ cacheTime: 0 }))
-  while (next <= head) {
+  let windows = 0
+  while (next <= head && windows < maxWindows) {
+    windows += 1
     const to = Math.min(head, next + window - 1)
     const logs = await client.getLogs({
       address: passportRegistry,
@@ -100,14 +103,18 @@ export async function vaultMandates({
   passportRegistry,
   vault,
   blockNumber,
+  maxMandates = 100,
 }) {
+  // A vault owner can enroll any number of mandates; read a bounded number,
+  // the most recent first.
   const { results } = await db
     .prepare(
       "SELECT agent_id, signer_address, enrolled_block, selected FROM vault_agents " +
-        "WHERE chain_id = ? AND vault_address = ? ORDER BY CAST(agent_id AS INTEGER)"
+        "WHERE chain_id = ? AND vault_address = ? ORDER BY CAST(agent_id AS INTEGER) DESC LIMIT ?"
     )
-    .bind(chainId, vault.toLowerCase())
+    .bind(chainId, vault.toLowerCase(), maxMandates)
     .all()
+  results.reverse()
   const block =
     blockNumber === undefined
       ? await client.getBlock({ blockTag: "latest" })

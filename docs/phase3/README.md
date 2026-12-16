@@ -107,6 +107,19 @@ own route handlers, the agent signature path and the real relayer Worker:
 `tests/mandate-rules.test.mjs` covers the one-active and enrollment rules, and
 `tests/relayer-cancel.test.mjs` the cancellation fee bump.
 
+## Security review (2026-12-16)
+
+An independent review of the Phase 3 diff found no way for an outsider to cause a
+payment, a relay or relayer gas spend. It found one medium issue and three to verify:
+
+| Finding | Fix |
+| --- | --- |
+| F-1: the public signature endpoint scanned `payment_operations` on every request | Migration 0019 indexes waiting request hashes; the lookup is an exact match; 30 requests a minute per client IP (`consumeBudget`) |
+| V-1: a signature viem recovers but the vault rejects (high s, or v not 27/28) could be attached and wedge an operation | Refused before anything is stored; tested with the malleable form of a valid signature |
+| V-2: the public mandate list had no cost bound | At most 3 log windows and 50 mandates per request; 20 requests a minute per client IP |
+| V-3: a missing cancellation receipt was read as "original mined" | The row stays `cancelling` until either transaction has a receipt |
+| V-4: two waiting operations with the same request hash | Not changed: each intent carries a random 256-bit nonce, so request hashes do not repeat |
+
 ## Not done in Phase 3
 
 - Staging deployment and a live run: both need funded test wallets with an ME ID

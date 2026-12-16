@@ -1,5 +1,7 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import { loadConfig } from "@/scripts/lib/config.mjs"
+import { consumeBudget } from "@/server/identity/lookup-budget.mjs"
 import { runtimeEnv } from "@/server/runtime-env.mjs"
 import {
   SignatureRejected,
@@ -28,6 +30,17 @@ export async function POST(request) {
       return json({ error: "Invalid JSON" }, 400)
     }
     const env = await runtimeEnv()
+    // Unauthenticated: bound the work any one client can cause.
+    const ip = request.headers.get("cf-connecting-ip") || "local"
+    if (
+      !(await consumeBudget(
+        env.GUARDIAN_IDENTITY_DB,
+        `agent-ip:${createHash("sha256").update(ip).digest("hex")}`,
+        Date.now(),
+        30
+      ))
+    )
+      return json({ error: "Too many requests. Try again in a minute." }, 429)
     const result = await submitAgentSignature({
       env: { ...process.env, ...env },
       config: loadConfig(),

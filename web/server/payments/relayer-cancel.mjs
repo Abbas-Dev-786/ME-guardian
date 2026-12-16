@@ -120,10 +120,18 @@ export async function cancelStuckRelays(
           .catch(() => {})
       continue
     }
+    // The nonce is used. Decide which transaction used it only from a receipt:
+    // a missing receipt (a lagging RPC node) leaves the row as it is.
     const receipt = await client
       .getTransactionReceipt({ hash: row.replacement_hash })
       .catch(() => null)
-    const cancelMined = receipt?.status === "success"
+    const original = receipt
+      ? null
+      : await client
+          .getTransactionReceipt({ hash: row.tx_hash })
+          .catch(() => null)
+    if (!receipt && !original) continue
+    const cancelMined = Boolean(receipt)
     await db
       .prepare(
         "UPDATE payment_operations SET status=?,status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='cancelling'"

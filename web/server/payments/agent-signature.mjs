@@ -27,6 +27,9 @@ import {
 // could submit it to the vault directly anyway; this path adds the app's checks
 // and the shared relayer.
 
+const SECP256K1_HALF_ORDER =
+  0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n
+
 export class SignatureRejected extends Error {
   constructor(message, status = 400) {
     super(message)
@@ -81,12 +84,21 @@ export async function submitAgentSignature({
     throw new SignatureRejected(
       "A request hash and a 65-byte signature are required"
     )
+  // The vault recovers with OpenZeppelin ECDSA, which accepts only low-s
+  // signatures with v of 27 or 28. Refuse anything else before storing it, so
+  // a signature the vault would reject can never be attached to an operation.
+  const s = BigInt(`0x${input.signature.slice(66, 130)}`)
+  const v = Number.parseInt(input.signature.slice(130, 132), 16)
+  if (s > SECP256K1_HALF_ORDER || (v !== 27 && v !== 28))
+    throw new SignatureRejected(
+      "Use a canonical signature (low s, v of 27 or 28)"
+    )
   const db = env.GUARDIAN_IDENTITY_DB
   const row = await db
     .prepare(
-      "SELECT * FROM payment_operations WHERE lower(request_hash)=lower(?) AND status='signing-requested' AND signature IS NULL"
+      "SELECT * FROM payment_operations WHERE request_hash=? AND status='signing-requested' AND signature IS NULL"
     )
-    .bind(input.requestHash)
+    .bind(input.requestHash.toLowerCase())
     .first()
   if (!row || !row.vault_address || !row.intent_json)
     throw new SignatureRejected("No payment is waiting for this signature", 404)
