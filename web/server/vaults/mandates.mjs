@@ -91,6 +91,8 @@ export async function indexVaultMandates({
     await db.batch(statements)
     next = to + 1
   }
+  // False while older blocks are still unscanned (a capped request).
+  return { complete: next > head }
 }
 
 // Reads the current on-chain state of every stored mandate for the vault.
@@ -166,8 +168,8 @@ export async function vaultMandates({
 // Indexes, then reads. `fromBlock` is where the vault's mandates can start:
 // its creation block.
 export async function currentMandates(options) {
-  await indexVaultMandates(options)
-  return vaultMandates(options)
+  const { complete } = await indexVaultMandates(options)
+  return { ...(await vaultMandates(options)), complete }
 }
 
 export const activeOf = (mandates) => mandates.filter((m) => m.active)

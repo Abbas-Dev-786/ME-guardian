@@ -60,7 +60,7 @@ export async function publicVaultMandates(vaultInput, clientKey = "local") {
       : platform.registrySets.find((s) => s.id === tenant.registrySet).factory
           .deployBlock
   }
-  const { mandates, block } = await currentMandates({
+  const { mandates, block, complete } = await currentMandates({
     client,
     db: env.GUARDIAN_IDENTITY_DB,
     chainId: config.chainId,
@@ -86,6 +86,8 @@ export async function publicVaultMandates(vaultInput, clientKey = "local") {
     }),
     activeCount: active.length,
     multipleActive: active.length > 1,
+    // While false, older enrollments are still being indexed: ask again.
+    complete,
     checkedAt: { number: block.number.toString(), hash: block.hash },
   }
 }
