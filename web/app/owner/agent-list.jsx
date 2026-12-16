@@ -151,7 +151,9 @@ export function AgentList({ wallet, address }) {
               >
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    Agent {m.agentId}{" "}
+                    {m.label
+                      ? `${m.label} (agent ${m.agentId})`
+                      : `Agent ${m.agentId}`}{" "}
                     <span className="ml-2 rounded-full bg-[#eef3ee] px-2 py-0.5 text-xs font-medium text-[#456a58]">
                       {state(m)}
                     </span>
@@ -162,9 +164,29 @@ export function AgentList({ wallet, address }) {
                     )}
                   </p>
                   <p className="mt-1 font-mono text-xs break-all text-[#6a7e73]">
-                    Signer {m.signer} � expires{" "}
+                    Signer {m.signer} - expires{" "}
                     {new Date(Number(m.expiresAt) * 1000).toISOString()}
                   </p>
+                  {m.history?.requests > 0 && (
+                    <div className="mt-2 text-xs leading-5 text-[#5d7266]">
+                      <p>
+                        {m.history.requests} requests: {m.history.executed}{" "}
+                        paid, {m.history.denied} denied
+                      </p>
+                      <ul className="mt-1 space-y-0.5 font-mono">
+                        {m.history.recent.map((op) => (
+                          <li key={op.operationId} className="break-all">
+                            {op.createdAt.slice(0, 16).replace("T", " ")}{" "}
+                            {op.status}
+                            {op.reasonCode ? ` (reason ${op.reasonCode})` : ""}
+                            {op.transactionHash
+                              ? ` ${op.transactionHash.slice(0, 10)}...`
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
                 {!m.revoked && (
                   <Button
@@ -173,12 +195,44 @@ export function AgentList({ wallet, address }) {
                     disabled={Boolean(busy) || !wallet}
                     onClick={() => revoke(m.agentId)}
                   >
-                    {busy === m.agentId ? "Revoking�" : "Revoke"}
+                    {busy === m.agentId ? "Revoking..." : "Revoke"}
                   </Button>
                 )}
               </li>
             ))}
           </ul>
+        )}
+        {data && (
+          <details className="mt-5 rounded-xl border border-[#e0e8e0] p-4 text-sm leading-6 text-[#4f665a]">
+            <summary className="cursor-pointer font-medium text-[#234b3c]">
+              Connect your agent
+            </summary>
+            <p className="mt-2">
+              Your agent keeps its own key. Guardian never holds it. To pay a
+              supplier you approved, the agent:
+            </p>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>
+                Signs a payment request and sends it to{" "}
+                <code>POST /api/agent/payment-requests</code> with vault{" "}
+                <code className="break-all">{data.vault}</code>.
+              </li>
+              <li>
+                Signs the exact payment intent Guardian returns and sends it to{" "}
+                <code>POST /api/agent/payment-signatures</code>.
+              </li>
+              <li>
+                Guardian relays it. Your vault&apos;s limits and approved
+                suppliers decide whether it pays.
+              </li>
+            </ol>
+            <p className="mt-2">
+              The helper <code>web/shared/agent-client.mjs</code> and the
+              example <code>web/scripts/agent-pay.mjs</code> do both steps. If
+              the agent key is lost or exposed, revoke the agent above and
+              enroll a new one; your funds stay in the vault.
+            </p>
+          </details>
         )}
       </CardContent>
     </Card>

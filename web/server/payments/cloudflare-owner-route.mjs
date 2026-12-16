@@ -17,6 +17,7 @@ import {
 import { agentForVault } from "../vaults/agents.mjs"
 import { settleTenantGas } from "./tenant-gas.mjs"
 import { settleMinedRelays } from "./relayer-queue.mjs"
+import { PaymentsPaused, requirePaymentsOpen } from "./platform-control.mjs"
 import {
   MandateConflict,
   currentMandates,
@@ -249,24 +250,38 @@ export async function insertOperation(
     )
 }
 
-export async function postCloudflarePayment(request, state, config) {
+// `preauthorized` is used by the agent request route: the agent's signature,
+// not an owner session, authorized `access` and `proposal`.
+export async function postCloudflarePayment(
+  request,
+  state,
+  config,
+  preauthorized = null
+) {
   const db = state.db
   let operationId, ownerKey, token
   let phase = "authorize"
   try {
-    requireOrigin(request, config, { write: true })
-    if (!(await sessionWallet(request, state.env.GUARDIAN_IDENTITY_DB)))
-      throw new AccessError(401, "Owner session required")
-    phase = "validate"
-    const proposal = validate(await body(request))
-    phase = "authorize"
-    const access = await authorize(
-      request,
-      state,
-      config,
-      true,
-      requestedVault(request)
-    )
+    await requirePaymentsOpen(state.env.GUARDIAN_IDENTITY_DB)
+    let proposal, access
+    if (preauthorized) {
+      proposal = validate(preauthorized.proposal)
+      access = preauthorized.access
+    } else {
+      requireOrigin(request, config, { write: true })
+      if (!(await sessionWallet(request, state.env.GUARDIAN_IDENTITY_DB)))
+        throw new AccessError(401, "Owner session required")
+      phase = "validate"
+      proposal = validate(await body(request))
+      phase = "authorize"
+      access = await authorize(
+        request,
+        state,
+        config,
+        true,
+        requestedVault(request)
+      )
+    }
     const { owner, deployment, client } = access
     phase = "validate"
     operationId = proposal.operationId
@@ -555,6 +570,8 @@ export async function postCloudflarePayment(request, state, config) {
   } catch (error) {
     if (error instanceof AccessError)
       return json({ error: error.message }, error.status)
+    if (error instanceof PaymentsPaused)
+      return json({ error: error.message }, 503)
     if (error instanceof MandateConflict) {
       if (operationId && ownerKey && token)
         await db

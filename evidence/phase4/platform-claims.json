@@ -1,0 +1,59 @@
+{
+  "checkedAt": "2026-12-16T16:04:32.980Z",
+  "rpc": "https://beta-hub-8545.explorer-testnet.me",
+  "chainId": 400,
+  "checks": [
+    {
+      "claim": "the RPC serves chain 400",
+      "pass": true,
+      "chainId": 400
+    },
+    {
+      "claim": "the shipped vault creation code is the audited build",
+      "pass": true
+    },
+    {
+      "claim": "set-1: factory bytecode matches the manifest",
+      "pass": true,
+      "factory": "0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701"
+    },
+    {
+      "claim": "set-1: factory is bound to the set's passport registry",
+      "pass": true
+    },
+    {
+      "claim": "set-1: factory deploys only the current vault build",
+      "pass": true,
+      "vaultCreationCodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd"
+    },
+    {
+      "claim": "set-1: passport and identity registries point at each other",
+      "pass": true
+    },
+    {
+      "claim": "set-1: registry admin is the recorded single admin key (D6)",
+      "pass": true,
+      "admin": "0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8"
+    },
+    {
+      "claim": "set-1: the claim issuer is registered",
+      "pass": true,
+      "issuer": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0",
+      "epoch": "1"
+    },
+    {
+      "claim": "set-1: admin and issuer are different keys",
+      "pass": true
+    },
+    {
+      "claim": "original vault bytecode matches the manifest",
+      "pass": true,
+      "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b"
+    },
+    {
+      "claim": "original vault owner matches the manifest",
+      "pass": true
+    }
+  ],
+  "passed": true
+}

@@ -122,6 +122,15 @@ export function openD1JobStore(binding) {
       return view(row)
     },
     get,
+    // Jobs this owner created since `since` (ms), across all vaults.
+    async countSince(owner, since) {
+      const row = await first(
+        "SELECT count(*) AS n FROM payment_jobs WHERE owner_address=? AND created_at>=?",
+        getAddress(owner).toLowerCase(),
+        since
+      )
+      return Number(row?.n || 0)
+    },
     // Read-only lookup by idempotency key. Never creates a row.
     async find({ owner, chainId, vault, operationId }) {
       const row = await first(

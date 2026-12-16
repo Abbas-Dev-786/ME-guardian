@@ -114,3 +114,39 @@ test("a pinned jobs deployment still serves only its own owner and vault", async
     /authority mismatch/,
   );
 });
+
+test("each owner gets a daily number of model jobs; retries do not count", async (t) => {
+  const { db } = await openTestD1(t, { database: "jobs" });
+  const handler = createJobsHandler({
+    context: {
+      chainId: 400,
+      expectedOwner: null,
+      deployment: null,
+      modelJobsPerDay: 2,
+    },
+    jobs: openD1JobStore(db),
+    propose: async () => ({ kind: "refused" }),
+  });
+  const create = (owner, id) =>
+    handler({
+      action: "create",
+      owner,
+      chainId: 400,
+      vault: aliceVault,
+      operationId: id,
+      proposalInput,
+    });
+  const first = await create(alice, "11111111-1111-4111-8111-000000000001");
+  await create(alice, "11111111-1111-4111-8111-000000000002");
+  await assert.rejects(
+    create(alice, "11111111-1111-4111-8111-000000000003"),
+    (e) => e.statusCode === 429,
+  );
+  // A retry of an existing job is answered, not counted.
+  assert.equal(
+    (await create(alice, "11111111-1111-4111-8111-000000000001")).jobId,
+    first.jobId,
+  );
+  // Another owner has their own budget.
+  assert.ok((await create(bob, "11111111-1111-4111-8111-000000000004")).jobId);
+});

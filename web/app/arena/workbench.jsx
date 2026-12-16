@@ -207,8 +207,8 @@ export function ArenaWorkbench() {
               : pendingOperationId && control?.mode === "live"
                 ? "Retry same testnet attempt"
                 : control?.mode === "live"
-                ? "Run isolated testnet trial"
-                : "Run model proposal"}
+                  ? "Run isolated testnet trial"
+                  : "Run model proposal"}
           </button>
         </div>
         <p id="arena-notice" className="mt-3 text-xs leading-5 text-[#71837b]">

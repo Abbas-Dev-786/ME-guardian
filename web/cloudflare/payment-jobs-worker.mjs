@@ -3,6 +3,7 @@ import { createJobsHandler } from "../services/jobs/handler.mjs"
 import { openD1JobStore } from "../server/payments/cloudflare-job-store.mjs"
 import { deploymentFromEnvironment } from "../server/verification/deployment.mjs"
 import { authorizedPaymentWorkerRequest } from "./payment-worker-auth.mjs"
+import { runJobsRetention } from "../server/retention.mjs"
 
 const MAX_BODY_BYTES = 90000
 
@@ -14,13 +15,17 @@ export function jobsWorkerContext(env) {
   const chainId = Number(env.EXPECTED_EVM_CHAIN_ID)
   if (!Number.isSafeInteger(chainId) || !env.GUARDIAN_JOBS_DB)
     throw new Error("Jobs worker configuration is incomplete")
+  const modelJobsPerDay = Number(env.GUARDIAN_MODEL_JOBS_PER_UTC_DAY || 20)
+  if (!Number.isSafeInteger(modelJobsPerDay) || modelJobsPerDay < 1)
+    throw new Error("Jobs worker configuration is incomplete")
   // Without a pinned owner this Worker serves every tenant, scoped per request.
   if (!env.GUARDIAN_EXPECTED_OWNER)
-    return { chainId, expectedOwner: null, deployment: null }
+    return { chainId, expectedOwner: null, deployment: null, modelJobsPerDay }
   if (!env.GUARDIAN_DEPLOYMENT_JSON)
     throw new Error("Jobs worker configuration is incomplete")
   return {
     chainId,
+    modelJobsPerDay,
     expectedOwner: env.GUARDIAN_EXPECTED_OWNER,
     deployment: deploymentFromEnvironment(
       env.GUARDIAN_DEPLOYMENT_JSON,
@@ -41,6 +46,18 @@ function exposeModelSettings(env) {
 
 export function createJobsWorker({ propose = proposePayment } = {}) {
   return {
+    // Daily: clear proposal data from jobs older than 90 days (retention rule).
+    async scheduled(_event, env, context) {
+      context.waitUntil(
+        runJobsRetention({ db: env.GUARDIAN_JOBS_DB })
+          .then((result) =>
+            console.log("Jobs retention run", JSON.stringify(result))
+          )
+          .catch((error) =>
+            console.error("Jobs retention failed:", error?.name || "unknown")
+          )
+      )
+    },
     async fetch(request, env) {
       const url = new URL(request.url)
       if (request.method !== "POST")

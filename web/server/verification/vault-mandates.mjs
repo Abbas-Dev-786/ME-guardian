@@ -80,8 +80,9 @@ export async function publicVaultMandates(vaultInput, clientKey = "local") {
     source: tenant.source,
     // Which agent the owner selected in the app is private.
     mandates: mandates.map((m) => {
-      const { selected, ...rest } = m
+      const { selected, label, ...rest } = m
       void selected
+      void label
       return rest
     }),
     activeCount: active.length,

@@ -43,9 +43,17 @@ export async function selectAgent(
   db,
   chainId,
   vault,
-  { agentId, signer, enrolledBlock }
+  { agentId, signer, enrolledBlock, label = null }
 ) {
   if (!isAgentId(agentId)) throw new Error("Invalid agent ID")
+  // A short display name chosen by the owner; never shown publicly.
+  const name =
+    typeof label === "string"
+      ? label
+          .replace(/[^\p{L}\p{N} ._-]/gu, "")
+          .trim()
+          .slice(0, 40) || null
+      : null
   const key = vault.toLowerCase()
   await db.batch([
     db
@@ -55,11 +63,12 @@ export async function selectAgent(
       .bind(chainId, key),
     db
       .prepare(
-        "INSERT INTO vault_agents (chain_id, vault_address, agent_id, signer_address, enrolled_block, selected) " +
-          "VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(chain_id, vault_address, agent_id) DO UPDATE SET " +
-          "signer_address = excluded.signer_address, enrolled_block = excluded.enrolled_block, selected = 1"
+        "INSERT INTO vault_agents (chain_id, vault_address, agent_id, signer_address, enrolled_block, selected, label) " +
+          "VALUES (?, ?, ?, ?, ?, 1, ?) ON CONFLICT(chain_id, vault_address, agent_id) DO UPDATE SET " +
+          "signer_address = excluded.signer_address, enrolled_block = excluded.enrolled_block, selected = 1, " +
+          "label = COALESCE(excluded.label, vault_agents.label)"
       )
-      .bind(chainId, key, agentId, signer.toLowerCase(), enrolledBlock),
+      .bind(chainId, key, agentId, signer.toLowerCase(), enrolledBlock, name),
   ])
 }
 

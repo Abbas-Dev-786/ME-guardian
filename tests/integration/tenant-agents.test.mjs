@@ -24,6 +24,9 @@ import {
 } from "../../web/server/payments/agent-signature.mjs";
 import { authorizeVaultAccess } from "../../web/server/vaults/access.mjs";
 import { cancelStuckRelays } from "../../web/server/payments/relayer-cancel.mjs";
+import { handleAgentPaymentRequest } from "../../web/server/payments/agent-request.mjs";
+import { requestPayment } from "../../web/shared/agent-client.mjs";
+import { agentRequestMessage } from "../../web/shared/agent-request.mjs";
 import { selectAgent } from "../../web/server/vaults/agents.mjs";
 import {
   MandateConflict,
@@ -661,6 +664,124 @@ test(
     assert.equal(after1.status, 202, JSON.stringify(after1.body));
     const afterRelay = await submit(A, after1, agentA3);
     assert.equal(await decisionOf(afterRelay.transactionHash), "executed");
+
+    // 11. The agent asks for the payment itself, with the agent client helper.
+    const agentFetch = async (url, init) => {
+      const input = JSON.parse(init.body);
+      if (url.endsWith("/api/agent/payment-requests"))
+        return handleAgentPaymentRequest({
+          env: appEnv,
+          config,
+          input,
+          client,
+        });
+      try {
+        return Response.json(
+          await submitAgentSignature({ env: appEnv, config, client, input }),
+        );
+      } catch (error) {
+        return Response.json(
+          { error: error.message },
+          { status: error.status || 500 },
+        );
+      }
+    };
+    const agentProposal = (amount) => ({
+      operationId: randomUUID(),
+      payeeId: B.payeeId,
+      proposedRecipient: payout.address,
+      amount,
+      purpose: "Agent-initiated test payment",
+    });
+    const viaAgent = await requestPayment({
+      baseUrl: origin,
+      vault: B.vault,
+      account: B.agent,
+      proposal: agentProposal("0.00000000000001"),
+      fetcher: agentFetch,
+    });
+    assert.equal(viaAgent.status, "submitted", JSON.stringify(viaAgent));
+    await client.waitForTransactionReceipt({ hash: viaAgent.transactionHash });
+    assert.equal(await decisionOf(viaAgent.transactionHash), "executed");
+    await statusOf(B, viaAgent.operationId);
+    // Another key, even an enrolled agent of another vault, is refused.
+    await assert.rejects(
+      requestPayment({
+        baseUrl: origin,
+        vault: B.vault,
+        account: A.agent,
+        proposal: agentProposal("0.00000000000001"),
+        fetcher: agentFetch,
+      }),
+      (e) => e.status === 403,
+    );
+    // A stale request is refused.
+    await assert.rejects(
+      requestPayment({
+        baseUrl: origin,
+        vault: B.vault,
+        account: B.agent,
+        proposal: agentProposal("0.00000000000001"),
+        fetcher: agentFetch,
+        now: () => Math.floor(Date.now() / 1000) - 600,
+      }),
+      (e) => e.status === 400,
+    );
+    // The signature covers every field: changing the amount after signing fails.
+    const tampered = agentProposal("0.00000000000001");
+    const tamperedAt = Math.floor(Date.now() / 1000);
+    const tamperedSig = await B.agent.signMessage({
+      message: agentRequestMessage({
+        ...tampered,
+        vault: B.vault,
+        issuedAt: tamperedAt,
+      }),
+    });
+    const tamperedResponse = await handleAgentPaymentRequest({
+      env: appEnv,
+      config,
+      client,
+      input: {
+        vault: B.vault,
+        ...tampered,
+        amount: "0.00000000000009",
+        issuedAt: tamperedAt,
+        signature: tamperedSig,
+      },
+    }).catch((e) => e);
+    assert.equal(
+      tamperedResponse.status,
+      403,
+      "a signature over other fields recovers to another key",
+    );
+    // The platform stop switch blocks new payments and agent signatures.
+    const waiting = await prepare(B, "0.00000000000001");
+    await db
+      .prepare(
+        "UPDATE platform_control SET payments_paused = 1, reason = ?, updated_at = ? WHERE singleton = 1",
+      )
+      .bind("test", Date.now())
+      .run();
+    assert.equal((await prepare(B, "0.00000000000001")).status, 503);
+    await assert.rejects(
+      submitAgentSignature({
+        env: appEnv,
+        config,
+        client,
+        input: {
+          requestHash: waiting.body.requestHash,
+          signature: await sign(B.agent, waiting.body.typedData),
+        },
+      }),
+      (e) => e.status === 503,
+    );
+    await db
+      .prepare(
+        "UPDATE platform_control SET payments_paused = 0, reason = NULL WHERE singleton = 1",
+      )
+      .run();
+    const reopened = await submit(B, waiting, B.agent);
+    assert.equal(await decisionOf(reopened.transactionHash), "executed");
 
     // 9. Receipts reconcile to the right tenant.
     const legacyDeployment = {

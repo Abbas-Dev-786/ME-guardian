@@ -51,6 +51,23 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
     }
     if (input?.action !== "create") throw new Error("Invalid job action")
     if (!authorised(context, input)) throw rejectAuthority()
+    // Each owner gets a daily number of model jobs, so one tenant cannot use
+    // up the shared model budget. A retry of an existing job does not count.
+    const limit = context.modelJobsPerDay || 20
+    const existing = await jobs.find?.({
+      owner: input.owner,
+      chainId: input.chainId,
+      vault: input.vault,
+      operationId: input.operationId,
+    })
+    if (!existing && jobs.countSince) {
+      const dayStart = new Date()
+      dayStart.setUTCHours(0, 0, 0, 0)
+      if ((await jobs.countSince(input.owner, dayStart.getTime())) >= limit)
+        throw Object.assign(new Error("Daily model job limit reached"), {
+          statusCode: 429,
+        })
+    }
     const job = await jobs.create({
       owner: input.owner,
       chainId: input.chainId,

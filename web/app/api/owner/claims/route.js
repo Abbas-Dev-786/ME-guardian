@@ -176,7 +176,12 @@ export async function POST(request) {
       owner,
       issuer: issuerAddress,
     })
-    const mandateExpiry = chainNow + 7n * 86400n
+    // The owner chooses how long the mandate lasts: 1 to 30 days, 7 by default.
+    const mandateDays =
+      body?.mandateDays === undefined ? 7 : Number(body.mandateDays)
+    if (!Number.isInteger(mandateDays) || mandateDays < 1 || mandateDays > 30)
+      throw new Error("Mandate length must be 1 to 30 days")
+    const mandateExpiry = chainNow + BigInt(mandateDays) * 86400n
     const args = [
       deployment.vault,
       agentAddress,

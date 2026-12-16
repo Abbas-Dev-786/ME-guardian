@@ -18,7 +18,7 @@ const json = (value, status = 200) =>
   })
 
 // A user-managed agent submits its signature for a payment the owner prepared.
-// Body: { "requestHash": "0x�", "signature": "0x�" }.
+// Body: { "requestHash": "0x...", "signature": "0x..." }.
 export async function POST(request) {
   try {
     const text = await request.text()

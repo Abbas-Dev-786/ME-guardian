@@ -30,6 +30,13 @@ for (const name of [
     path.endsWith(`src/${name}.sol`)
   )?.[1]
   if (!source) throw new Error(`Source metadata missing for ${name}`)
+  // The owner page sends the vault creation code to the factory, which accepts
+  // it only if it hashes to the factory's pinned vaultCreationCodeHash.
+  if (name === "GuardianVault")
+    await writeFile(
+      join(output, "GuardianVault.creation.json"),
+      JSON.stringify({ bytecode: artifact.bytecode.object }) + "\n"
+    )
   build.contracts[name] = {
     compiler: artifact.metadata.compiler.version,
     evmVersion: artifact.metadata.settings.evmVersion,

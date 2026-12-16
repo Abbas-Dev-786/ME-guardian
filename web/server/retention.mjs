@@ -1,0 +1,122 @@
+import { createPublicClient, getAddress, http } from "viem"
+import vaultAbi from "../shared/abi/GuardianVault.json" with { type: "json" }
+
+// Approved retention rules (docs/phase0/03-tenant-data-model.md). Each step is
+// one guarded, time-bounded statement, so a run can be repeated or cut short
+// safely. `payment_operations` and their transactions are kept: they are the
+// audit trail of public on-chain actions.
+
+const DAY = 86_400_000
+const DELETED = '{"deleted":true}'
+
+// Identity database. `client` reads chain state for the supplier-proof rule.
+export async function runIdentityRetention({
+  db,
+  client,
+  now = Date.now(),
+  proofBatch = 25,
+}) {
+  const changes = async (sql, ...args) =>
+    (
+      await db
+        .prepare(sql)
+        .bind(...args)
+        .run()
+    ).meta.changes
+  const result = {
+    challenges: await changes(
+      "DELETE FROM owner_challenges WHERE expires_at < ?",
+      now - DAY
+    ),
+    sessions: await changes(
+      "DELETE FROM owner_sessions WHERE expires_at < ?",
+      now - 7 * DAY
+    ),
+    requestWindows: await changes(
+      "DELETE FROM identity_requests WHERE requested_at < ?",
+      now - 3_600_000
+    ),
+    budgetWindows: await changes(
+      "DELETE FROM identity_lookup_budget WHERE window_start < ?",
+      now - 3_600_000
+    ),
+    // Rule: keep private ME ID evidence while a mandate enrolled with it is
+    // unexpired, plus 30 days. A claim is valid for 1 hour after the check and
+    // the app enrolls mandates of at most 30 days, so no app-enrolled mandate
+    // can use this evidence after checked_at + 30 days + 1 hour. The private
+    // part is cleared 61 days after the check; the digest is kept.
+    privateEvidence: await changes(
+      `UPDATE identity_observations SET private_evidence = ?
+       WHERE private_evidence <> ? AND julianday(checked_at) < julianday(?)`,
+      DELETED,
+      DELETED,
+      new Date(now - 61 * DAY).toISOString()
+    ),
+    proofSignatures: 0,
+  }
+  // Rule: keep supplier signatures while the payee version is active, plus
+  // 90 days. A proof older than 90 days is cleared once the chain shows its
+  // payee version is no longer the active one.
+  if (client) {
+    const { results } = await db
+      .prepare(
+        `SELECT p.proof_digest, c.vault_address, c.payee_id, c.payee_version
+         FROM vendor_registration_proofs p
+         JOIN vendor_proof_challenges c ON c.challenge_id = p.challenge_id
+         WHERE p.vendor_signature <> '0x' AND p.verified_at < ?
+         ORDER BY p.verified_at LIMIT ?`
+      )
+      .bind(now - 90 * DAY, proofBatch)
+      .all()
+    for (const row of results) {
+      try {
+        const payee = await client.readContract({
+          address: getAddress(row.vault_address),
+          abi: vaultAbi,
+          functionName: "approvedPayees",
+          args: [row.payee_id],
+        })
+        // This proof approved version payee_version + 1.
+        const current =
+          payee[2] && BigInt(payee[1]) === BigInt(row.payee_version) + 1n
+        if (current) continue
+        result.proofSignatures += await changes(
+          "UPDATE vendor_registration_proofs SET vendor_signature = '0x', payout_signature = NULL WHERE proof_digest = ? AND vendor_signature <> '0x'",
+          row.proof_digest
+        )
+      } catch {
+        // Chain read failed; try again on the next run.
+      }
+    }
+  }
+  return result
+}
+
+// Jobs database. Rule: delete proposal data 90 days after the job reached a
+// final state. A job not updated for 90 days is past any retry window, so its
+// proposal and model result are cleared; the row and its input hash stay.
+export async function runJobsRetention({ db, now = Date.now() }) {
+  const result = await db
+    .prepare(
+      "UPDATE payment_jobs SET proposal_json = NULL, result_json = NULL WHERE updated_at < ? AND (proposal_json IS NOT NULL OR result_json IS NOT NULL)"
+    )
+    .bind(now - 90 * DAY)
+    .run()
+  return { proposals: result.meta.changes }
+}
+
+export function retentionClient(env) {
+  if (!env.EVM_RPC_URL) return null
+  return createPublicClient({
+    transport: http(env.EVM_RPC_URL, {
+      fetchOptions: {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
+        },
+      },
+      timeout: 15000,
+      retryCount: 1,
+    }),
+  })
+}
