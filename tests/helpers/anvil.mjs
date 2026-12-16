@@ -16,7 +16,7 @@ import { privateKeyToAccount } from "viem/accounts";
 export const account = (byte) => privateKeyToAccount(`0x${byte.repeat(64)}`);
 
 // Starts a local Anvil node and returns a viem client for it.
-export async function startAnvil(t, { chainId = 31337 } = {}) {
+export async function startAnvil(t, { chainId = 31337, args = [] } = {}) {
   const port = await new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
@@ -36,6 +36,7 @@ export async function startAnvil(t, { chainId = 31337 } = {}) {
       "--chain-id",
       String(chainId),
       "--silent",
+      ...args,
     ],
     { stdio: "ignore", windowsHide: true },
   );

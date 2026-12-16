@@ -552,6 +552,8 @@ export function PaymentConsole({ address }) {
     queued: "Request queued",
     processing: "Checking live vault policy",
     signed: "Intent signed; awaiting relayer",
+    "awaiting-agent-signature": "Prepared; waiting for your agent to sign",
+    "signing-requested": "Prepared; waiting for the agent signature",
     submitted: "Submitted; awaiting chain confirmation",
     confirming: "Receipt found; waiting for confirmations",
     "confirmed-executed": "Payment executed",
@@ -860,6 +862,25 @@ export function PaymentConsole({ address }) {
                   " (different call; this payment was not confirmed)"}
               </p>
             )}
+            {operation.typedData &&
+              ["awaiting-agent-signature", "signing-requested"].includes(
+                operation.status
+              ) && (
+                <div className="space-y-2 rounded-xl border border-[#dce5de] bg-[#f7faf6] p-3 text-xs leading-5">
+                  <p className="text-sm text-[#36513f]">
+                    Your agent signs this exact EIP-712 intent with its own key
+                    (agent {operation.agentId}), then sends{" "}
+                    <code>{`{ "requestHash", "signature" }`}</code> to{" "}
+                    <code>POST /api/agent/payment-signatures</code>. Guardian
+                    checks the signature against the vault&apos;s only active
+                    mandate and relays it. The intent expires 10 minutes after
+                    it was prepared.
+                  </p>
+                  <pre className="max-h-64 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+                    {JSON.stringify(operation.typedData, null, 2)}
+                  </pre>
+                </div>
+              )}
             {operation.statusDetail && (
               <p className="text-xs leading-5 text-[#66737D]">
                 {operation.statusDetail}

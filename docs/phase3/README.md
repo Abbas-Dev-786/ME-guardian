@@ -1,0 +1,95 @@
+# Phase 3: per-agent signing and payment routing
+
+Status: built and tested locally. Not deployed.
+
+## What the contracts already guarantee
+
+`GuardianVault.requestPayment` accepts an intent only when the mandate's vault is this
+vault, its owner is this vault's owner, and the intent was signed by the mandate's
+signer. A revoked or expired mandate is denied (`MANDATE_REVOKED`, `MANDATE_EXPIRED`).
+`AgentPassportRegistry.enroll(…, replacesAgentId, …)` revokes the replaced mandate in
+the same transaction. So an agent of vault A cannot pay from vault B, and an old
+agent's already-signed intents are denied once it is replaced. Phase 3 adds the
+app-level rules around this.
+
+## One active agent per vault
+
+The registry lets a vault owner enroll any number of mandates, so the rule is the app's,
+not the chain's.
+
+- `web/server/vaults/mandates.mjs` lists every mandate of a vault from `AgentRegistered`
+  logs filtered by the indexed `vault` topic (≤10,000-block windows, cursor per vault in
+  `chain_cursors`, rows cached in `vault_agents`). Revoked and expiry state is read from
+  `getMandate` on every check, never cached. A cached row whose mandate no longer belongs
+  to the vault (a reorganized enrollment) is dropped.
+- Enrollment (`/api/owner/claims`) is allowed only as the vault's first mandate, or as
+  the replacement of exactly the active one. Activation requires the new mandate to be
+  the only active one.
+- Payment preparation and agent signature submission require the selected agent to be the
+  vault's **only** active mandate. Otherwise they return `409` with every active mandate.
+  The message says that a direct contract request from any active mandate can still pass
+  while it stays active.
+- `GET /api/owner/agents` (owner) and `GET /api/verify/vaults/{vault}/mandates` (public)
+  list every mandate with its state. The owner page shows them in **Agent mandates**, with
+  a warning when more than one is active and a **Revoke** button
+  (`POST /api/owner/agents/revoke` prepares the owner's `revoke` transaction).
+
+## User-managed agent signing (D2)
+
+Guardian holds no tenant agent key. For a factory vault:
+
+1. The owner prepares a payment (`POST /api/owner/payment-operations`). Guardian checks
+   vault, policy, payee and the one-active rule, then returns `202` with
+   `status: "awaiting-agent-signature"` and the exact EIP-712 `typedData`.
+2. The agent signs that typed data with its own key.
+3. The agent sends `{ requestHash, signature }` to `POST /api/agent/payment-signatures`.
+   No session is needed: the signature proves the key. Guardian accepts it only for a
+   waiting operation, recovered to the mandate's signer, before the intent deadline,
+   while that mandate is the vault's only active one, and only once.
+4. The shared relayer submits it. The owner page follows the status as before.
+
+The legacy vault keeps the hosted signer.
+
+Every operation records `chain_id`, `vault_address` and `agent_id`. The relayer refuses an
+intent whose agent differs from the operation's.
+
+## Shared relayer fairness
+
+The relayer keeps one unconfirmed transaction at a time. Before each relay, Guardian now
+records the outcome of earlier operations whose transactions are already mined and final
+(`web/server/payments/relayer-queue.mjs`), so a tenant that never reads its payment
+status does not block the next tenant.
+
+## Tests
+
+`tests/integration/tenant-agents.test.mjs` runs two tenants on Anvil through the app's
+own route handlers, the agent signature path and the real relayer Worker:
+
+| Case | Result |
+| --- | --- |
+| Payment signed by the tenant's own agent | Executed; status `confirmed-executed` |
+| Retry with the same operation ID | Same operation and transaction |
+| Bob's agent signs Alice's payment | `403` |
+| Alice's agent signature against Bob's vault, sent directly | Reverts `InvalidRequest` |
+| Bob reads Alice's operation | `404` |
+| Reused signature | `404` |
+| Above the per-transaction cap | `PER_TRANSACTION_CAP` denial |
+| Intent prepared, then vault frozen | `VAULT_FROZEN` denial; no new payments prepared; recovery works while frozen |
+| Second mandate enrolled directly | Both listed; preparation and signature submission `409`; the other tenant unaffected; signing resumes after revoke |
+| Replace | Old mandate revoked in the same transaction; its signed intent is denied `MANDATE_REVOKED`; recovery unaffected |
+| Agent and relayer keys | `setSpendingCaps`, `setFrozen`, `recover`, `approvePayee` all revert `Unauthorized` |
+| Receipts | Each decision resolves to its own vault; each operation row carries its vault |
+| Unpolled payment of tenant A | Settled by tenant B's relay |
+
+`tests/mandate-rules.test.mjs` covers the one-active and enrollment rules.
+
+## Not done in Phase 3
+
+- Staging deployment and a live run: both need funded test wallets with an ME ID
+  association, and vault creation in the app is Phase 4.
+- Agent integration instructions and an agent SDK call for step 3 (Phase 4 onboarding).
+- On-chain exclusivity (an `activeAgent[vault]` mapping) is deferred, as the plan says.
+- Several concurrent mandates with independent limits need per-mandate caps in the
+  contract first; not started.
+- Cancelling a stuck relayer transaction at the intent deadline + 120 s (D4) is not
+  automated; the existing `dropped`/`replaced` handling still applies.

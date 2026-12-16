@@ -22,6 +22,7 @@ import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
 
 export function EnrollmentConsole({ wallet, address, observation }) {
   const [replaceId, setReplaceId] = useState("")
+  const [agentSigner, setAgentSigner] = useState("")
   const [draft, setDraft] = useState(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -36,11 +37,18 @@ export function EnrollmentConsole({ wallet, address, observation }) {
       const response = await ownerFetch("/api/owner/claims", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ replacesAgentId: replaceId.trim() }),
+        body: JSON.stringify({
+          replacesAgentId: replaceId.trim(),
+          ...(agentSigner.trim() ? { agentSigner: agentSigner.trim() } : {}),
+        }),
       })
       const result = await response.json()
       if (!response.ok)
-        throw new Error(result.error || "Could not prepare enrollment.")
+        throw new Error(
+          result.activeMandates?.length
+            ? `${result.error} Active: ${result.activeMandates.map((m) => m.agentId).join(", ")}.`
+            : result.error || "Could not prepare enrollment."
+        )
       setDraft(result)
       setOpen(true)
     } catch (prepareError) {
@@ -218,6 +226,19 @@ export function EnrollmentConsole({ wallet, address, observation }) {
           <p className="text-sm leading-6 text-[#59685c]">
             Guardian signs a one-hour claim. Your wallet then signs the
             enrollment transaction.
+          </p>
+          <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
+            <span>Agent signing address</span>
+            <Input
+              value={agentSigner}
+              onChange={(event) => setAgentSigner(event.target.value)}
+              placeholder="0x… (the key your agent signs payments with)"
+              className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-sm focus-visible:ring-[#5c8065]"
+            />
+          </label>
+          <p className="mt-2 text-xs leading-5 text-[#718074]">
+            Your agent keeps this key. Guardian never holds it; it only checks
+            the agent&apos;s signature on each payment.
           </p>
           <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
             <span>

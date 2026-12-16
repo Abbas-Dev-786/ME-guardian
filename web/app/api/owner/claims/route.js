@@ -13,6 +13,11 @@ import {
 import { openOwnerState } from "@/server/owner-state.mjs"
 import { claimThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
 import { consumeWalletBudget } from "@/server/identity/lookup-budget.mjs"
+import { mandatesForAccess } from "@/server/payments/cloudflare-owner-route.mjs"
+import {
+  MandateConflict,
+  requireEnrollmentAllowed,
+} from "@/server/vaults/mandates.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -80,12 +85,13 @@ export async function POST(request) {
         { status: 401, headers: { "Cache-Control": "no-store" } }
       )
     const body = await readBody(request)
-    const { owner, deployment, client, tenant } = await authorizeVaultAccess({
-      request,
-      state: opened,
-      config,
-      vault: requestedVault(request, body?.vault),
-    })
+    const { owner, deployment, client, tenant, platform } =
+      await authorizeVaultAccess({
+        request,
+        state: opened,
+        config,
+        vault: requestedVault(request, body?.vault),
+      })
     const replacesAgentId =
       body?.replacesAgentId === undefined || body.replacesAgentId === ""
         ? 0n
@@ -94,6 +100,25 @@ export async function POST(request) {
           ? BigInt(body.replacesAgentId)
           : -1n
     if (replacesAgentId < 0n) throw new Error("Invalid replacement mandate ID")
+    // One active mandate per vault: a new enrollment either is the first, or
+    // replaces exactly the active one (revoked in the same transaction).
+    const access = {
+      owner,
+      vault: deployment.vault,
+      deployment,
+      client,
+      tenant,
+      platform,
+    }
+    const { mandates } = await mandatesForAccess(
+      opened.env.GUARDIAN_IDENTITY_DB,
+      config,
+      access
+    )
+    requireEnrollmentAllowed(
+      mandates,
+      replacesAgentId === 0n ? null : replacesAgentId.toString()
+    )
     // Each claim runs an ME ID lookup, which can cost money. Charge this
     // wallet's own budget so one tenant cannot use up the shared limit.
     if (!(await consumeWalletBudget(opened.env.GUARDIAN_IDENTITY_DB, owner)))
@@ -207,6 +232,11 @@ export async function POST(request) {
     )
   } catch (error) {
     if (error instanceof AccessError) return accessResponse(error)
+    if (error instanceof MandateConflict)
+      return Response.json(
+        { error: error.message, activeMandates: error.mandates },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      )
     return Response.json(
       {
         error:

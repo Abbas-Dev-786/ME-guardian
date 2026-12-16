@@ -187,6 +187,9 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
     if (row.status !== "relaying")
       throw new Error("Operation has no recoverable raw transaction")
     const intent = parseIntent(row.intent_json)
+    // The operation was prepared for one agent; relay nothing else.
+    if (row.agent_id && String(intent.agentId) !== String(row.agent_id))
+      throw new Error("Stored intent names another agent")
     const digest = paymentIntentDigest(
       context.chainId,
       context.deployment.vault,

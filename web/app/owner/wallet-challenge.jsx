@@ -10,6 +10,7 @@ import { VaultControls } from "./vault-controls"
 import { EnrollmentConsole } from "./enrollment-console"
 import { PayeeConsole } from "./payee-console"
 import { VaultPicker } from "./vault-picker"
+import { AgentList } from "./agent-list"
 import {
   subscribeWalletProviders,
   verifyWalletNetwork,
@@ -286,6 +287,7 @@ export function WalletChallenge({ children }) {
               ["payments", "Payments"],
               ["vault", "Vault and limits"],
               ["suppliers", "Approve suppliers"],
+              ["agents", "Agents"],
               ...(association?.status === "associated"
                 ? [["agent", "Agent access"]]
                 : []),
@@ -321,6 +323,9 @@ export function WalletChallenge({ children }) {
               wallet={wallet}
               address={verifiedAddress}
             />
+          </div>
+          <div id="agents" className="scroll-mt-6">
+            <AgentList key={vault} wallet={wallet} address={verifiedAddress} />
           </div>
           {association?.status === "associated" && (
             <div id="agent" className="scroll-mt-6">
