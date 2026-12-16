@@ -51,14 +51,7 @@ async function tenantDeployment(client, config, root, base, vault) {
     ))
   const platform = parsePlatformManifest(text, config.chainId)
   const tenant = await verifyTenantVault(client, platform, vault)
-  if (tenant.source === "legacy") return { ...base, vault: tenant.vault }
-  const set = platform.registrySets.find((s) => s.id === tenant.registrySet)
-  return {
-    chainId: config.chainId,
-    identityRegistry: set.identityRegistry,
-    passportRegistry: set.passportRegistry,
-    vault: tenant.vault,
-  }
+  return deploymentForTenant(platform, base, tenant)
 }
 
 export async function verifiedMandate(agentId, vaultInput) {

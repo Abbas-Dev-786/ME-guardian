@@ -19,6 +19,16 @@ async function localSettings(root) {
       join(root, "deployments", `${config.profile}.json`),
       "utf8"
     )
+  if (!settings.GUARDIAN_PLATFORM_JSON) {
+    try {
+      settings.GUARDIAN_PLATFORM_JSON = await readFile(
+        join(root, "deployments", `platform-${config.profile}.json`),
+        "utf8"
+      )
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error
+    }
+  }
   // The app has always read its jobs worker address and token from this file
   // when they are not in the environment.
   if (!settings.GUARDIAN_JOBS_AUTH_TOKEN) {

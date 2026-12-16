@@ -1,26 +1,50 @@
 import "server-only"
-import { createHash, randomBytes } from "node:crypto"
-import {
-  createPublicClient,
-  encodeFunctionData,
-  getAddress,
-  http,
-  keccak256,
-  stringToHex,
-} from "viem"
-import { privateKeyToAccount } from "viem/accounts"
+import { encodeFunctionData, getAddress, isAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
-import { claimTypes, ME_ID_PRESENT } from "@/shared/typed-data.mjs"
-import identityAbi from "@/shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
-import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
-import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
-import { waitForClaimChainTime } from "@/server/identity/claim-chain-time.mjs"
+import {
+  AccessError,
+  accessResponse,
+  authorizeVaultAccess,
+  requestedVault,
+  requireOrigin,
+  sessionWallet,
+} from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
-import { lookupThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
+import { claimThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+// The agent signer a mandate is enrolled for.
+async function agentSignerFor({ tenant, body, env, owner, issuer }) {
+  let address
+  if (tenant.source === "legacy") {
+    address = getAddress(env.GUARDIAN_AGENT_SIGNER_ADDRESS)
+    if (body?.agentSigner && getAddress(body.agentSigner) !== address)
+      throw new Error("The legacy vault uses its configured agent signer")
+    const signer = await env.GUARDIAN_SIGNER.fetch("https://signer/address", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${env.GUARDIAN_SIGNER_SERVICE_TOKEN || ""}`,
+      },
+      body: "{}",
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Signer service unavailable")
+      return response.json()
+    })
+    if (getAddress(signer.address) !== address)
+      throw new Error("Configured agent address does not match signer service")
+  } else {
+    if (!isAddress(body?.agentSigner || "", { strict: false }))
+      throw new Error("An agent signer address is required")
+    address = getAddress(body.agentSigner)
+  }
+  if (address === owner || address === issuer)
+    throw new Error("Agent signer must be distinct from owner and issuer")
+  return address
+}
 
 async function readBody(request) {
   if (request.headers.get("origin") !== loadConfig().origin)
@@ -48,31 +72,19 @@ export async function POST(request) {
     const config = loadConfig()
     const opened = await openOwnerState()
     db = opened.db
-    const cookie = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-    if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
+    requireOrigin(request, config, { write: true })
+    if (!(await sessionWallet(request, opened.env.GUARDIAN_IDENTITY_DB)))
       return Response.json(
         { error: "Owner session required" },
         { status: 401, headers: { "Cache-Control": "no-store" } }
       )
-    const session = await db
-      .prepare(
-        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-      )
-      .get(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
-    const expectedOwner = opened.env.GUARDIAN_EXPECTED_OWNER
-    if (
-      !session ||
-      !expectedOwner ||
-      getAddress(session.address) !== getAddress(expectedOwner)
-    )
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    const owner = getAddress(session.address)
     const body = await readBody(request)
+    const { owner, deployment, client, tenant } = await authorizeVaultAccess({
+      request,
+      state: opened,
+      config,
+      vault: requestedVault(request, body?.vault),
+    })
     const replacesAgentId =
       body?.replacesAgentId === undefined || body.replacesAgentId === ""
         ? 0n
@@ -81,39 +93,27 @@ export async function POST(request) {
           ? BigInt(body.replacesAgentId)
           : -1n
     if (replacesAgentId < 0n) throw new Error("Invalid replacement mandate ID")
-    const lookupInput = {
-      address: owner,
-      network: config.identityNetwork,
-      layer: config.identityLayer,
-    }
-    const observation = await lookupThroughIdentityService(
+    // The identity Worker alone holds the issuer key. It checks this wallet's
+    // vault on chain, runs the ME ID lookup and signs; nothing here can sign.
+    const signed = await claimThroughIdentityService(
       opened.env.GUARDIAN_ME_IDENTITY,
-      lookupInput,
+      {
+        owner,
+        vault: deployment.vault,
+        network: config.identityNetwork,
+        layer: config.identityLayer,
+      },
       opened.env.GUARDIAN_IDENTITY_SERVICE_TOKEN
     )
-    if (observation.status !== "associated" || !observation.privateEvidence)
-      throw new Error(
-        "A fresh successful Guardian identity observation is required"
-      )
-    const checkedAtSeconds = BigInt(
-      Math.floor(Date.parse(observation.checkedAt) / 1000)
-    )
-    if (!Number.isFinite(Number(checkedAtSeconds)))
-      throw new Error("Identity observation timestamp is invalid")
-    const digestHex = observation.evidenceDigest
-      .replace(/^0x/i, "")
-      .toLowerCase()
-    if (!/^[0-9a-f]{64}$/.test(digestHex))
-      throw new Error("Identity evidence binding is invalid")
-    const privateEvidence = observation.privateEvidence
-    const actualDigest = createHash("sha256")
-      .update(JSON.stringify(privateEvidence))
-      .digest("hex")
+    const { observation, signature } = signed
+    const { privateEvidence } = observation
     if (
-      actualDigest !== digestHex ||
-      privateEvidence.checkedAt !== observation.checkedAt
+      getAddress(signed.claim.owner) !== owner ||
+      getAddress(signed.deployment.vault) !== deployment.vault ||
+      getAddress(signed.deployment.identityRegistry) !==
+        deployment.identityRegistry
     )
-      throw new Error("Identity evidence integrity check failed")
+      throw new Error("Signed claim does not match this owner and vault")
     await db
       .prepare(
         "INSERT INTO identity_observations (address, checked_at, evidence_digest, private_evidence) VALUES (?, ?, ?, ?)"
@@ -121,109 +121,27 @@ export async function POST(request) {
       .run(
         owner,
         observation.checkedAt,
-        digestHex,
+        String(observation.evidenceDigest).replace(/^0x/i, "").toLowerCase(),
         JSON.stringify(privateEvidence)
       )
-
-    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
-    const manifest = opened.env.GUARDIAN_DEPLOYMENT_JSON
-    if (!manifest) throw new Error("Deployment configuration is unavailable")
-    const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 15000,
-        retryCount: 1,
-      }),
-      cacheTime: 0,
-    })
-    if ((await client.getChainId()) !== config.chainId)
-      throw new Error("Configured chain mismatch")
-    const [vaultOwner, initialBlock] = await Promise.all([
-      client.readContract({
-        address: deployment.vault,
-        abi: vaultAbi,
-        functionName: "owner",
-      }),
-      client.getBlock({ blockTag: "latest" }),
-    ])
-    if (getAddress(vaultOwner) !== owner)
-      throw new Error("Wallet is not the current vault owner")
-    const block = await waitForClaimChainTime(
-      client,
-      checkedAtSeconds,
-      initialBlock
-    )
-    const chainNow = BigInt(block.timestamp)
-    const issuerId =
-      opened.env.GUARDIAN_ISSUER_ID ||
-      keccak256(stringToHex("Guardian Phase 1 testnet attester"))
-    if (!/^0x[0-9a-f]{64}$/i.test(issuerId))
-      throw new Error("Issuer ID configuration is invalid")
-    const issuerAccount = privateKeyToAccount(
-      opened.env.GUARDIAN_ISSUER_PRIVATE_KEY
-    )
-    const [issuerSigner, epoch] = await client.readContract({
-      address: deployment.identityRegistry,
-      abi: identityAbi,
-      functionName: "issuers",
-      args: [issuerId],
-    })
-    if (
-      getAddress(issuerSigner) !== getAddress(issuerAccount.address) ||
-      getAddress(issuerSigner) === owner
-    )
-      throw new Error(
-        "Configured attester does not match the current authorized issuer"
-      )
-    const agentAddress = getAddress(opened.env.GUARDIAN_AGENT_SIGNER_ADDRESS)
-    const signer = await opened.env.GUARDIAN_SIGNER.fetch(
-      "https://signer/address",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${opened.env.GUARDIAN_SIGNER_SERVICE_TOKEN || ""}`,
-        },
-        body: "{}",
-      }
-    ).then(async (response) => {
-      if (!response.ok) throw new Error("Signer service unavailable")
-      return response.json()
-    })
-    if (getAddress(signer.address) !== agentAddress)
-      throw new Error("Configured agent address does not match signer service")
-    if (
-      agentAddress === owner ||
-      agentAddress === getAddress(issuerAccount.address)
-    )
-      throw new Error("Agent signer must be distinct from owner and issuer")
     const claim = {
-      owner,
-      claimType: ME_ID_PRESENT,
-      issuerId,
-      epoch: BigInt(epoch),
-      checkedAt: checkedAtSeconds,
-      issuedAt: chainNow,
-      expiresAt: checkedAtSeconds + 3600n,
-      nonce: BigInt(`0x${randomBytes(32).toString("hex")}`),
-      evidenceDigest: `0x${digestHex}`,
+      ...signed.claim,
+      epoch: BigInt(signed.claim.epoch),
+      checkedAt: BigInt(signed.claim.checkedAt),
+      issuedAt: BigInt(signed.claim.issuedAt),
+      expiresAt: BigInt(signed.claim.expiresAt),
+      nonce: BigInt(signed.claim.nonce),
     }
-    const signature = await issuerAccount.signTypedData({
-      domain: {
-        name: "GuardianIdentityAttestation",
-        version: "1",
-        chainId: config.chainId,
-        verifyingContract: deployment.identityRegistry,
-      },
-      types: claimTypes,
-      primaryType: "Claim",
-      message: claim,
+    const chainNow = BigInt(signed.chainTime)
+    const issuerAddress = getAddress(signed.issuer)
+    // A tenant brings its own signer (D2). Only the legacy vault uses the
+    // hosted signer service and its configured address.
+    const agentAddress = await agentSignerFor({
+      tenant,
+      body,
+      env: opened.env,
+      owner,
+      issuer: issuerAddress,
     })
     const mandateExpiry = chainNow + 7n * 86400n
     const args = [
@@ -257,7 +175,7 @@ export async function POST(request) {
         vault: deployment.vault,
         passportRegistry: deployment.passportRegistry,
         agentSigner: agentAddress,
-        issuer: getAddress(issuerAccount.address),
+        issuer: issuerAddress,
         replacesAgentId: replacesAgentId.toString(),
         claim: {
           owner: claim.owner,
@@ -279,7 +197,8 @@ export async function POST(request) {
       },
       { headers: { "Cache-Control": "no-store, private" } }
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError) return accessResponse(error)
     return Response.json(
       {
         error:

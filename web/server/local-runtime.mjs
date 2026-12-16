@@ -73,7 +73,16 @@ export function createLocalRuntimeEnv(
   env.GUARDIAN_SIGNER_SERVICE_TOKEN ||= source.GUARDIAN_SIGNER_AUTH_TOKEN
   env.GUARDIAN_RELAYER_SERVICE_TOKEN ||= source.GUARDIAN_RELAYER_AUTH_TOKEN
   env.GUARDIAN_JOBS_SERVICE_TOKEN ||= source.GUARDIAN_JOBS_AUTH_TOKEN
-  if (identityLookup) {
+  if (source.GUARDIAN_IDENTITY_AUTH_TOKEN) {
+    // The identity role (`npm run guardian:identity`) holds the issuer key and
+    // signs claims. The web app only holds the token that lets it ask.
+    env.GUARDIAN_IDENTITY_SERVICE_TOKEN = source.GUARDIAN_IDENTITY_AUTH_TOKEN
+    env.GUARDIAN_ME_IDENTITY = service(
+      source,
+      "GUARDIAN_IDENTITY_URL",
+      "http://127.0.0.1:4314"
+    )
+  } else if (identityLookup) {
     // The ME ID lookup runs in-process, so its token only has to satisfy the
     // shape check that the hosted caller applies.
     const token = randomBytes(32).toString("base64url")

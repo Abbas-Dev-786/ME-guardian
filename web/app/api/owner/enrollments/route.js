@@ -1,17 +1,15 @@
 import "server-only"
-import { createHash } from "node:crypto"
-import {
-  createPublicClient,
-  decodeEventLog,
-  decodeFunctionData,
-  getAddress,
-  http,
-} from "viem"
+import { decodeEventLog, decodeFunctionData, getAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
-import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { claimDigest } from "@/shared/typed-data.mjs"
-import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
+import {
+  AccessError,
+  accessResponse,
+  authorizeVaultAccess,
+  requestedVault,
+  requireOrigin,
+} from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 
 export const runtime = "nodejs"
@@ -23,67 +21,19 @@ export async function GET(request) {
     const config = loadConfig()
     const state = await openOwnerState()
     db = state.db
-    const cookie = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-    if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    const session = await db
-      .prepare(
-        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-      )
-      .get(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
-    if (
-      !session ||
-      !state.env.GUARDIAN_EXPECTED_OWNER ||
-      getAddress(session.address) !==
-        getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
-    )
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    const owner = getAddress(session.address)
+    requireOrigin(request, config, { write: false })
     const transactionHash = new URL(request.url).searchParams.get("txHash")
     if (!/^0x[0-9a-f]{64}$/i.test(transactionHash || ""))
       return Response.json(
         { error: "A transaction hash is required" },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       )
-    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
-    const manifest = state.env.GUARDIAN_DEPLOYMENT_JSON
-    if (!manifest) throw new Error("Deployment configuration is unavailable")
-    const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 15000,
-        retryCount: 1,
-      }),
+    const { owner, deployment, client } = await authorizeVaultAccess({
+      request,
+      state,
+      config,
+      vault: requestedVault(request),
     })
-    if ((await client.getChainId()) !== config.chainId)
-      throw new Error("Configured chain mismatch")
-    if (
-      getAddress(
-        await client.readContract({
-          address: deployment.vault,
-          abi: vaultAbi,
-          functionName: "owner",
-        })
-      ) !== owner
-    )
-      return Response.json(
-        { error: "Current vault owner authorization required" },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
-      )
     let transaction
     let receipt
     try {
@@ -202,7 +152,8 @@ export async function GET(request) {
       },
       { headers: { "Cache-Control": "no-store, private" } }
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError) return accessResponse(error)
     return Response.json(
       {
         status: "unavailable",

@@ -1,16 +1,15 @@
 import "server-only"
-import { createHash } from "node:crypto"
-import {
-  createPublicClient,
-  decodeEventLog,
-  decodeFunctionData,
-  getAddress,
-  http,
-} from "viem"
+import { decodeEventLog, decodeFunctionData, getAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
-import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
-import { deploymentFromEnvironment } from "@/server/verification/deployment.mjs"
+import {
+  AccessError,
+  accessResponse,
+  authorizeVaultAccess,
+  requestedVault,
+  sessionWallet,
+} from "@/server/vaults/access.mjs"
+import { selectAgent } from "@/server/vaults/agents.mjs"
 import { openOwnerState, saveOwnerAgentId } from "@/server/owner-state.mjs"
 import { assertActiveOwnerMandate } from "@/server/owner-mandate-activation.mjs"
 
@@ -31,25 +30,7 @@ export async function POST(request) {
       )
     const state = await openOwnerState()
     db = state.db
-    const cookie = request.headers
-      .get("cookie")
-      ?.match(/(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/)
-    if (!cookie || request.headers.get("host") !== new URL(config.origin).host)
-      return Response.json(
-        { error: "Owner session required" },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      )
-    const session = await db
-      .prepare(
-        "SELECT address FROM owner_sessions WHERE token_hash=? AND expires_at>?"
-      )
-      .get(createHash("sha256").update(cookie[1]).digest("hex"), Date.now())
-    if (
-      !session ||
-      !state.env.GUARDIAN_EXPECTED_OWNER ||
-      getAddress(session.address) !==
-        getAddress(state.env.GUARDIAN_EXPECTED_OWNER)
-    )
+    if (!(await sessionWallet(request, state.env.GUARDIAN_IDENTITY_DB)))
       return Response.json(
         { error: "Owner session required" },
         { status: 401, headers: { "Cache-Control": "no-store" } }
@@ -63,36 +44,12 @@ export async function POST(request) {
         { error: "Confirmed enrollment transaction and agent ID are required" },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       )
-    const owner = getAddress(session.address)
-    // Local runs read the manifest into GUARDIAN_DEPLOYMENT_JSON (runtime-env.mjs).
-    const manifest = state.env.GUARDIAN_DEPLOYMENT_JSON
-    if (!manifest) throw new Error("Deployment configuration is unavailable")
-    const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 15000,
-        retryCount: 1,
-      }),
+    const { owner, deployment, client, tenant } = await authorizeVaultAccess({
+      request,
+      state,
+      config,
+      vault: requestedVault(request, body.vault),
     })
-    if (
-      getAddress(
-        await client.readContract({
-          address: deployment.vault,
-          abi: vaultAbi,
-          functionName: "owner",
-        })
-      ) !== owner
-    )
-      return Response.json(
-        { error: "Current vault owner authorization required" },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
-      )
     const hash = body.transactionHash
     const [transaction, receipt] = await Promise.all([
       client.getTransaction({ hash }),
@@ -179,12 +136,25 @@ export async function POST(request) {
     })
     if (currentBlock.hash !== latestBlock.hash)
       throw new Error("Chain reorganized during mandate activation")
-    await saveOwnerAgentId(state, owner, agentId)
+    await selectAgent(
+      state.env.GUARDIAN_IDENTITY_DB,
+      config.chainId,
+      deployment.vault,
+      {
+        agentId: agentId.toString(),
+        signer: getAddress(signer),
+        enrolledBlock: Number(receipt.blockNumber),
+      }
+    )
+    // The legacy vault keeps the owner-wide setting for code that still reads it.
+    if (tenant.source === "legacy")
+      await saveOwnerAgentId(state, owner, agentId)
     return Response.json(
       { activeAgentId: agentId.toString() },
       { headers: { "Cache-Control": "no-store, private" } }
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof AccessError) return accessResponse(error)
     return Response.json(
       {
         error:

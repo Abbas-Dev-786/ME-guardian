@@ -5,7 +5,7 @@ import { createCloudflareIdentityHandlers } from "../web/server/identity/cloudfl
 import { openTestD1 } from "./helpers/d1.mjs";
 
 test("Cloudflare owner session enforces origin, signature, replay and private evidence", async (t) => {
-  const { db } = await openTestD1(t, { only: ["0001_identity.sql"] });
+  const { db } = await openTestD1(t, { only: ["0001_identity.sql", "0016_tenant_limits.sql"] });
   const owner = privateKeyToAccount(`0x${"03".repeat(32)}`);
   const origin = "https://guardian.example";
   const handlers = createCloudflareIdentityHandlers(db, {
