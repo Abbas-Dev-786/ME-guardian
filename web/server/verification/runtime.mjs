@@ -43,7 +43,10 @@ export async function configuredMandateId() {
 // Resolves a vault named by the caller against the platform manifest and the
 // factory that created it. Anything else is refused.
 async function tenantDeployment(client, config, root, base, vault) {
+  // Hosted values come from the Worker bindings; local runs fall back to the file.
+  const env = await runtimeEnv().catch(() => ({}))
   const text =
+    env.GUARDIAN_PLATFORM_JSON ||
     process.env.GUARDIAN_PLATFORM_JSON ||
     (await readFile(
       join(root, "deployments", `platform-${config.profile}.json`),

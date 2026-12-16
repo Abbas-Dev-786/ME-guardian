@@ -24,6 +24,8 @@ export async function GET(request, context) {
         { error: "Vault is not recognised by this platform" },
         { status: 404, headers: { "Cache-Control": "no-store" } }
       )
+    // Only the error class is logged: no addresses, IDs or values.
+    console.error("Mandate lookup failed:", error?.name || "unknown")
     return Response.json(
       { error: "Mandate data unavailable" },
       { status: 503, headers: { "Cache-Control": "no-store" } }
