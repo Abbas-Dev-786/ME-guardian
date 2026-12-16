@@ -64,6 +64,7 @@ export async function handleAgentPaymentRequest({
   try {
     message = agentRequestMessage({
       ...proposal,
+      chainId: config.chainId,
       vault: input.vault,
       issuedAt: input.issuedAt,
     })
@@ -71,6 +72,20 @@ export async function handleAgentPaymentRequest({
     throw new AgentRequestRejected("Invalid agent payment request")
   }
   const signer = await verifySigner(message, input.signature)
+
+  // Refuse a key that is not the vault's selected agent using stored records
+  // only, before any chain read. The chain is checked afterwards.
+  const db = env.GUARDIAN_IDENTITY_DB
+  const stored = await selectedAgent(
+    db,
+    config.chainId,
+    getAddress(input.vault)
+  )
+  if (!stored || stored.signer !== signer)
+    throw new AgentRequestRejected(
+      "This key is not the vault's selected active agent",
+      403
+    )
 
   if ((await client.getChainId()) !== config.chainId)
     throw new Error("Configured RPC chain mismatch")
@@ -100,7 +115,6 @@ export async function handleAgentPaymentRequest({
     tenant,
     platform,
   }
-  const db = env.GUARDIAN_IDENTITY_DB
   const selected = await selectedAgent(db, config.chainId, tenant.vault)
   const { mandates } = await mandatesForAccess(db, config, access)
   const active = activeOf(mandates)

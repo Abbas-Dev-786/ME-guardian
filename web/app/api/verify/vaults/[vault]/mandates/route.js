@@ -6,8 +6,7 @@ export const dynamic = "force-dynamic"
 export async function GET(request, { params }) {
   try {
     const { vault } = await params
-    const client = request.headers.get("cf-connecting-ip") || "local"
-    return Response.json(await publicVaultMandates(vault, client), {
+    return Response.json(await publicVaultMandates(vault, request), {
       headers: { "Cache-Control": "no-store" },
     })
   } catch (error) {

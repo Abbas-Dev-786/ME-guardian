@@ -75,7 +75,9 @@ export function openD1JobStore(binding) {
   }
 
   return {
-    async create({ owner, chainId, vault, operationId, input }) {
+    // `limits` caps new jobs per owner and for everyone per UTC day. The caps
+    // and the insert are one statement, so parallel requests cannot pass them.
+    async create({ owner, chainId, vault, operationId, input, limits = null }) {
       if (
         !Number.isSafeInteger(chainId) ||
         chainId < 1 ||
@@ -92,10 +94,15 @@ export function openD1JobStore(binding) {
       const now = Date.now()
       // D1 has no interactive transactions. The unique key makes concurrent
       // inserts converge on one row; every caller then reads that row.
+      const dayStart = new Date(now)
+      dayStart.setUTCHours(0, 0, 0, 0)
       await run(
         `INSERT INTO payment_jobs
           (job_id,owner_address,chain_id,vault_address,operation_id,input_hash,status,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,'queued',?,?)
+          SELECT ?,?,?,?,?,?,'queued',?,?
+          WHERE ? OR (
+            (SELECT COUNT(*) FROM payment_jobs WHERE owner_address=? AND created_at>=?) < ?
+            AND (SELECT COUNT(*) FROM payment_jobs WHERE created_at>=?) < ?)
           ON CONFLICT(owner_address,chain_id,vault_address,operation_id) DO NOTHING`,
         randomUUID(),
         normalizedOwner,
@@ -104,7 +111,13 @@ export function openD1JobStore(binding) {
         operationId,
         inputHash,
         now,
-        now
+        now,
+        limits ? 0 : 1,
+        normalizedOwner,
+        dayStart.getTime(),
+        limits?.owner ?? 0,
+        dayStart.getTime(),
+        limits?.global ?? 0
       )
       const row = await first(
         `SELECT * FROM payment_jobs WHERE owner_address=? AND chain_id=?
@@ -114,7 +127,12 @@ export function openD1JobStore(binding) {
         normalizedVault,
         operationId
       )
-      if (!row) throw new Error("Payment job was not persisted")
+      if (!row)
+        throw limits
+          ? Object.assign(new Error("Daily model job limit reached"), {
+              statusCode: 429,
+            })
+          : new Error("Payment job was not persisted")
       if (row.input_hash !== inputHash)
         throw Object.assign(new Error("Operation ID input conflict"), {
           code: "IDEMPOTENCY_CONFLICT",
@@ -122,15 +140,6 @@ export function openD1JobStore(binding) {
       return view(row)
     },
     get,
-    // Jobs this owner created since `since` (ms), across all vaults.
-    async countSince(owner, since) {
-      const row = await first(
-        "SELECT count(*) AS n FROM payment_jobs WHERE owner_address=? AND created_at>=?",
-        getAddress(owner).toLowerCase(),
-        since
-      )
-      return Number(row?.n || 0)
-    },
     // Read-only lookup by idempotency key. Never creates a row.
     async find({ owner, chainId, vault, operationId }) {
       const row = await first(

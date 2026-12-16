@@ -695,6 +695,7 @@ test(
     });
     const viaAgent = await requestPayment({
       baseUrl: origin,
+      chainId: 31337,
       vault: B.vault,
       account: B.agent,
       proposal: agentProposal("0.00000000000001"),
@@ -708,6 +709,7 @@ test(
     await assert.rejects(
       requestPayment({
         baseUrl: origin,
+        chainId: 31337,
         vault: B.vault,
         account: A.agent,
         proposal: agentProposal("0.00000000000001"),
@@ -719,6 +721,7 @@ test(
     await assert.rejects(
       requestPayment({
         baseUrl: origin,
+        chainId: 31337,
         vault: B.vault,
         account: B.agent,
         proposal: agentProposal("0.00000000000001"),
@@ -733,6 +736,7 @@ test(
     const tamperedSig = await B.agent.signMessage({
       message: agentRequestMessage({
         ...tampered,
+        chainId: 31337,
         vault: B.vault,
         issuedAt: tamperedAt,
       }),

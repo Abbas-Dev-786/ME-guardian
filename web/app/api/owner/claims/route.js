@@ -12,7 +12,7 @@ import {
 } from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 import { claimThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
-import { consumeWalletBudget } from "@/server/identity/lookup-budget.mjs"
+import { consumeMeLookup } from "@/server/identity/lookup-budget.mjs"
 import { mandatesForAccess } from "@/server/payments/cloudflare-owner-route.mjs"
 import {
   MandateConflict,
@@ -121,7 +121,7 @@ export async function POST(request) {
     )
     // Each claim runs an ME ID lookup, which can cost money. Charge this
     // wallet's own budget so one tenant cannot use up the shared limit.
-    if (!(await consumeWalletBudget(opened.env.GUARDIAN_IDENTITY_DB, owner)))
+    if (!(await consumeMeLookup(opened.env.GUARDIAN_IDENTITY_DB, owner)))
       return Response.json(
         { error: "Too many identity checks. Try again in a minute." },
         { status: 429, headers: { "Cache-Control": "no-store" } }

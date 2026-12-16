@@ -36,9 +36,12 @@ export async function runIdentityRetention({
       "DELETE FROM identity_requests WHERE requested_at < ?",
       now - 3_600_000
     ),
+    // Minute windows after one hour; daily windows (keys with "-day:") after
+    // two days, so a daily cap is never reset early.
     budgetWindows: await changes(
-      "DELETE FROM identity_lookup_budget WHERE window_start < ?",
-      now - 3_600_000
+      "DELETE FROM identity_lookup_budget WHERE (window_start < ? AND wallet_address NOT LIKE '%-day:%') OR window_start < ?",
+      now - 3_600_000,
+      now - 2 * DAY
     ),
     // Rule: keep private ME ID evidence while a mandate enrolled with it is
     // unexpired, plus 30 days. A claim is valid for 1 hour after the check and

@@ -36,7 +36,9 @@ async function post(fetcher, url, body) {
   })
   const result = await response.json().catch(() => ({}))
   if (!response.ok) {
-    const error = new Error(result.error || `Guardian returned ${response.status}`)
+    const error = new Error(
+      result.error || `Guardian returned ${response.status}`
+    )
     error.status = response.status
     error.details = result
     throw error
@@ -49,19 +51,24 @@ export async function requestPayment({
   vault,
   account,
   proposal,
+  chainId = 400,
   fetcher = fetch,
   now = () => Math.floor(Date.now() / 1000),
 }) {
   const issuedAt = now()
   const signature = await account.signMessage({
-    message: agentRequestMessage({ ...proposal, vault, issuedAt }),
+    message: agentRequestMessage({ ...proposal, chainId, vault, issuedAt }),
   })
-  const prepared = await post(fetcher, `${baseUrl}/api/agent/payment-requests`, {
-    vault,
-    ...proposal,
-    issuedAt,
-    signature,
-  })
+  const prepared = await post(
+    fetcher,
+    `${baseUrl}/api/agent/payment-requests`,
+    {
+      vault,
+      ...proposal,
+      issuedAt,
+      signature,
+    }
+  )
   // A retried request that was already signed or paid returns its status.
   if (prepared.body.status !== "awaiting-agent-signature") return prepared.body
   const { typedData } = prepared.body

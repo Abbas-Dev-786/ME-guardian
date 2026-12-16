@@ -1,5 +1,5 @@
 import "server-only"
-import { createHash } from "node:crypto"
+import { clientBudgetKey } from "@/server/client-key.mjs"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import { runtimeEnv } from "@/server/runtime-env.mjs"
 import { consumeBudget } from "@/server/identity/lookup-budget.mjs"
@@ -30,11 +30,10 @@ export async function POST(request) {
       return json({ error: "Invalid JSON" }, 400)
     }
     const env = await runtimeEnv()
-    const ip = request.headers.get("cf-connecting-ip") || "local"
     if (
       !(await consumeBudget(
         env.GUARDIAN_IDENTITY_DB,
-        `agent-ip:${createHash("sha256").update(ip).digest("hex")}`,
+        clientBudgetKey(request, "agent-ip"),
         Date.now(),
         30
       ))

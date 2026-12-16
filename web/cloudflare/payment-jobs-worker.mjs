@@ -16,16 +16,31 @@ export function jobsWorkerContext(env) {
   if (!Number.isSafeInteger(chainId) || !env.GUARDIAN_JOBS_DB)
     throw new Error("Jobs worker configuration is incomplete")
   const modelJobsPerDay = Number(env.GUARDIAN_MODEL_JOBS_PER_UTC_DAY || 20)
-  if (!Number.isSafeInteger(modelJobsPerDay) || modelJobsPerDay < 1)
+  const modelJobsGlobalPerDay = Number(
+    env.GUARDIAN_MODEL_JOBS_GLOBAL_PER_UTC_DAY || 500
+  )
+  if (
+    !Number.isSafeInteger(modelJobsPerDay) ||
+    modelJobsPerDay < 1 ||
+    !Number.isSafeInteger(modelJobsGlobalPerDay) ||
+    modelJobsGlobalPerDay < 1
+  )
     throw new Error("Jobs worker configuration is incomplete")
   // Without a pinned owner this Worker serves every tenant, scoped per request.
   if (!env.GUARDIAN_EXPECTED_OWNER)
-    return { chainId, expectedOwner: null, deployment: null, modelJobsPerDay }
+    return {
+      chainId,
+      expectedOwner: null,
+      deployment: null,
+      modelJobsPerDay,
+      modelJobsGlobalPerDay,
+    }
   if (!env.GUARDIAN_DEPLOYMENT_JSON)
     throw new Error("Jobs worker configuration is incomplete")
   return {
     chainId,
     modelJobsPerDay,
+    modelJobsGlobalPerDay,
     expectedOwner: env.GUARDIAN_EXPECTED_OWNER,
     deployment: deploymentFromEnvironment(
       env.GUARDIAN_DEPLOYMENT_JSON,

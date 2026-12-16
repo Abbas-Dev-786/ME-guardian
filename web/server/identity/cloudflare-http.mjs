@@ -2,7 +2,12 @@ import { createHash, randomBytes } from "node:crypto"
 import { getAddress } from "viem"
 import { createCloudflareChallengeStore } from "./cloudflare-challenge-store.mjs"
 import { createCloudflareChallenges } from "./cloudflare-challenges.mjs"
-import { consumeWalletBudget } from "./lookup-budget.mjs"
+import {
+  consumeBudget,
+  consumeMeLookup,
+  consumeWalletBudget,
+} from "./lookup-budget.mjs"
+import { clientBudgetKey } from "../client-key.mjs"
 
 export function createCloudflareIdentityHandlers(
   db,
@@ -12,12 +17,25 @@ export function createCloudflareIdentityHandlers(
     createCloudflareChallengeStore(db),
     { origin, chainId, now }
   )
-  async function body(request, wallet) {
+  // `global` applies the platform-wide bucket. Signing in (`session`) skips
+  // it, so a flood of challenge requests cannot lock everyone out; every
+  // request is first limited per client network.
+  async function body(request, wallet, { global = true } = {}) {
     if (request.headers.get("origin") !== origin)
       throw new Error("Invalid origin")
-    if (wallet && !(await consumeWalletBudget(db, wallet, now())))
+    if (
+      !(await consumeBudget(
+        db,
+        clientBudgetKey(request, "identity-ip"),
+        now(),
+        20
+      ))
+    )
+      throw new Error("Rate limited")
+    if (wallet && !(await consumeMeLookup(db, wallet, now())))
       throw new Error("Rate limited")
     const timestamp = now()
+    if (!global) return readBody(request)
     await db
       .prepare("DELETE FROM identity_requests WHERE requested_at <= ?")
       .bind(timestamp - 60_000)
@@ -29,6 +47,9 @@ export function createCloudflareIdentityHandlers(
       .bind(timestamp, timestamp - 60_000)
       .run()
     if (result.meta.changes !== 1) throw new Error("Rate limited")
+    return readBody(request)
+  }
+  async function readBody(request) {
     if (!request.body) throw new Error("Missing request body")
     const reader = request.body.getReader()
     const parts = []
@@ -67,7 +88,7 @@ export function createCloudflareIdentityHandlers(
     },
     async session(request) {
       try {
-        const input = await body(request)
+        const input = await body(request, null, { global: false })
         if (
           typeof input.challengeId !== "string" ||
           !/^0x[0-9a-fA-F]{130}$/.test(input.signature)

@@ -59,6 +59,7 @@ Or from a shell: `AGENT_KEY=0x… node web/scripts/agent-pay.mjs --url … --vau
 
 ```
 Guardian agent payment request
+chainId: <400 on the ME testnet>
 vault: <checksummed vault>
 operationId: <lower-case uuid>
 payeeId: <lower-case 0x…>
@@ -98,7 +99,7 @@ before it signs.
 | `403` | This key is not the vault's selected active agent. |
 | `404` | Unknown vault, or no payment waiting for this request hash. |
 | `409` | More than one active mandate, a used signature, or an expired intent. |
-| `429` | Rate limit (30 requests a minute per client) or the vault's daily limit. |
+| `429` | Rate limit (30 requests a minute per client network) or the vault's daily limit. |
 | `503` | Payments are paused by the operator, or a service is unavailable. Retry later with the same `operationId`. |
 
 ## If the agent key is lost or exposed
