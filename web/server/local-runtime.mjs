@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { createGatewayD1 } from "./d1/gateway-client.mjs"
 
 // Local stand-in for the Cloudflare bindings the hosted code expects. The app
@@ -27,6 +27,15 @@ export function loopbackService(baseUrl) {
       })
     },
   }
+}
+
+// Constant-time comparison of two secret strings of any length.
+function sameSecret(candidate, expected) {
+  const digest = (value) => createHash("sha256").update(String(value)).digest()
+  return (
+    typeof candidate === "string" &&
+    timingSafeEqual(digest(candidate), digest(expected))
+  )
 }
 
 function service(source, urlName, defaultUrl) {
@@ -71,7 +80,9 @@ export function createLocalRuntimeEnv(
     env.GUARDIAN_IDENTITY_SERVICE_TOKEN = token
     env.GUARDIAN_ME_IDENTITY = {
       async fetch(request) {
-        if (request.headers.get("authorization") !== `Bearer ${token}`)
+        if (
+          !sameSecret(request.headers.get("authorization"), `Bearer ${token}`)
+        )
           return Response.json({ error: "Unauthorized" }, { status: 401 })
         return Response.json(await identityLookup(await request.json()))
       },

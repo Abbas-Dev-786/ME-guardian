@@ -3,6 +3,12 @@
   "name": "guardian-phase3-identity",
   "main": "identity-worker.mjs",
   "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "ME_HUB_REST_URL": "https://beta-hub-1317.explorer-testnet.me",

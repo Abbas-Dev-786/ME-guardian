@@ -3,6 +3,12 @@
   "name": "guardian-arena-payment-signer",
   "main": "arena-payment-signer-worker.mjs",
   "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
   "compatibility_flags": [
     "nodejs_compat"
   ],

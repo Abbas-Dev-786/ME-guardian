@@ -1,0 +1,142 @@
+# Phase 0 decision records
+
+Status key: **Decided** means you approved it (recorded in
+`docs/multi-user-platform-plan.md`). All values that were Proposed here were
+approved on 2026-12-15.
+
+## D1. Vault creation: permissionless factory, caller is owner (Decided)
+
+`GuardianVaultFactory.createVault` sets `owner = msg.sender` and takes no
+owner parameter, so nobody can create or announce a vault for someone else.
+
+Measured with a probe factory on Anvil (`docs/phase0/probes/FactoryMeasure.t.sol`):
+
+| Measure | Value |
+| --- | --- |
+| Factory runtime size | 1,646 bytes (22,930 under the 24,576 limit) |
+| Factory deployment | about 452,000 gas |
+| Vault creation through the factory | about 4.78M gas, including 24,019 bytes of creation code as calldata |
+| Vault creation code | 24,019 bytes (1,133 under the initcode limit) |
+
+The probe also confirmed:
+
+- The vault owner is the caller.
+- Two owners using the same salt get different vaults.
+- Their runtime code hashes differ.
+- Tampered creation code is rejected.
+- One owner cannot reuse a salt.
+
+At chain 400's current 7 wei gas price, creating a vault costs about 3.3e-11 MEC.
+
+## D2. Agent signing: user-managed external signers (Decided)
+
+Guardian holds no user agent keys. The existing hosted signer key stays for the
+legacy owner until the migration in `06-first-tenant-migration.md`.
+
+## D3. One active mandate per vault, enforced by the app (Decided)
+
+The contracts allow more than one active mandate. The app lists all of them
+from `AgentRegistered` logs filtered by the indexed `vault` topic (see D7) and
+refuses app-managed signing while more than one is active.
+
+## D4. Relayer: one shared address with bounded blocking (Decided)
+
+Measured on chain 400 at block 5,863,584:
+
+| Measure | Value |
+| --- | --- |
+| Average block time over 1,000 blocks | 4.92 s |
+| Base fee | 7 wei |
+| Priority fee | 0 |
+| `eth_gasPrice` | 7 wei |
+| `eth_feeHistory` | supported |
+| `txpool_*` | not available |
+
+Without `txpool_*`, a stuck transaction can only be detected by polling the
+nonce and the transaction. Live evidence gives these gas costs:
+
+| Transaction | Gas |
+| --- | --- |
+| Executed `requestPayment` | 73,679 to 74,074 |
+| Held payment | about 115,000 |
+| Largest relayed call seen | 171,281 |
+
+**Approved parameters:**
+
+| Parameter | Value | Why |
+| --- | --- | --- |
+| Gas limit per relayed transaction | 300,000 | 1.75 times the largest relayed call observed |
+| Max fee per gas | 10,000 wei | Same as the existing arena setting; about 1,400 times the current price |
+| Max cost per transaction | 3,000,000,000 wei | Gas limit times max fee |
+| Per-tenant daily gas budget | 30,000,000,000 wei | The existing 10 operations a day times the max cost |
+| Global daily gas budget | 1,000,000,000,000 wei | Covers about 33 tenants at full use; raise it deliberately |
+| Stuck-transaction timeout | Intent deadline plus 120 s (720 s, about 146 blocks) | See below |
+
+The timeout works because the signer only signs intents that expire within
+600 s (`cloudflare-signer.mjs`), and after expiry the vault can only deny that
+intent. So once the deadline plus a grace period has passed, the relayer
+replaces the stuck nonce with a zero-value self-send at a 25% higher fee.
+Nothing that could still execute is lost, and the reconciler already
+recognizes self-send cancellations (`tests/reconcile-submission.test.mjs`).
+This bounds how long one tenant can block others to about 12 minutes.
+
+## D5. Bytecode verification: trust the factory (Decided)
+
+The manifest pins the factory address, the factory runtime hash and the vault
+creation-code hash (`keccak256` of the 24,019 bytes). The app accepts a vault
+only if all of these hold:
+
+- the vault's `VaultCreated` event came from the pinned factory;
+- `owner()` and `supportedAsset()` match the event;
+- `passportRegistry()` is in an approved registry set.
+
+The legacy vault keeps its exact `runtimeHash` check.
+
+## D6. Registries: new set, 2-of-3 Safe admin (Decided; multisig work on hold since 2026-12-15)
+
+The new `IdentityAttestationRegistry` takes a Safe v1.4.1 2-of-3 as its
+immutable `admin`. Its three owners are independent project operators. None of
+them is a tenant, the issuer signer, or a relayer key holder.
+
+Chain 400 has no Safe deployment, so Guardian deploys Safe itself and verifies
+it against Safe's published runtime code hashes. Anvil confirmed this works,
+see `05-admin-multisig.md`. If that cannot be done and verified on chain 400,
+the multi-tenant launch is deferred.
+
+## D7. Chain and asset: chain 400, native MEC, test funds (Decided)
+
+Log scans must use windows of at most 10,000 blocks; the RPC rejects anything
+larger. Keep a stored cursor and re-read the last `CONFIRMATIONS` blocks after
+a restart, to cover reorganizations.
+
+## D8. Remote D1 access through Wrangler (Decided)
+
+Cloudflare offers only two D1 permission groups, **D1 Read** and **D1 Edit**.
+Both are scoped to the whole account; a token cannot be limited to one
+database. This comes from [community reports and the permission
+reference](https://community.cloudflare.com/t/minimum-permission-for-d1-sql-export-http-401-with-d1-read-and-per-database-scope/966876)
+and is not stated on an official page, so confirm it in the dashboard first.
+Content was rephrased for compliance with licensing restrictions.
+
+**Approved:**
+
+- Put staging and production in separate Cloudflare accounts. The account is
+  then the only real isolation boundary for a D1 token.
+- Give each operator a D1 Read token for routine inspection.
+- Issue a short-lived D1 Edit token only for a migration window, and revoke it
+  afterwards.
+- Record the token creation and revocation in the change log for that
+  migration.
+
+## D9. Workers observability (Decided)
+
+Logs and traces are enabled on the app Worker and the seven deployable private Workers:
+
+- `observability.enabled: true`;
+- logs at a sampling rate of 1;
+- traces at a sampling rate of 0.01, following the Cloudflare `workers-best-practices` skill;
+- `redact_query_string: true`, so request URLs never put identifiers into logs.
+
+The local-only `operator-wrangler.jsonc` is excluded. All seven private Worker configs pass `wrangler deploy --dry-run`. The settings take effect on the next deploy.
+
+Workers must never log secrets, tokens or private evidence. The existing logging prints only phase names and fixed causes.
