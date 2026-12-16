@@ -6,6 +6,7 @@ import { readMandate } from "./mandate.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 import { runtimeEnv } from "../runtime-env.mjs"
 import {
+  deploymentForTenant,
   parsePlatformManifest,
   verifyTenantVault,
 } from "../vaults/platform.mjs"

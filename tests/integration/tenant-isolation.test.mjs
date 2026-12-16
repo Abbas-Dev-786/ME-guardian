@@ -37,6 +37,8 @@ import { openTestD1 } from "../helpers/d1.mjs";
 register("../helpers/alias-hooks.mjs", import.meta.url);
 const { resolveDecisionDeployment } =
   await import("../../web/server/verification/receipt.mjs");
+const { verifiedMandate } =
+  await import("../../web/server/verification/runtime.mjs");
 
 const origin = "https://guardian.example";
 const issuerKey = `0x${"09".repeat(32)}`;
@@ -433,6 +435,36 @@ test(
       ),
       RejectedVault,
     );
+    // The public verifier endpoint path: ?vault= resolves the factory vault and
+    // returns the mandate with its owner and vault.
+    const saved = { ...process.env };
+    Object.assign(process.env, {
+      GUARDIAN_PROFILE: "local",
+      EVM_RPC_URL: anvil.url,
+      EXPECTED_EVM_CHAIN_ID: "31337",
+      GUARDIAN_ORIGIN: origin,
+      ME_ID_NETWORK: "testnet",
+      ME_ID_LAYER: "hub",
+      CONFIRMATIONS: "1",
+      GUARDIAN_PLATFORM_JSON: JSON.stringify(set.manifest),
+      GUARDIAN_DEPLOYMENT_JSON: JSON.stringify({
+        chainId: 31337,
+        identityRegistry: set.identity,
+        passportRegistry: set.passport,
+        vault: bobVault,
+      }),
+    });
+    try {
+      const verified = await verifiedMandate(1n, aliceVault);
+      assert.equal(verified.vault, aliceVault);
+      assert.equal(verified.owner, alice.address);
+      await assert.rejects(verifiedMandate(1n, direct), RejectedVault);
+    } finally {
+      for (const key of Object.keys(process.env))
+        if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+
     // A pending hash resolves to nothing yet.
     assert.equal(
       await resolveDecisionDeployment(
