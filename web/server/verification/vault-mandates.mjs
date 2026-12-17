@@ -76,18 +76,21 @@ export async function publicVaultMandates(vaultInput, request = null) {
     maxMandates: 50,
   })
   const active = activeOf(mandates)
+  const selected = mandates.find((m) => m.selected)
   return {
     chainId: config.chainId,
     vault: tenant.vault,
     owner: tenant.owner,
     source: tenant.source,
-    // Which agent the owner selected in the app is private.
+    // Every mandate on chain, and which one Guardian acts through
+    // (selectedByGuardian). Agent IDs and signers are public chain data; the
+    // owner's names for agents stay private.
     mandates: mandates.map((m) => {
-      const { selected, label, ...rest } = m
-      void selected
+      const { selected: isSelected, label, ...rest } = m
       void label
-      return rest
+      return { ...rest, selectedByGuardian: isSelected === true }
     }),
+    selectedAgentId: selected?.agentId ?? null,
     activeCount: active.length,
     multipleActive: active.length > 1,
     // While false, older enrollments are still being indexed: ask again.

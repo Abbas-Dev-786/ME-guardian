@@ -1,0 +1,91 @@
+{
+  "checkedAt": "2026-12-17T08:18:40.718Z",
+  "deployment": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "chainId": 400,
+  "vaults": {
+    "a": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+    "b": "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671"
+  },
+  "checks": [
+    {
+      "name": "vault B's agent pays normally",
+      "pass": true,
+      "status": "confirmed-executed",
+      "transactionHash": "0x48541861e4f63100e164cb334c9a9e255394eace33e14946b2fa4aec1130a8d3"
+    },
+    {
+      "name": "owner B freezes vault B",
+      "pass": true,
+      "transactionHash": "0xbc5cb2a4cb7cf8b75b7700a1c347f6f3106f2ec247461a6a44309e7ec4ad334a"
+    },
+    {
+      "name": "a payment from the frozen vault is refused or denied, and no funds move",
+      "pass": true,
+      "status": 400,
+      "code": "invalid_request"
+    },
+    {
+      "name": "vault A pays normally while vault B is frozen",
+      "pass": true,
+      "status": "confirmed-executed",
+      "transactionHash": "0xe5e332443836998bad7a45a8e78fb40c72761ac549e58ed9c01f06abdc143d2c"
+    },
+    {
+      "name": "owner B recovers 0.0001 MEC while frozen",
+      "pass": true,
+      "transactionHash": "0xc6504b2a4ea5192b91ae0c8d4d10fd2fcf6372b39f6ba679d9b2afbaab0defb2",
+      "vaultBefore": "0.0009998",
+      "vaultAfter": "0.0008998",
+      "ownerGainNetOfGas": "0.00009999"
+    },
+    {
+      "name": "after unfreezing, vault B's agent pays again",
+      "pass": true,
+      "unfreeze": "0x8a48dc9932a26be8ababbef1b6942b45be6d346c7132b1574b829524756c4c25",
+      "status": "confirmed-executed",
+      "transactionHash": "0x874c31b60b9ea8577618bd8131e969c7cdb59fd4758008c9a2b70c0560dfa81c"
+    },
+    {
+      "name": "a second active enrollment is refused (one active mandate per vault)",
+      "pass": true,
+      "status": 409,
+      "error": "Agent 2 is active. Replace it (replacesAgentId=2) or revoke it first."
+    },
+    {
+      "name": "replacement enrolls the new key and revokes the old mandate in the same transaction",
+      "pass": true,
+      "transactionHash": "0x92a828d06649ddba1065b6ba75b6cef34fb2b158068a403ce64ad7746c19aa31",
+      "newAgentId": "3",
+      "events": [
+        "AgentRevoked",
+        "AgentRegistered"
+      ]
+    },
+    {
+      "name": "the owner activates the replacement agent",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "the old key and its credential stop working",
+      "pass": true,
+      "refused": 403,
+      "code": "forbidden"
+    },
+    {
+      "name": "the replacement key pays with its own credential",
+      "pass": true,
+      "status": "confirmed-executed",
+      "transactionHash": "0xde190a9e4b0d147a739b03fd65a1702804fb99e089c69498612a70eb8c3f9b8c"
+    },
+    {
+      "name": "no drill credential is left active",
+      "pass": true,
+      "states": [
+        "revoked",
+        "revoked"
+      ]
+    }
+  ],
+  "passed": true
+}
