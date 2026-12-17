@@ -11,6 +11,7 @@ import { EnrollmentConsole } from "./enrollment-console"
 import { PayeeConsole } from "./payee-console"
 import { VaultPicker } from "./vault-picker"
 import { AgentList } from "./agent-list"
+import { OnboardingChecklist } from "./onboarding-checklist"
 import {
   subscribeWalletProviders,
   verifyWalletNetwork,
@@ -272,6 +273,8 @@ export function WalletChallenge({ children }) {
       {verifiedAddress && (
         <VaultPicker
           key={verifiedAddress}
+          wallet={wallet}
+          address={verifiedAddress}
           onSelect={(chosen) =>
             setVaultChoice({ address: verifiedAddress, vault: chosen })
           }
@@ -279,6 +282,7 @@ export function WalletChallenge({ children }) {
       )}
       {verifiedAddress && vault && (
         <>
+          <OnboardingChecklist key={vault} />
           <nav
             aria-label="Go to a workspace section"
             className="flex gap-2 overflow-x-auto pb-1 text-sm font-medium text-[#60796b]"

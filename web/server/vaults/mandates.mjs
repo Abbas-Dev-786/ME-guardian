@@ -111,7 +111,7 @@ export async function vaultMandates({
   // the most recent first.
   const { results } = await db
     .prepare(
-      "SELECT agent_id, signer_address, enrolled_block, selected FROM vault_agents " +
+      "SELECT agent_id, signer_address, enrolled_block, selected, label FROM vault_agents " +
         "WHERE chain_id = ? AND vault_address = ? ORDER BY CAST(agent_id AS INTEGER) DESC LIMIT ?"
     )
     .bind(chainId, vault.toLowerCase(), maxMandates)
@@ -155,6 +155,7 @@ export async function vaultMandates({
       expiresAt: mandate.expiresAt.toString(),
       enrolledBlock: Number(row.enrolled_block),
       selected: row.selected === 1,
+      label: row.label || null,
       revoked: mandate.revoked,
       expired,
       // A mandate enrolled by a previous owner cannot act for the current one.

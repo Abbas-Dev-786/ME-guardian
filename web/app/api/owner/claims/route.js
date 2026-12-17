@@ -12,7 +12,7 @@ import {
 } from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
 import { claimThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
-import { consumeWalletBudget } from "@/server/identity/lookup-budget.mjs"
+import { consumeMeLookup } from "@/server/identity/lookup-budget.mjs"
 import { mandatesForAccess } from "@/server/payments/cloudflare-owner-route.mjs"
 import {
   MandateConflict,
@@ -121,7 +121,7 @@ export async function POST(request) {
     )
     // Each claim runs an ME ID lookup, which can cost money. Charge this
     // wallet's own budget so one tenant cannot use up the shared limit.
-    if (!(await consumeWalletBudget(opened.env.GUARDIAN_IDENTITY_DB, owner)))
+    if (!(await consumeMeLookup(opened.env.GUARDIAN_IDENTITY_DB, owner)))
       return Response.json(
         { error: "Too many identity checks. Try again in a minute." },
         { status: 429, headers: { "Cache-Control": "no-store" } }
@@ -176,7 +176,12 @@ export async function POST(request) {
       owner,
       issuer: issuerAddress,
     })
-    const mandateExpiry = chainNow + 7n * 86400n
+    // The owner chooses how long the mandate lasts: 1 to 30 days, 7 by default.
+    const mandateDays =
+      body?.mandateDays === undefined ? 7 : Number(body.mandateDays)
+    if (!Number.isInteger(mandateDays) || mandateDays < 1 || mandateDays > 30)
+      throw new Error("Mandate length must be 1 to 30 days")
+    const mandateExpiry = chainNow + BigInt(mandateDays) * 86400n
     const args = [
       deployment.vault,
       agentAddress,

@@ -157,6 +157,7 @@ export async function POST(request) {
         agentId: agentId.toString(),
         signer: getAddress(signer),
         enrolledBlock: Number(receipt.blockNumber),
+        label: typeof body.label === "string" ? body.label : null,
       }
     )
     // The legacy vault keeps the owner-wide setting for code that still reads it.

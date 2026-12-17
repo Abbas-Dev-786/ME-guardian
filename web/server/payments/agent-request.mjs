@@ -1,0 +1,140 @@
+import { getAddress, isAddress, recoverMessageAddress } from "viem"
+import { agentRequestMessage } from "../../shared/agent-request.mjs"
+import { d1OwnerDatabase } from "../owner-state.mjs"
+import { createChainClient } from "../vaults/access.mjs"
+import { selectedAgent } from "../vaults/agents.mjs"
+import { activeOf } from "../vaults/mandates.mjs"
+import { deploymentFromEnvironment } from "../verification/deployment.mjs"
+import {
+  RejectedVault,
+  deploymentForTenant,
+  platformFromEnvironment,
+  verifyTenantVault,
+} from "../vaults/platform.mjs"
+import {
+  mandatesForAccess,
+  postCloudflarePayment,
+} from "./cloudflare-owner-route.mjs"
+
+// An external agent asks Guardian to prepare a payment from its vault. The
+// agent proves its key by signing the request; Guardian accepts it only from
+// the vault's selected agent while that is the vault's only active mandate,
+// then runs the same preparation as the owner route (policy, payee, daily
+// cap, gas budget). The response is the exact intent for the agent to sign
+// and return to /api/agent/payment-signatures.
+
+export class AgentRequestRejected extends Error {
+  constructor(message, status = 400) {
+    super(message)
+    this.name = "AgentRequestRejected"
+    this.status = status
+  }
+}
+
+const MAX_SKEW_SECONDS = 300
+
+export async function handleAgentPaymentRequest({
+  env,
+  config,
+  input,
+  client = createChainClient(config),
+  now = () => Math.floor(Date.now() / 1000),
+}) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !isAddress(input.vault || "", { strict: false }) ||
+    !Number.isSafeInteger(input.issuedAt) ||
+    typeof input.signature !== "string" ||
+    !/^0x[0-9a-f]{130}$/i.test(input.signature)
+  )
+    throw new AgentRequestRejected("Invalid agent payment request")
+  if (Math.abs(now() - input.issuedAt) > MAX_SKEW_SECONDS)
+    throw new AgentRequestRejected(
+      "issuedAt must be within 5 minutes of the current time"
+    )
+  const proposal = {
+    operationId: input.operationId,
+    payeeId: input.payeeId,
+    proposedRecipient: input.proposedRecipient,
+    amount: input.amount,
+    purpose: input.purpose,
+  }
+  let message
+  try {
+    message = agentRequestMessage({
+      ...proposal,
+      chainId: config.chainId,
+      vault: input.vault,
+      issuedAt: input.issuedAt,
+    })
+  } catch {
+    throw new AgentRequestRejected("Invalid agent payment request")
+  }
+  const signer = await verifySigner(message, input.signature)
+
+  // Refuse a key that is not the vault's selected agent using stored records
+  // only, before any chain read. The chain is checked afterwards.
+  const db = env.GUARDIAN_IDENTITY_DB
+  const stored = await selectedAgent(
+    db,
+    config.chainId,
+    getAddress(input.vault)
+  )
+  if (!stored || stored.signer !== signer)
+    throw new AgentRequestRejected(
+      "This key is not the vault's selected active agent",
+      403
+    )
+
+  if ((await client.getChainId()) !== config.chainId)
+    throw new Error("Configured RPC chain mismatch")
+  const platform = platformFromEnvironment(env, config.chainId)
+  let tenant
+  try {
+    tenant = await verifyTenantVault(client, platform, getAddress(input.vault))
+  } catch (error) {
+    if (error instanceof RejectedVault)
+      throw new AgentRequestRejected("Vault is not recognised", 404)
+    throw error
+  }
+  // The legacy vault has the hosted signer; external agents use factory vaults.
+  if (tenant.source === "legacy")
+    throw new AgentRequestRejected(
+      "This vault does not take agent requests",
+      403
+    )
+  const legacy = env.GUARDIAN_DEPLOYMENT_JSON
+    ? deploymentFromEnvironment(env.GUARDIAN_DEPLOYMENT_JSON, config.chainId)
+    : null
+  const access = {
+    owner: tenant.owner,
+    vault: tenant.vault,
+    deployment: deploymentForTenant(platform, legacy, tenant),
+    client,
+    tenant,
+    platform,
+  }
+  const selected = await selectedAgent(db, config.chainId, tenant.vault)
+  const { mandates } = await mandatesForAccess(db, config, access)
+  const active = activeOf(mandates)
+  // Do not reveal which agents a vault has to a key that is not one of them.
+  const mine = active.find((m) => m.signer === signer)
+  if (!mine || !selected || selected.agentId !== mine.agentId)
+    throw new AgentRequestRejected(
+      "This key is not the vault's selected active agent",
+      403
+    )
+  return postCloudflarePayment(null, { db: d1OwnerDatabase(db), env }, config, {
+    access,
+    proposal,
+  })
+}
+
+async function verifySigner(message, signature) {
+  try {
+    return getAddress(await recoverMessageAddress({ message, signature }))
+  } catch {
+    throw new AgentRequestRejected("Invalid agent signature", 401)
+  }
+}

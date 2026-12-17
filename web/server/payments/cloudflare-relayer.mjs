@@ -19,6 +19,7 @@ import { paymentOperationContext } from "./cloudflare-worker-context.mjs"
 import { gasLimitsFromEnv, reserveTenantGas } from "./tenant-gas.mjs"
 import { reserveRelayerNonce, persistRaw } from "./cloudflare-relayer-store.mjs"
 import { cancelStuckRelays } from "./relayer-cancel.mjs"
+import { requirePaymentsOpen } from "./platform-control.mjs"
 
 function parseIntent(value) {
   const intent = JSON.parse(value)
@@ -80,6 +81,8 @@ export async function relayPersistedOperation(env, { operationId, owner }) {
   )
     throw new Error("Invalid operation identity")
   const db = env.GUARDIAN_IDENTITY_DB
+  // The stop switch also holds broadcasts already in progress.
+  await requirePaymentsOpen(db)
   try {
     const relayerKey = env.GUARDIAN_RELAYER_PRIVATE_KEY?.trim()
     if (!relayerKey)

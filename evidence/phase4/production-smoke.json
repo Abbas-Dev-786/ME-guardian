@@ -1,0 +1,73 @@
+{
+  "checkedAt": "2026-12-17T05:32:28.824Z",
+  "deployment": "https://guardian-verifier.abbasbhp787.workers.dev",
+  "chainId": 400,
+  "checks": [
+    {
+      "name": "home page responds",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "vault factory route returns the set-1 factory",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "verifier shows legacy agent 3 with its owner",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "verifier refuses a vault no approved factory created",
+      "pass": true,
+      "status": 404
+    },
+    {
+      "name": "verifier shows the staging live payment as executed",
+      "pass": true,
+      "status": "confirmed-executed"
+    },
+    {
+      "name": "owner routes refuse requests without a session",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "test wallet A signs in",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "wallet A lists only its own factory vault",
+      "pass": true,
+      "status": 200,
+      "vaults": [
+        "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a"
+      ]
+    },
+    {
+      "name": "wallet A naming B's vault is refused",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "wallet A sees its one active mandate",
+      "pass": true,
+      "status": 200,
+      "activeCount": 1
+    },
+    {
+      "name": "onboarding checklist responds for wallet A",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "identity Worker signs an enrollment claim (prepared, not sent)",
+      "pass": true,
+      "status": 200,
+      "method": "getMeIdByAddress"
+    }
+  ],
+  "passed": true
+}

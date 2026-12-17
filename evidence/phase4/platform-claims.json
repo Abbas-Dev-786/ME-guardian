@@ -1,0 +1,87 @@
+{
+  "checkedAt": "2026-12-16T16:20:18.608Z",
+  "rpc": "https://beta-hub-8545.explorer-testnet.me",
+  "chainId": 400,
+  "checks": [
+    {
+      "claim": "the RPC serves the manifest's chain",
+      "pass": true,
+      "chainId": 400
+    },
+    {
+      "claim": "the shipped vault creation code matches the repository build",
+      "pass": true
+    },
+    {
+      "claim": "set-1: factory bytecode matches the manifest",
+      "pass": true,
+      "factory": "0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701"
+    },
+    {
+      "claim": "set-1: the factory was deployed at the manifest's deploy block",
+      "pass": true,
+      "deployBlock": 5877635
+    },
+    {
+      "claim": "set-1: factory is bound to the set's passport registry",
+      "pass": true
+    },
+    {
+      "claim": "set-1: factory deploys only the current vault build",
+      "pass": true,
+      "vaultCreationCodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd"
+    },
+    {
+      "claim": "set-1: passport and identity registries point at each other",
+      "pass": true
+    },
+    {
+      "claim": "set-1: registry admin is the recorded single admin key (D6)",
+      "pass": true,
+      "admin": "0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8"
+    },
+    {
+      "claim": "set-1: the claim issuer is registered",
+      "pass": true,
+      "issuer": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0",
+      "epoch": "1"
+    },
+    {
+      "claim": "set-1: admin and issuer are different keys",
+      "pass": true
+    },
+    {
+      "claim": "set-1: the issuer's current epoch is not quarantined",
+      "pass": true
+    },
+    {
+      "claim": "original vault bytecode matches the manifest",
+      "pass": true,
+      "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b"
+    },
+    {
+      "claim": "original vault owner matches the manifest",
+      "pass": true
+    },
+    {
+      "claim": "original vault uses the registries its deployment manifest names",
+      "pass": true
+    },
+    {
+      "claim": "original vault was created in the recorded transaction and block",
+      "pass": true
+    }
+  ],
+  "observed": {
+    "set-1": {
+      "identityRegistryRuntimeHash": "0x69fec27c0465ddc685352e986ee48785ad19ed7878235203f1c2b8aec1efff80",
+      "passportRegistryRuntimeHash": "0x5bfe744e90d2235e035938f54d43f94a2ec2e0c270dcab131dbd84f0b9483dc5"
+    }
+  },
+  "notChecked": [
+    "The registries' runtime code is recorded under `observed`, not compared with a pinned value: the manifest does not pin it.",
+    "This reads deployments/platform-live-me.json, not the GUARDIAN_PLATFORM_JSON configured on a Worker; compare them before relying on this.",
+    "The issuer ID is the code's default; a deployment that sets GUARDIAN_ISSUER_ID differently is not covered."
+  ],
+  "passed": true
+}

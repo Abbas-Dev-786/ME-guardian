@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { getAddress, isAddress } from "viem"
 import { consumeBudget } from "../identity/lookup-budget.mjs"
+import { clientBudgetKey } from "../client-key.mjs"
 
 export class RateLimited extends Error {
   constructor() {
@@ -22,7 +23,7 @@ import { activeOf, currentMandates } from "../vaults/mandates.mjs"
 
 // Public list of every mandate enrolled for a vault, so anyone can see when a
 // vault has more than one active agent. Only public chain data is returned.
-export async function publicVaultMandates(vaultInput, clientKey = "local") {
+export async function publicVaultMandates(vaultInput, request = null) {
   if (!isAddress(vaultInput || "", { strict: false }))
     throw new RejectedVault("Invalid vault address")
   const config = loadConfig()
@@ -31,7 +32,9 @@ export async function publicVaultMandates(vaultInput, clientKey = "local") {
   if (
     !(await consumeBudget(
       env.GUARDIAN_IDENTITY_DB,
-      `verify-ip:${createHash("sha256").update(clientKey).digest("hex")}`,
+      request
+        ? clientBudgetKey(request, "verify-ip")
+        : `verify-ip:${createHash("sha256").update("local").digest("hex")}`,
       Date.now(),
       20
     ))
@@ -80,8 +83,9 @@ export async function publicVaultMandates(vaultInput, clientKey = "local") {
     source: tenant.source,
     // Which agent the owner selected in the app is private.
     mandates: mandates.map((m) => {
-      const { selected, ...rest } = m
+      const { selected, label, ...rest } = m
       void selected
+      void label
       return rest
     }),
     activeCount: active.length,

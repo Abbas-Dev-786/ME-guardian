@@ -26,6 +26,7 @@ export const stagingNames = {
   "guardian-payment-signer": "guardian-payment-signer-staging",
   "guardian-payment-relayer": "guardian-payment-relayer-staging",
   "guardian-payment-jobs": "guardian-payment-jobs-staging",
+  "guardian-ops": "guardian-ops-staging",
 };
 const origin = "https://guardian-verifier-staging.abbasbhp787.workers.dev";
 const files = {
@@ -34,6 +35,7 @@ const files = {
   signer: join(stage, "web", "cloudflare", "payment-signer-wrangler.jsonc"),
   relayer: join(stage, "web", "cloudflare", "payment-relayer-wrangler.jsonc"),
   jobs: join(stage, "web", "cloudflare", "payment-jobs-wrangler.jsonc"),
+  ops: join(stage, "web", "cloudflare", "ops-wrangler.jsonc"),
 };
 const configs = {};
 for (const [key, path] of Object.entries(files)) {
@@ -74,6 +76,16 @@ app.services = app.services
     return { ...service, service: name };
   });
 app.workers_dev = true;
+
+configs.ops.vars = {
+  ...configs.ops.vars,
+  GUARDIAN_ALERT_LABEL: "Guardian staging",
+};
+configs.ops.services = configs.ops.services.map((service) => {
+  const name = stagingNames[service.service];
+  if (!name) throw new Error(`Unexpected service ${service.service}`);
+  return { ...service, service: name };
+});
 
 // D4 relayer limits.
 configs.relayer.vars = {

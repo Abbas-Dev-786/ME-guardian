@@ -32,11 +32,50 @@ export async function GET(request) {
       access
     )
     const active = activeOf(mandates)
+    // Each agent's recent payment operations in this vault, newest first.
+    const { results } = await state.env.GUARDIAN_IDENTITY_DB.prepare(
+      "SELECT operation_id, agent_id, status, decision, reason_code, tx_hash, created_at FROM payment_operations " +
+        "WHERE owner_address = ? AND chain_id = ? AND vault_address = ? AND agent_id IS NOT NULL ORDER BY created_at DESC LIMIT 200"
+    )
+      .bind(
+        access.owner.toLowerCase(),
+        config.chainId,
+        access.vault.toLowerCase()
+      )
+      .all()
+    const history = {}
+    for (const row of results) {
+      const entry = (history[row.agent_id] ||= {
+        requests: 0,
+        executed: 0,
+        denied: 0,
+        recent: [],
+      })
+      entry.requests += 1
+      if (row.status === "confirmed-executed") entry.executed += 1
+      if (row.status === "confirmed-denied") entry.denied += 1
+      if (entry.recent.length < 5)
+        entry.recent.push({
+          operationId: row.operation_id,
+          status: row.status,
+          reasonCode: row.reason_code,
+          transactionHash: row.tx_hash,
+          createdAt: new Date(Number(row.created_at)).toISOString(),
+        })
+    }
     return Response.json(
       {
         vault: access.vault,
         owner: access.owner,
-        mandates,
+        mandates: mandates.map((m) => ({
+          ...m,
+          history: history[m.agentId] || {
+            requests: 0,
+            executed: 0,
+            denied: 0,
+            recent: [],
+          },
+        })),
         activeCount: active.length,
         blocked: active.length > 1,
         warning:

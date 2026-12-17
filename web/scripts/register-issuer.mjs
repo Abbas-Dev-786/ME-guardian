@@ -15,7 +15,7 @@ import { parsePlatformManifest } from "../server/vaults/platform.mjs"
 // registry admin can do this (decision D6). The script checks that ADMIN_KEY is
 // that admin before sending anything, and shows the change first.
 //
-//   ADMIN_KEY=0x� node web/scripts/register-issuer.mjs \
+//   ADMIN_KEY=0x... node web/scripts/register-issuer.mjs \
 //     --platform deployments/platform-live-me.json --set set-1 \
 //     --issuer 0xIssuerSignerAddress --rpc https://beta-hub-8545.explorer-testnet.me [--send]
 //

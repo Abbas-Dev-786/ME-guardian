@@ -1,9 +1,12 @@
+import { publicRateLimit } from "@/server/public-limit.mjs"
 import { verifyPaymentReceipt } from "@/server/verification/receipt.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-export async function GET(_request, { params }) {
+export async function GET(request, { params }) {
+  const limited = await publicRateLimit(request, "verify-ip")
+  if (limited) return limited
   const { txHash } = await params
   const evidence = await verifyPaymentReceipt(txHash)
   return Response.json(evidence, {

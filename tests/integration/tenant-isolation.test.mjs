@@ -104,6 +104,9 @@ test(
         "0015_operation_scope.sql",
         "0016_tenant_limits.sql",
         "0017_gas_settlement.sql",
+        "0018_relayer_cancellation.sql",
+        "0019_request_hash_index.sql",
+        "0020_platform_control.sql",
       ],
     });
     const state = {
@@ -204,7 +207,7 @@ test(
     );
     await assert.rejects(
       db
-        .prepare("INSERT INTO vault_agents VALUES (31337, ?, '9', ?, 1, 1)")
+        .prepare("INSERT INTO vault_agents (chain_id, vault_address, agent_id, signer_address, enrolled_block, selected) VALUES (31337, ?, '9', ?, 1, 1)")
         .bind(a.vault.toLowerCase(), agentA.address.toLowerCase())
         .run(),
       /UNIQUE/,

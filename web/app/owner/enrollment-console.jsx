@@ -23,6 +23,8 @@ import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
 export function EnrollmentConsole({ wallet, address, observation }) {
   const [replaceId, setReplaceId] = useState("")
   const [agentSigner, setAgentSigner] = useState("")
+  const [agentName, setAgentName] = useState("")
+  const [mandateDays, setMandateDays] = useState("7")
   const [draft, setDraft] = useState(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -39,6 +41,7 @@ export function EnrollmentConsole({ wallet, address, observation }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           replacesAgentId: replaceId.trim(),
+          mandateDays: Number(mandateDays),
           ...(agentSigner.trim() ? { agentSigner: agentSigner.trim() } : {}),
         }),
       })
@@ -164,6 +167,7 @@ export function EnrollmentConsole({ wallet, address, observation }) {
               body: JSON.stringify({
                 transactionHash: hash,
                 agentId: outcome.agentId,
+                label: agentName.trim() || undefined,
               }),
             }
           )
@@ -227,6 +231,35 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             Guardian signs a one-hour claim. Your wallet then signs the
             enrollment transaction.
           </p>
+          <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
+            <span>
+              Agent name{" "}
+              <span className="font-normal text-[#78887b]">
+                (only you see it)
+              </span>
+            </span>
+            <Input
+              value={agentName}
+              onChange={(event) => setAgentName(event.target.value)}
+              maxLength={40}
+              placeholder="e.g. Invoice agent"
+              className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm focus-visible:ring-[#5c8065]"
+            />
+          </label>
+          <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
+            <span>Mandate lasts</span>
+            <select
+              value={mandateDays}
+              onChange={(event) => setMandateDays(event.target.value)}
+              className="h-11 w-full rounded-lg border border-[#d4ded3] bg-white px-3 text-sm"
+            >
+              {["1", "7", "14", "30"].map((days) => (
+                <option key={days} value={days}>
+                  {days} {days === "1" ? "day" : "days"}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
             <span>Agent signing address</span>
             <Input

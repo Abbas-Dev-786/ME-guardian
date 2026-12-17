@@ -1,9 +1,12 @@
+import { publicRateLimit } from "@/server/public-limit.mjs"
 import { verifiedMandate } from "@/server/verification/runtime.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 export async function GET(request, context) {
+  const limited = await publicRateLimit(request, "verify-ip")
+  if (limited) return limited
   try {
     const { agentId } = await context.params
     if (!/^[1-9][0-9]{0,77}$/.test(agentId)) {

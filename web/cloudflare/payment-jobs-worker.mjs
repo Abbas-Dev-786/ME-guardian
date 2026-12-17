@@ -3,6 +3,7 @@ import { createJobsHandler } from "../services/jobs/handler.mjs"
 import { openD1JobStore } from "../server/payments/cloudflare-job-store.mjs"
 import { deploymentFromEnvironment } from "../server/verification/deployment.mjs"
 import { authorizedPaymentWorkerRequest } from "./payment-worker-auth.mjs"
+import { runJobsRetention } from "../server/retention.mjs"
 
 const MAX_BODY_BYTES = 90000
 
@@ -14,13 +15,32 @@ export function jobsWorkerContext(env) {
   const chainId = Number(env.EXPECTED_EVM_CHAIN_ID)
   if (!Number.isSafeInteger(chainId) || !env.GUARDIAN_JOBS_DB)
     throw new Error("Jobs worker configuration is incomplete")
+  const modelJobsPerDay = Number(env.GUARDIAN_MODEL_JOBS_PER_UTC_DAY || 20)
+  const modelJobsGlobalPerDay = Number(
+    env.GUARDIAN_MODEL_JOBS_GLOBAL_PER_UTC_DAY || 500
+  )
+  if (
+    !Number.isSafeInteger(modelJobsPerDay) ||
+    modelJobsPerDay < 1 ||
+    !Number.isSafeInteger(modelJobsGlobalPerDay) ||
+    modelJobsGlobalPerDay < 1
+  )
+    throw new Error("Jobs worker configuration is incomplete")
   // Without a pinned owner this Worker serves every tenant, scoped per request.
   if (!env.GUARDIAN_EXPECTED_OWNER)
-    return { chainId, expectedOwner: null, deployment: null }
+    return {
+      chainId,
+      expectedOwner: null,
+      deployment: null,
+      modelJobsPerDay,
+      modelJobsGlobalPerDay,
+    }
   if (!env.GUARDIAN_DEPLOYMENT_JSON)
     throw new Error("Jobs worker configuration is incomplete")
   return {
     chainId,
+    modelJobsPerDay,
+    modelJobsGlobalPerDay,
     expectedOwner: env.GUARDIAN_EXPECTED_OWNER,
     deployment: deploymentFromEnvironment(
       env.GUARDIAN_DEPLOYMENT_JSON,
@@ -94,6 +114,19 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
             { status: 503 }
           )
         }
+      }
+      // Daily retention, called by the ops Worker with the jobs service token.
+      if (url.pathname === "/retention") {
+        if (
+          !authorizedPaymentWorkerRequest(
+            request,
+            env.GUARDIAN_JOBS_SERVICE_TOKEN
+          )
+        )
+          return Response.json({ error: "Unauthorized" }, { status: 401 })
+        return Response.json(
+          await runJobsRetention({ db: env.GUARDIAN_JOBS_DB })
+        )
       }
       if (url.pathname !== "/jobs")
         return Response.json({ error: "Not found" }, { status: 404 })

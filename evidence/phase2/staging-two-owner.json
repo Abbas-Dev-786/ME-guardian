@@ -1,0 +1,106 @@
+{
+  "checkedAt": "2026-12-17T05:02:22.558Z",
+  "deployment": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "chainId": 400,
+  "factory": "0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701",
+  "checks": [
+    {
+      "name": "two wallets created separate vaults through the factory",
+      "pass": true,
+      "a": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+      "b": "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671"
+    },
+    {
+      "name": "wallet A lists only its own vault",
+      "pass": true,
+      "status": 200,
+      "vaults": [
+        "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a"
+      ]
+    },
+    {
+      "name": "wallet B lists only its own vault",
+      "pass": true,
+      "status": 200,
+      "vaults": [
+        "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671"
+      ]
+    },
+    {
+      "name": "wallet A reads its own vault status",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "wallet A naming B's vault is refused",
+      "pass": true,
+      "status": 403,
+      "error": "Vault not available to this wallet"
+    },
+    {
+      "name": "wallet B naming A's vault is refused",
+      "pass": true,
+      "status": 403,
+      "error": "Vault not available to this wallet"
+    },
+    {
+      "name": "wallet A naming the legacy vault is refused",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "wallet B reads its own payment config",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "wallet B cannot read A's payment config",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "wallet A cannot look up operations in B's vault",
+      "pass": true,
+      "status": 403
+    },
+    {
+      "name": "no session is refused",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "verifier accepts a factory vault and finds no mandate for it",
+      "pass": true,
+      "status": 503,
+      "note": "no agent is enrolled in the test vaults"
+    },
+    {
+      "name": "verifier refuses a vault that no approved factory created",
+      "pass": true,
+      "status": 404
+    },
+    {
+      "name": "verifier shows the legacy mandate with its owner and vault",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "a transaction to the factory is not shown as a vault decision",
+      "pass": true,
+      "status": "invalid"
+    }
+  ],
+  "wallets": {
+    "a": {
+      "owner": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+      "vault": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+      "tx": "0x53bab57c12b1b032d0e51a6cbe7434a463eb255fe6e20668a6b5be83c091df6f"
+    },
+    "b": {
+      "owner": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+      "vault": "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671",
+      "tx": "0x8e869f2bece28523a2f88a2dd066e687b9ed53cac819ca82211f7dfa56aaf5af"
+    }
+  },
+  "passed": true
+}

@@ -7,6 +7,7 @@ import {
 } from "../../shared/typed-data.mjs"
 import { createChainClient } from "../vaults/access.mjs"
 import { settleMinedRelays } from "./relayer-queue.mjs"
+import { PaymentsPaused, paymentsPaused } from "./platform-control.mjs"
 import { deploymentFromEnvironment } from "../verification/deployment.mjs"
 import {
   RejectedVault,
@@ -94,6 +95,9 @@ export async function submitAgentSignature({
       "Use a canonical signature (low s, v of 27 or 28)"
     )
   const db = env.GUARDIAN_IDENTITY_DB
+  const paused = await paymentsPaused(db)
+  if (paused)
+    throw new SignatureRejected(new PaymentsPaused(paused.reason).message, 503)
   const row = await db
     .prepare(
       "SELECT * FROM payment_operations WHERE request_hash=? AND status='signing-requested' AND signature IS NULL"
