@@ -45,9 +45,37 @@ cannot exceed the permissions of its on-chain mandate.
 | `tests/integration/agent-api-v1.test.mjs` (Anvil, local D1) | Two tenants: own-vault payment, status and receipt; another tenant's status, receipt, vault and waiting signature refused; missing, wrong, revoked and rotated credentials; scopes; over-cap, over-maximum and wrong-recipient payments move no funds; proposals visible only to the creating agent, owner jobs hidden; revoking the mandate on chain stops the credential for every route; the other tenant is unaffected |
 | `tests/integration/tenant-agents.test.mjs` | The Phase 4 agent flow now through v1 with a credential |
 
+## Exit test on staging (2026-12-17)
+
+A separate agent session with no prior context wrote its own agent
+(`evidence/phase5/independent-agent/agent.mjs`) from `agent-api.md` and `openapi.yaml`
+only, using viem for signing and no Guardian code or client package. Run against staging
+on chain 400 with a credential the owner issued through the owner API, it passed 12 of 12
+checks (`evidence/phase5/independent-agent/report.json`):
+
+| Check | Result |
+| --- | --- |
+| Two-step payment of 0.0000001 MEC to the approved supplier | `confirmed-executed`, tx `0xb9e7e04f…6bcd3`; the public verifier shows `PaymentExecuted` from vault A, 100000000000 wei to `0xD65c…5665` |
+| Receipt route | Executed decision for vault A |
+| Retry with the same `operationId` | Same payment and transaction returned; no second payment |
+| Body naming another tenant's vault | 403 `wrong_vault` |
+| 0.000002 MEC (over the cap and the platform maximum) | 400 at step 1, nothing signed |
+| Recipient that is not the approved payout | Denied on chain, `reasonCode` 10, tx `0x8445cfd0…cef8e`; no funds moved |
+| Status-only credential | Payment 403 `scope_missing`; status read 200 |
+| No credential, made-up credential | 401 `credential_invalid` |
+| Unknown operation, another vault's receipt | 404; own vault's earlier receipt 200 |
+| Proposals | 503 `unavailable` (staging has no model key), documented error shape |
+| Headers and errors | Every response had `Guardian-Api-Version: 1`; every error had `error` and `code` |
+
+The agent recorded eight places where the guide was unclear; seven were fixed in
+`386e6af` (listed in the report). One was an API bug: an invalid request signature had no
+`signature_invalid` code. The staging app was deployed before that fix.
+
 ## Not done yet
 
 - Publishing `guardian-agent-mcp` to npm needs an npm account. Until then it runs from a
   checkout (`packages/guardian-agent-mcp/README.md`).
-- Deployment to staging and production, and the exit test with a separately written agent
-  on chain 400 (below).
+- Production release (migration 0023, app and `guardian-ops`), which needs the owner's
+  approval.
+- The proposal capability end to end with a model key (production has one; staging does
+  not).
