@@ -1,20 +1,44 @@
 # Phase 4: multi-user beta
 
-Status: built and tested locally, reviewed, and deployed to staging. The beta itself has
-not started: it needs participants, an independent reviewer and live testnet runs
-(`beta-plan.md`).
+Status: built, reviewed, deployed to staging and released to production (2026-12-17). A
+live two-tenant run on chain 400 passed on staging. The beta itself has not started: it
+needs participants and an independent reviewer (`beta-plan.md`).
 
 ## Staging
 
-Migrations through 0021 on `guardian-identity-staging`. Workers (2026-12-16): app
-`64787959-5857-48cb-9436-751774587307`, identity `2fa178a9…`, signer `e3baf1ad…`, relayer
-`9f913cf9…` (cron every minute), jobs `838f85eb…` (cron `37 3 * * *`), retention
-`guardian-retention-staging` `f3f843d5…` (cron `17 3 * * *`).
+Migrations through 0022 on `guardian-identity-staging`. One scheduled Worker,
+`guardian-ops-staging` (`*/5 * * * *`), runs the monitor and stuck-transaction
+cancellation every 5 minutes and retention daily at 03:00 UTC. The relayer and jobs
+Workers have no cron (free plan: 5 cron triggers per account).
 
-`scripts/staging-phase4-smoke.mjs` (`evidence/phase4/staging-smoke.json`) passes 6 of 6:
-the factory route, refusals on the new agent and onboarding routes, a stop-switch drill on
-the staging database (open → paused with the reason → open), and the per-client rate limit.
-The Phase 3 staging checks still pass 9 of 9.
+| Check | Result |
+| --- | --- |
+| `scripts/staging-phase4-smoke.mjs` (`evidence/phase4/staging-smoke.json`) | 6 of 6: factory route, refusals on the agent and onboarding routes, stop-switch drill (open → paused → open), per-client rate limit |
+| Phase 3 staging checks | 9 of 9 |
+| Two-owner check (`evidence/phase2/staging-two-owner.json`, 2026-12-17) | 15 of 15: two test wallets with ME IDs each created a factory vault; each sees only its own; cross-vault, legacy-vault and no-session requests refused |
+| Live two-tenant run (`evidence/phase4/staging-live-payments.json`, 2026-12-17) | 5 of 5: each owner enrolled and activated a user-managed agent through the staging API (ME ID found by `getMeIdByAddress`, claim signed by the identity Worker); each agent started a 0.0000001 MEC payment that executed on chain (`0xb54dc586…c9718`, `0x10a3a219…3dec7`) and shows as executed in the verifier; agent A asking to pay from B's vault got 403 |
+
+For the live run the staging relayer `0x6Fe03ad3Bc367c44B67514E137054798b1161a91` was
+funded with 0.002 test MEC (tx `0x81ea1a6e…d758`).
+
+## Production (2026-12-17)
+
+Released from `phase-4-beta` at `ee03471` with the user's approval, following
+`docs/phase2/rollout.md` steps 4 and 5.
+
+| Step | Detail |
+| --- | --- |
+| Restore point | `guardian-identity` Time Travel bookmark `0000038e-00000000-00005144-bf988d3f1d4c2f2a9d3e5e5daedd9216` |
+| Migrations | 0018 to 0022 on `guardian-identity` (adds a column, indexes, `platform_control` with payments open, `vault_agents.label`, `alert_state`) |
+| Public config | `GUARDIAN_PLATFORM_JSON` (`deployments/platform-live-me.json`) added; limits kept as before: 250000000000000 base units per payment, 10 operations per vault per UTC day, relayer gas limit 500000 |
+| Workers | identity `guardian-phase3-identity` `438f11ab…`, signer `a35e4570…`, relayer `920e0954…`, jobs `77ec994d…`, `guardian-ops` `78c5c3cb…` (new, `*/5 * * * *`), app `808c6903…` |
+| Secrets | Issuer key moved to the identity Worker and deleted from the app. New relayer and jobs service tokens set on their Workers, the app and `guardian-ops` |
+| Checks (`evidence/phase4/production-smoke.json`) | 12 of 12, run again after the issuer key left the app: public routes and verifier; no-session refusal; a test wallet sees only its own vault and is refused another's; its one active mandate is listed; the identity Worker signs an enrollment claim (prepared, not sent) |
+
+Account cron triggers: `guardian-arena-reconciler`, `guardian-ops`, `guardian-ops-staging`
+(3 of 5). Both ops Workers were seen running on schedule on 2026-12-17 at 05:40 and 05:45
+UTC (`wrangler tail`): `Ops run {"monitor":"ok","cancelStuck":"ok"}`. A successful
+`cancelStuck` also shows the new relayer service token is accepted.
 
 ## Onboarding
 
@@ -36,7 +60,7 @@ The Phase 3 staging checks still pass 9 of 9.
 | Per-tenant budgets | Relayer gas per vault and global (Phase 2); payment operations per vault per day; model jobs per owner (20) and for the platform (500) per UTC day, one guarded insert; ME ID lookups per wallet per minute (6) and per day (20), and for the platform per day (2,000). |
 | Rate limits | Per client network (IPv6 /64) on every public route: agent requests and signatures (30/min), verifier routes (30/min, vault mandate list 20/min), sign-in routes (20/min) before the global bucket; signing in skips the global bucket. |
 | Privacy controls | Retention rules run daily: the `guardian-ops` scheduled Worker, daily, for the identity database and (through the jobs Worker) for proposals (`web/server/retention.mjs`). Bounds for the chain-dependent rules are documented in the code. |
-| Monitoring | Workers logs and traces (D9). Alerting is not set up; signals are listed in `incident-runbook.md`. |
+| Monitoring | Workers logs and traces (D9). `guardian-ops` checks health every 5 minutes and records alerts in `alert_state` (`alerting.md`). By the owner's decision (2026-12-17) alerts go to the Workers logs only; no webhook is set. |
 | Incident and key-rotation runbooks | `incident-runbook.md`, `key-rotation-runbook.md`. |
 | On-chain deployment claims | `scripts/verify-platform.mjs` checks 15 claims read-only; all hold (`evidence/phase4/platform-claims.json`). What it does not check is listed in the evidence file. |
 
@@ -79,9 +103,7 @@ Open items from the review, recorded rather than fixed:
 
 ## Not done in Phase 4
 
-- The limited beta: participants, a live two-tenant run on chain 400 with funded wallets
-  that have an ME ID, feedback (`beta-plan.md`).
+- The limited beta: participants and their feedback (`beta-plan.md`).
 - An independent reviewer outside this project. The review above was done by a separate
   automated reviewer.
-- Alerting.
-- Production release (`docs/phase2/rollout.md`).
+- `phase-4-beta` is not yet merged to `main`; production runs that branch.

@@ -1,0 +1,202 @@
+{
+  "checkedAt": "2026-12-17T05:10:53.369Z",
+  "deployment": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "chainId": 400,
+  "tenants": {
+    "a": {
+      "owner": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+      "vault": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+      "agentSigner": "0x3a721759E54e3BA4ab5B51FAAcDb21A42D53235e",
+      "agentId": "1",
+      "identityMethod": "getMeIdByAddress",
+      "transactions": {
+        "deposit": "0x1cc455e055cd8e467240a837c5c4c0ecea8ef12ff651448201e86dd86564e280",
+        "caps": "0xa04e982a34e1248589d6cbeebee4b96f7abfafbd808907f4ef34f26c2b1a46b4",
+        "approvePayee": "0xedca00d4cdf342c98623eadff96807330556158e166d11709a4095cf0691fa82",
+        "enroll": "0x29356c167db4c76f9b7c4ed0a81f8de50f0b19fd1a248a1aa65bdfc772efc4a7"
+      },
+      "payment": {
+        "operationId": "fb5ec338-49d1-4eec-9dde-46f7e4a9b47a",
+        "status": "confirmed-executed",
+        "transactionHash": "0xb54dc586e99197608d81a2d4b6c2e7a8fdd5141605f50942f6066eb4dc0c9718",
+        "decision": {
+          "status": "confirmed-executed",
+          "decision": "PaymentExecuted",
+          "reasonCode": null,
+          "requestHash": "0xf69247f5cdc8763e9e5e5370574652a2be8e3f8535eaf3fd8ac565ce4faebdea",
+          "intent": {
+            "agentId": "1",
+            "agentSigner": "0x3a721759E54e3BA4ab5B51FAAcDb21A42D53235e",
+            "asset": "0x0000000000000000000000000000000000000000",
+            "payeeId": "0x6a820f7c1511eea04718c7d53e98cf6765a867a36095cb7f60b0e27e09550223",
+            "payeeVersion": "1",
+            "proposedRecipient": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+            "amount": "100000000000",
+            "nonce": "38213487474676664616849768142553450803975336774560064621755393165306862432353",
+            "deadline": "1797484928",
+            "policyVersion": "2",
+            "purposeHash": "0x2eced38e0e4e8c7b4c87d477457c1210d8f36a97c4109edefdddd1e1ca57980d"
+          },
+          "decisionContext": {
+            "payeeId": "0x6a820f7c1511eea04718c7d53e98cf6765a867a36095cb7f60b0e27e09550223",
+            "recordedPayout": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+            "payeeVersion": "1",
+            "payeeActive": true,
+            "policyVersion": "2"
+          },
+          "current": {
+            "owner": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+            "authorization": "Active",
+            "frozen": false,
+            "policyVersion": "2",
+            "payee": {
+              "payoutAddress": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+              "version": "1",
+              "active": true
+            },
+            "source": {
+              "blockNumber": "5890712",
+              "blockHash": "0x3eba08c15969b96fb6f4fa3f1b89553c7c62a9fff1fe033fa8c481f70da4c5c0",
+              "timestamp": "1797484348"
+            }
+          },
+          "currentUnavailable": false,
+          "movement": {
+            "source": "unverified-native-block-movement",
+            "verified": false
+          },
+          "transaction": {
+            "hash": "0xb54dc586e99197608d81a2d4b6c2e7a8fdd5141605f50942f6066eb4dc0c9718",
+            "from": "0x6Fe03ad3Bc367c44B67514E137054798b1161a91",
+            "to": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+            "status": "success",
+            "blockNumber": "5890710",
+            "blockHash": "0x0dbe89bead1f820f2c06084bc9309e521e11a368e4df9b2501af97d1feba282c",
+            "transactionIndex": 1,
+            "decisionLogIndex": 1,
+            "contextLogIndex": 2,
+            "confirmations": "3",
+            "requiredConfirmations": 1
+          },
+          "observedAt": "2026-12-17T05:12:34.456Z"
+        },
+        "received": "100000000000"
+      },
+      "vaultBalance": "0.0009999"
+    },
+    "b": {
+      "owner": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+      "vault": "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671",
+      "agentSigner": "0x4cae4C8C1bd5d4CF1f98Af6e6b41C58053471f12",
+      "agentId": "2",
+      "identityMethod": "getMeIdByAddress",
+      "transactions": {
+        "deposit": "0x57387970e87fb1f9ff053e5bc66c208c040bfd57b495acfbc89f82116d17fcab",
+        "caps": "0x8fce59ce1d6dbc0533527434c80cbb1eaa4478a85892691e0b42e2d9f9acbbcd",
+        "approvePayee": "0x291b1e901578d85db134ccd3f17faed5d32e5af8aea8df7b9915d53c2c70375f",
+        "enroll": "0x120c992f53299b1bcd1f5a86989b5732e847678950337323001669c337eb7412"
+      },
+      "payment": {
+        "operationId": "a93658df-d94b-4a4b-92de-1cc5dc57800f",
+        "status": "confirmed-executed",
+        "transactionHash": "0x10a3a2197779a0de20d82d54679c1b8993c403a002748c6b999290fa9623dec7",
+        "decision": {
+          "status": "confirmed-executed",
+          "decision": "PaymentExecuted",
+          "reasonCode": null,
+          "requestHash": "0x72fe91e2613d937e6c2a6ea923d266979df3d480a6ddc111447eb839a7e6ee05",
+          "intent": {
+            "agentId": "2",
+            "agentSigner": "0x4cae4C8C1bd5d4CF1f98Af6e6b41C58053471f12",
+            "asset": "0x0000000000000000000000000000000000000000",
+            "payeeId": "0x9cff87900d3e5d77256f66b942dc795fa04c1fcffc20d75b897e084016876451",
+            "payeeVersion": "1",
+            "proposedRecipient": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+            "amount": "100000000000",
+            "nonce": "53790256424509474963724825484216665340671371906340917018486959090681949802952",
+            "deadline": "1797484948",
+            "policyVersion": "2",
+            "purposeHash": "0x2324efeee40cb4f99e215d0cf1c8fac533d855ef26b9eb53ff4650d75e14bd13"
+          },
+          "decisionContext": {
+            "payeeId": "0x9cff87900d3e5d77256f66b942dc795fa04c1fcffc20d75b897e084016876451",
+            "recordedPayout": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+            "payeeVersion": "1",
+            "payeeActive": true,
+            "policyVersion": "2"
+          },
+          "current": {
+            "owner": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+            "authorization": "Active",
+            "frozen": false,
+            "policyVersion": "2",
+            "payee": {
+              "payoutAddress": "0x2B2702F21b323e56160FAA7D96F30F6B37630bd4",
+              "version": "1",
+              "active": true
+            },
+            "source": {
+              "blockNumber": "5890716",
+              "blockHash": "0x9107ae7b57e72b8fc1f33bcd9e38be7b0b231f632ca4d12d561c83f067c4c451",
+              "timestamp": "1797484368"
+            }
+          },
+          "currentUnavailable": false,
+          "movement": {
+            "source": "unverified-native-block-movement",
+            "verified": false
+          },
+          "transaction": {
+            "hash": "0x10a3a2197779a0de20d82d54679c1b8993c403a002748c6b999290fa9623dec7",
+            "from": "0x6Fe03ad3Bc367c44B67514E137054798b1161a91",
+            "to": "0xae9cBF420Ca5ca59175bCdBC299111a3B6b14671",
+            "status": "success",
+            "blockNumber": "5890714",
+            "blockHash": "0xee0bb8d87e95058de6d25e793a88b69b08c4fdf95ec8b4d7737cc2391d083f85",
+            "transactionIndex": 1,
+            "decisionLogIndex": 1,
+            "contextLogIndex": 2,
+            "confirmations": "3",
+            "requiredConfirmations": 1
+          },
+          "observedAt": "2026-12-17T05:12:56.389Z"
+        },
+        "received": "100000000000"
+      },
+      "vaultBalance": "0.0009999"
+    }
+  },
+  "checks": [
+    {
+      "name": "owner a enrolled and activated a user-managed agent",
+      "pass": true,
+      "agentId": "1"
+    },
+    {
+      "name": "owner b enrolled and activated a user-managed agent",
+      "pass": true,
+      "agentId": "2"
+    },
+    {
+      "name": "agent a started a payment that executed on chain",
+      "pass": true,
+      "status": "confirmed-executed",
+      "transactionHash": "0xb54dc586e99197608d81a2d4b6c2e7a8fdd5141605f50942f6066eb4dc0c9718",
+      "verifier": "confirmed-executed"
+    },
+    {
+      "name": "agent b started a payment that executed on chain",
+      "pass": true,
+      "status": "confirmed-executed",
+      "transactionHash": "0x10a3a2197779a0de20d82d54679c1b8993c403a002748c6b999290fa9623dec7",
+      "verifier": "confirmed-executed"
+    },
+    {
+      "name": "agent A cannot request a payment from B's vault",
+      "pass": true,
+      "status": 403,
+      "error": "This key is not the vault's selected active agent"
+    }
+  ],
+  "passed": true
+}

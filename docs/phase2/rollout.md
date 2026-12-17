@@ -9,8 +9,8 @@ These steps need your Cloudflare accounts and keys. Run them in order. Each step
 | 1. Register the issuer | Done 2026-12-16: the existing claim issuer `0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0` is registered on set-1 (`rotateIssuer`, tx `0xf7ebee0a8190ce22bafbd341df83fb11220f178021eff9770d2a3017657c238c`). One issuer key now serves set-1 and the legacy registries. |
 | 2. Migrations 0013 to 0017 | Done 2026-12-16 on production `guardian-identity`. Time Travel bookmark before the change: `000002cf-00000000-00005143-dfcbc0718c3b4e33877d64b26953e273`. The deployed production code ignores the new tables and columns. |
 | 3. Backfill | Done 2026-12-16 on production: 2 of 2 operations now carry chain 400 and the legacy vault. |
-| 4. Move the issuer key | Staging: done (the key is only on `guardian-identity-staging`). Production: not done; the production app still signs claims itself until production is released. |
-| 5. Release | Staging: done (below). Production: not done. |
+| 4. Move the issuer key | Staging: done (the key is only on `guardian-identity-staging`). Production: done 2026-12-17; the key is only on `guardian-phase3-identity` and was deleted from the app. |
+| 5. Release | Staging: done (below). Production: done 2026-12-17 with migrations 0018 to 0022 and the `guardian-ops` Worker; see `docs/phase4/README.md` § Production. |
 | 6. Two-owner check | Staging: see `evidence/phase2/staging-two-owner.json`. |
 
 ## Staging deployment
@@ -33,7 +33,8 @@ Staging differences:
 - The arena is not deployed on staging.
 - The staging signer and relayer use new, unfunded keys (agent `0xc5B37D458b2AE9236c9E1d2CaC94Ea3B7DC2014d`,
   relayer `0x6Fe03ad3Bc367c44B67514E137054798b1161a91`). Staging cannot spend production gas or
-  collide with the production relayer's nonces. Payments do not run on staging.
+  collide with the production relayer's nonces. On 2026-12-17 the staging relayer was
+  funded with 0.002 test MEC for the live two-tenant run, so staging payments now run.
 - The jobs Worker has no Groq key, so invoice extraction is unavailable on staging.
 - Staging secrets are created by `.guardian/provision-staging-secrets.mjs` (outside the
   repository). Values go to Wrangler over stdin and are kept in `.guardian/staging-secrets.json`.
