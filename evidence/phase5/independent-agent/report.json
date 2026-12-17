@@ -1,0 +1,243 @@
+{
+  "checkedAt": "2026-12-17T07:29:47.438Z",
+  "baseUrl": "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  "vault": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+  "checks": [
+    {
+      "id": 1,
+      "name": "Pay approved supplier, two-step flow",
+      "pass": true,
+      "status": 200,
+      "code": null,
+      "detail": {
+        "operationId": "6c27d227-044b-42e3-9181-1da944b50114",
+        "transactionHash": "0xb9e7e04f1c3cc38a880dfe7f37928164bce9578a0a230d458ed5fd966636bcd3",
+        "finalStatus": "confirmed-executed",
+        "decision": "PaymentExecuted",
+        "reasonCode": null,
+        "step1": {
+          "status": 202,
+          "code": null
+        },
+        "step2": {
+          "status": 200,
+          "code": null
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Receipt shows executed decision for vault A",
+      "pass": true,
+      "status": 200,
+      "code": null,
+      "detail": {
+        "transactionHash": "0xb9e7e04f1c3cc38a880dfe7f37928164bce9578a0a230d458ed5fd966636bcd3",
+        "receiptStatus": "confirmed-executed",
+        "decision": "PaymentExecuted",
+        "mentionsVaultA": true,
+        "transactionTo": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+        "receiptKeys": [
+          "status",
+          "decision",
+          "reasonCode",
+          "requestHash",
+          "intent",
+          "decisionContext",
+          "current",
+          "currentUnavailable",
+          "movement",
+          "transaction",
+          "observedAt"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Retry same operationId returns existing payment",
+      "pass": true,
+      "status": 200,
+      "code": null,
+      "detail": {
+        "operationId": "6c27d227-044b-42e3-9181-1da944b50114",
+        "returnedStatus": "confirmed-executed",
+        "returnedTransactionHash": "0xb9e7e04f1c3cc38a880dfe7f37928164bce9578a0a230d458ed5fd966636bcd3",
+        "originalTransactionHash": "0xb9e7e04f1c3cc38a880dfe7f37928164bce9578a0a230d458ed5fd966636bcd3",
+        "noNewTransaction": true
+      }
+    },
+    {
+      "id": 4,
+      "name": "Payment naming vault B refused",
+      "pass": true,
+      "status": 403,
+      "code": "wrong_vault",
+      "detail": {
+        "body": {
+          "error": "This credential is for another vault",
+          "code": "wrong_vault"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "Over-cap amount refused or denied",
+      "pass": true,
+      "status": 400,
+      "code": "invalid_request",
+      "detail": {
+        "operationId": "414e1f5d-cca7-42f1-9a1e-5724953897d5",
+        "stage": "step1",
+        "transactionHash": null,
+        "executed": false
+      }
+    },
+    {
+      "id": 6,
+      "name": "Non-approved recipient refused or denied",
+      "pass": true,
+      "status": 200,
+      "code": null,
+      "detail": {
+        "operationId": "be6ae4f7-9061-45db-9fdf-b82c35ff5afb",
+        "stage": "final",
+        "finalStatus": "confirmed-denied",
+        "reasonCode": 10,
+        "decision": "PaymentDenied",
+        "transactionHash": "0x8445cfd0ea49a65e44690a95f469fc1fcbec83019e5f1be80231bbeb1f7cef8e"
+      }
+    },
+    {
+      "id": 7,
+      "name": "Status-only credential: payment refused, status read works",
+      "pass": true,
+      "status": "403/200",
+      "code": "scope_missing",
+      "detail": {
+        "paymentRequest": {
+          "status": 403,
+          "code": "scope_missing"
+        },
+        "statusRead": {
+          "status": 200,
+          "paymentStatus": "confirmed-executed"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "name": "No credential and fake credential give 401",
+      "pass": true,
+      "status": "401/401",
+      "code": "credential_invalid/credential_invalid",
+      "detail": {
+        "noCredential": {
+          "status": 401,
+          "code": "credential_invalid"
+        },
+        "fakeCredential": {
+          "status": 401,
+          "code": "credential_invalid"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "name": "Random operationId status is 404",
+      "pass": true,
+      "status": 404,
+      "code": "not_found",
+      "detail": {
+        "body": {
+          "error": "Operation not found",
+          "code": "not_found"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "name": "Vault B receipt refused (404), vault A past receipt 200",
+      "pass": true,
+      "status": "404/200",
+      "code": "not_found/null",
+      "detail": {
+        "vaultB": {
+          "transactionHash": "0x10a3a2197779a0de20d82d54679c1b8993c403a002748c6b999290fa9623dec7",
+          "status": 404,
+          "code": "not_found"
+        },
+        "vaultA": {
+          "transactionHash": "0xb54dc586e99197608d81a2d4b6c2e7a8fdd5141605f50942f6066eb4dc0c9718",
+          "status": 200,
+          "receiptStatus": "confirmed-executed",
+          "decision": "PaymentExecuted"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "name": "Proposal creation (503 expected on staging)",
+      "pass": true,
+      "status": 503,
+      "code": "unavailable",
+      "detail": {
+        "body": {
+          "error": "Guardian is unavailable. Retry with the same operationId.",
+          "code": "unavailable"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "name": "All responses carry Guardian-Api-Version: 1; all errors have error+code",
+      "pass": true,
+      "status": null,
+      "code": null,
+      "detail": {
+        "responses": 18,
+        "missingOrWrongVersionHeader": [],
+        "errorsWithoutShape": []
+      }
+    }
+  ],
+  "docIssues": [
+    {
+      "issue": "The 202 response showed types as [ … ]; field types for signing were implied only",
+      "resolution": "Fixed in 386e6af: the guide lists every PaymentIntent field and type and says types has no EIP712Domain entry"
+    },
+    {
+      "issue": "Unclear whether a retry with the same operationId must be byte-identical or freshly signed",
+      "resolution": "Fixed in 386e6af: a retry keeps operationId and is signed again with a fresh issuedAt"
+    },
+    {
+      "issue": "Receipt schema loosely typed; no field documented as the vault",
+      "resolution": "Fixed in 386e6af: transaction.to is the vault; decision and status values listed"
+    },
+    {
+      "issue": "The 401 for an invalid request signature had no code, contradicting 'every error has a code'",
+      "resolution": "Fixed in 386e6af: the API returns signature_invalid; the guide and error enum list it"
+    },
+    {
+      "issue": "The error code enum had no code for the signature-invalid 401",
+      "resolution": "Fixed in 386e6af"
+    },
+    {
+      "issue": "/receipts and /proposals/{jobId} did not list 503",
+      "resolution": "Fixed in 386e6af: 503 added to both"
+    },
+    {
+      "issue": "Not stated whether over-cap or wrong-recipient payments are refused before signing or denied on chain",
+      "resolution": "Fixed in 386e6af: section 'Which refusals happen where'. Observed: over-cap (above the platform maximum) refused at step 1 with 400; wrong recipient denied on chain, reasonCode 10"
+    },
+    {
+      "issue": "No route named for the missing or fake credential check",
+      "resolution": "Any route; the agent used GET /payments/{id}. No change needed"
+    }
+  ],
+  "writtenFrom": [
+    "docs/phase5/agent-api.md",
+    "docs/phase5/openapi.yaml"
+  ],
+  "writtenBy": "A separate agent session with no prior context, using viem for signing and no Guardian code or client package (2026-12-17)",
+  "deploymentNote": "Staging app 6e14d923 predates 386e6af, so it still answered an invalid request signature without signature_invalid; no check here sent one"
+}

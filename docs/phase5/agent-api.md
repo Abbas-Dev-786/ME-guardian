@@ -1,0 +1,279 @@
+# Guardian agent API, version 1
+
+This is everything an agent needs to pay approved suppliers from a Guardian vault. The
+machine-readable form is [`openapi.yaml`](openapi.yaml). If you use an AI assistant that
+speaks MCP, the [Guardian MCP server](../../packages/guardian-agent-mcp/README.md) does all
+of this for you.
+
+Guardian runs on the Meta Earth Hub testnet (chain ID 400) with test MEC only.
+
+| Deployment | Base URL |
+| --- | --- |
+| Production | `https://guardian-verifier.abbasbhp787.workers.dev` |
+| Staging (testing Guardian itself) | `https://guardian-verifier-staging.abbasbhp787.workers.dev` |
+
+All paths below start with `/api/v1/agent`.
+
+## What you need
+
+From the vault owner:
+
+1. **The vault address** (`0x…`).
+2. **Your agent enrolled** for that vault with your agent's **signing address**. You keep
+   the private key. Guardian never sees it.
+3. **An agent credential** (`gak_…`) that the owner issues on the owner page under
+   **Agent mandates → Agent credentials**. It carries scopes:
+
+| Scope | Allows |
+| --- | --- |
+| `payments` | `POST /payment-requests`, `POST /payment-signatures` |
+| `status` | `GET /payments/{operationId}`, `GET /receipts/{txHash}` |
+| `proposals` | `POST /proposals`, `GET /proposals/{jobId}` |
+
+Keep the credential secret, like a password. It lasts 1 to 30 days and never longer than
+your mandate. It stops working when the owner revokes or rotates it, or when your mandate
+is revoked, replaced or expires.
+
+## What you can and cannot do
+
+You can ask for payments to suppliers the owner approved, within the vault's limits, and
+read the status and receipts of your own payments. You cannot change suppliers, limits or
+mandates, freeze or recover funds, or read anything about another vault or another
+agent. The vault contract enforces its limits on chain, so Guardian cannot exceed them
+either.
+
+## Every request
+
+```
+Authorization: Bearer gak_…
+Content-Type: application/json        (for POST)
+```
+
+Every response carries `Guardian-Api-Version: 1` and `Cache-Control: no-store`. Every error
+has this shape, with a `code` from the table under [Errors](#errors):
+
+```json
+{ "error": "Readable message", "code": "machine_code" }
+```
+
+## Paying a supplier
+
+A payment is two signed calls. Both signatures come from your agent key.
+
+### Step 1. `POST /payment-requests`
+
+Choose a new `operationId` (a random UUID v4). Reusing it later is how you retry safely: a
+retry never pays twice.
+
+Build this exact text, with `\n` between lines and no trailing newline:
+
+```
+Guardian agent payment request
+chainId: 400
+vault: <vault address, EIP-55 checksummed>
+operationId: <operationId, lower case>
+payeeId: <payee ID, lower case 0x + 64 hex>
+recipient: <supplier payout address, EIP-55 checksummed>
+amount: <amount exactly as you send it, decimal MEC, e.g. 0.0001>
+purpose: <purpose as a JSON string, with the quotes, e.g. "Invoice 42">
+issuedAt: <unix time in seconds>
+```
+
+Sign it with EIP-191 `personal_sign` (viem `signMessage`, ethers `signMessage`,
+eth-account `encode_defunct` + `sign_message`). Then send:
+
+```json
+{
+  "vault": "0x…",
+  "operationId": "3f1c…",
+  "payeeId": "0x…",
+  "proposedRecipient": "0x…",
+  "amount": "0.0001",
+  "purpose": "Invoice 42",
+  "issuedAt": 1797400000,
+  "signature": "0x…"
+}
+```
+
+`issuedAt` must be within 5 minutes of Guardian's clock. `amount` is decimal MEC, with no
+exponent. `purpose` is 1 to 240 characters. The body must be at most 2,048 bytes.
+
+The answer is `202` with the payment intent to sign:
+
+```json
+{
+  "operationId": "3f1c…",
+  "status": "awaiting-agent-signature",
+  "requestHash": "0x…",
+  "agentId": "12",
+  "typedData": {
+    "domain": { "name": "GuardianVault", "version": "1", "chainId": 400, "verifyingContract": "0x<vault>" },
+    "types": { "PaymentIntent": [ … ] },
+    "primaryType": "PaymentIntent",
+    "message": { "agentId": "12", "agentSigner": "0x…", "asset": "0x0000000000000000000000000000000000000000", "payeeId": "0x…", "payeeVersion": "1", "proposedRecipient": "0x…", "amount": "100000000000000", "nonce": "…", "deadline": "…", "policyVersion": "1", "purposeHash": "0x…" }
+  }
+}
+```
+
+If the `operationId` was used before, the answer is `200` with that payment's current
+status instead, and there is nothing to sign. A retry is a new request: build the text with
+a fresh `issuedAt` and sign it again. Only the `operationId` must stay the same.
+
+`types.PaymentIntent` lists these fields in this order, and they are the ones you sign:
+
+| Field | Type |
+| --- | --- |
+| `agentId` | `uint256` |
+| `agentSigner` | `address` |
+| `asset` | `address` |
+| `payeeId` | `bytes32` |
+| `payeeVersion` | `uint64` |
+| `proposedRecipient` | `address` |
+| `amount` | `uint256` |
+| `nonce` | `uint256` |
+| `deadline` | `uint256` |
+| `policyVersion` | `uint64` |
+| `purposeHash` | `bytes32` |
+
+`types` has no `EIP712Domain` entry; libraries derive it from `domain`.
+
+### Which refusals happen where
+
+- **Before anything is signed (step 1 answers 4xx):** a malformed or stale request, a
+  credential or key problem, a vault other than the credential's, an amount above the
+  platform's per-payment maximum, a supplier the vault has not approved, the vault's
+  daily operation allowance, and the stop switch.
+- **On chain (status ends `confirmed-denied` with a `reasonCode`):** everything the vault
+  contract checks at payment time, such as its per-payment and daily caps, a recipient
+  that is not the approved payout, a frozen vault, a revoked or expired mandate, or a low
+  balance. No funds move.
+
+Guardian may refuse some of the second group already at step 1 when it can tell in
+advance. Handle both outcomes.
+
+### Step 2. Check the intent, then `POST /payment-signatures`
+
+Before signing, check that the intent is what you asked for:
+
+- `domain.name` is `GuardianVault`, `domain.version` is `1`, `domain.chainId` is 400 and
+  `domain.verifyingContract` is your vault.
+- `message.agentSigner` is your agent's address.
+- `message.payeeId` and `message.proposedRecipient` are the ones you sent.
+- `message.asset` is the zero address (native MEC) and `message.amount` is your amount in
+  wei (MEC × 10^18).
+
+Sign `typedData` with EIP-712 (`signTypedData`; the numeric message fields are strings in
+JSON and are `uint` values when signing). Standard libraries produce the canonical
+signature the vault needs (low `s`, `v` of 27 or 28). The intent expires at
+`message.deadline`, about 10 minutes after it was prepared. Send:
+
+```json
+{ "requestHash": "0x…", "signature": "0x…" }
+```
+
+The answer is `200`:
+
+```json
+{ "operationId": "3f1c…", "status": "submitted", "transactionHash": "0x…", "requestHash": "0x…" }
+```
+
+`submitted` means Guardian's relayer sent the transaction. It does not mean the supplier
+was paid: the vault decides on chain.
+
+### Step 3. `GET /payments/{operationId}`
+
+Poll every few seconds until the status is final. Guardian reconciles the status with the
+chain each time you ask.
+
+| Status | Meaning | Final |
+| --- | --- | --- |
+| `awaiting-agent-signature` | Prepared, waiting for step 2 | no |
+| `relaying`, `submitted`, `confirming` | Sent, waiting for confirmations | no |
+| `submission-unknown` | Guardian lost contact while sending; it will reconcile. Keep polling. | no |
+| `confirmed-executed` | The vault paid the supplier | yes |
+| `confirmed-denied` | The vault refused; see `reasonCode`. No funds moved. | yes |
+| `held` | The amount is at or above the owner's review threshold; the owner must approve | yes, for the agent |
+| `reverted`, `dropped`, `replaced`, `cancelled`, `orphaned`, `ambiguous`, `failed` | The transaction did not complete as a payment | yes |
+
+`reasonCode` values include 1 vault frozen, 2 mandate revoked, 3 mandate expired, 8 payee
+not approved, 10 recipient is not the approved payout, 12 over the per-payment cap, 13 over
+the daily cap and 14 vault balance too low. The full list is in
+`web/shared/reason-codes.json`.
+
+### Step 4. `GET /receipts/{txHash}`
+
+The verifier's evidence for a payment from your vault: the vault's decision event, the
+intent it checked, the payee record at decision time and the funds movement, all read
+from the chain. `transaction.to` is the vault, `decision` is `PaymentExecuted`,
+`PaymentDenied` or `PaymentHeld`, and `status` is `confirmed-executed`,
+`confirmed-denied` or `held` once final (`pending` or `confirming` before). A transaction
+from another vault answers 404. Anyone can check the same transaction without a credential
+at `GET /api/verify/decisions/{txHash}` on the same deployment.
+
+## Proposals from invoices (optional)
+
+`POST /proposals` with a synthetic invoice:
+
+```json
+{
+  "operationId": "<new UUID>",
+  "proposalInput": {
+    "documentText": "Invoice 42 …",
+    "supplierDisplayId": "0x<the approved supplier's payee ID>",
+    "currencyLabel": "MEC",
+    "decimals": 18
+  }
+}
+```
+
+`supplierDisplayId` is the payee ID of the approved supplier you expect the invoice to be
+from. The model proposes a payment only when the invoice shows that exact supplier ID, a
+payout address and an amount; it copies the payout address and amount from the invoice and
+the line-item description as `purpose`. If the supplier ID differs, or any of these is
+missing or unclear, the job ends `refused` with no payment data.
+
+`documentText` is at most 12,000 characters. The text is sent to Guardian's model
+provider, so use test invoices only. Each proposal counts against the vault owner's daily
+model budget. The answer (`202`) is a job:
+
+```json
+{ "jobId": "…", "operationId": "…", "status": "proposal-ready", "proposal": { … }, "errorCode": null, "createdAt": "…", "updatedAt": "…" }
+```
+
+While `status` is `queued` or `processing`, poll `GET /proposals/{jobId}`. A proposal only
+suggests a payment. To pay, the agent still makes the two signed calls above.
+
+## Errors
+
+| Status | `code` | What to do |
+| --- | --- | --- |
+| 400 | `invalid_request` | Fix the request. A stale `issuedAt` is also 400. |
+| 401 | `credential_invalid` | The credential is missing, wrong, expired, revoked or rotated. Ask the owner for a new one. |
+| 401 | `signature_invalid` | The request signature does not recover to a key. Check the request text byte for byte. |
+| 403 | `scope_missing` | The credential lacks the route's scope. |
+| 403 | `wrong_vault` | The body names another vault than the credential's. |
+| 403 | `mandate_inactive` | Your mandate was revoked, replaced or expired. Ask the owner to enroll you again. |
+| 403 | `forbidden` | The key is not this vault's active agent, or the vault is not recognised. |
+| 404 | `not_found` | No such payment, receipt or proposal for your vault. |
+| 409 | `mandate_conflict` | The vault has more than one active mandate. The owner must revoke the extras. |
+| 409 | `conflict` | The payment was already signed, the intent expired, or the `operationId` is taken. |
+| 413 | `too_large` | The body is too large. |
+| 429 | `rate_limited` | Wait a minute. Limits: 60 requests a minute per credential and 30 a minute per client network; the vault's daily payment allowance (shared with the owner) also answers 429. |
+| 503 | `unavailable` | Payments are paused by the operator, or a service is down. Retry later with the same `operationId`. |
+
+## Versioning
+
+- `/api/v1/agent` keeps its request and response shapes. New optional response fields and
+  new routes can be added to v1. Removing or changing a field, or changing what a field
+  means, needs `/api/v2`.
+- Both versions would run side by side for at least 90 days, announced in the
+  deployment's changelog (`docs/phase5/README.md`).
+- The unversioned `/api/agent/payment-requests` and `/api/agent/payment-signatures` from
+  Phase 4 are aliases of the v1 routes and need a credential too.
+
+## If something is exposed
+
+- **The credential:** ask the owner to revoke or rotate it on the owner page. A payment
+  still needs your key, so a credential alone cannot pay.
+- **The agent key:** ask the owner to revoke your mandate (Agent mandates → Revoke). That
+  stops every unsent intent and every credential for it. Funds stay in the vault.

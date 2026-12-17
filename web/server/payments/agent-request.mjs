@@ -37,6 +37,7 @@ export async function handleAgentPaymentRequest({
   env,
   config,
   input,
+  credential = null,
   client = createChainClient(config),
   now = () => Math.floor(Date.now() / 1000),
 }) {
@@ -72,6 +73,17 @@ export async function handleAgentPaymentRequest({
     throw new AgentRequestRejected("Invalid agent payment request")
   }
   const signer = await verifySigner(message, input.signature)
+  // With an agent credential (API v1) the request must come from the
+  // credential's own vault and key.
+  if (
+    credential &&
+    (getAddress(input.vault) !== credential.vault ||
+      signer !== credential.signer)
+  )
+    throw new AgentRequestRejected(
+      "The request does not match this credential's vault and agent key",
+      403
+    )
 
   // Refuse a key that is not the vault's selected agent using stored records
   // only, before any chain read. The chain is checked afterwards.
@@ -120,7 +132,12 @@ export async function handleAgentPaymentRequest({
   const active = activeOf(mandates)
   // Do not reveal which agents a vault has to a key that is not one of them.
   const mine = active.find((m) => m.signer === signer)
-  if (!mine || !selected || selected.agentId !== mine.agentId)
+  if (
+    !mine ||
+    !selected ||
+    selected.agentId !== mine.agentId ||
+    (credential && credential.agentId !== mine.agentId)
+  )
     throw new AgentRequestRejected(
       "This key is not the vault's selected active agent",
       403

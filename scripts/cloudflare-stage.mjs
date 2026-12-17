@@ -32,6 +32,8 @@ export function allowedSource(file) {
   return (
     parts[0] === "web" ||
     parts[0] === "vendor" ||
+    // The agent client package is an npm workspace, so the stage's install needs it.
+    (parts[0] === "packages" && parts[1] === "guardian-agent-mcp") ||
     [
       "package.json",
       "package-lock.json",

@@ -56,6 +56,19 @@ export async function runIdentityRetention({
       new Date(now - 61 * DAY).toISOString()
     ),
     proofSignatures: 0,
+    // Rule: agent credentials are deleted 90 days after they were revoked or
+    // expired; only the token hash was ever stored.
+    agentCredentials: await changes(
+      "DELETE FROM agent_credentials WHERE COALESCE(revoked_at, expires_at) < ?",
+      now - 90 * DAY
+    ),
+    // Rule: the link from a proposal job to the agent that created it is kept
+    // as long as the job's proposal data (90 days, then cleared by the jobs
+    // retention rule), plus 30 days for late status reads.
+    agentProposals: await changes(
+      "DELETE FROM agent_proposals WHERE created_at < ?",
+      now - 120 * DAY
+    ),
   }
   // Rule: keep supplier signatures while the payee version is active, plus
   // 90 days. A proof older than 90 days is cleared once the chain shows its

@@ -8,6 +8,7 @@ import { Bot, TriangleAlert } from "lucide-react"
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
 import { ownerFetch } from "./selected-vault.mjs"
 import { verifyWalletNetwork } from "./wallet-providers.mjs"
+import { AgentCredentials } from "./agent-credentials"
 
 const state = (m) =>
   m.revoked
@@ -203,34 +204,43 @@ export function AgentList({ wallet, address }) {
           </ul>
         )}
         {data && (
+          <AgentCredentials
+            activeAgent={
+              data.activeCount === 1
+                ? data.mandates.find((m) => m.active && m.selected) || null
+                : null
+            }
+          />
+        )}
+        {data && (
           <details className="mt-5 rounded-xl border border-[#e0e8e0] p-4 text-sm leading-6 text-[#4f665a]">
             <summary className="cursor-pointer font-medium text-[#234b3c]">
               Connect your agent
             </summary>
             <p className="mt-2">
-              Your agent keeps its own key. Guardian never holds it. To pay a
-              supplier you approved, the agent:
+              Your agent keeps its own key. Guardian never holds it. Give the
+              agent this vault&apos;s address{" "}
+              <code className="break-all">{data.vault}</code> and a credential
+              from above. Then either:
             </p>
             <ol className="mt-2 list-decimal space-y-1 pl-5">
               <li>
-                Signs a payment request and sends it to{" "}
-                <code>POST /api/agent/payment-requests</code> with vault{" "}
-                <code className="break-all">{data.vault}</code>.
+                Run the Guardian MCP server on the agent&apos;s machine (
+                <code>npx guardian-agent-mcp</code>) so an AI assistant gets the
+                tools prepare_proposal, request_payment, payment_status and
+                verify_receipt, or
               </li>
               <li>
-                Signs the exact payment intent Guardian returns and sends it to{" "}
-                <code>POST /api/agent/payment-signatures</code>.
-              </li>
-              <li>
-                Guardian relays it. Your vault&apos;s limits and approved
-                suppliers decide whether it pays.
+                Call the HTTP API at <code>/api/v1/agent</code> directly: the
+                agent signs a payment request, then signs the exact payment
+                intent Guardian returns.
               </li>
             </ol>
             <p className="mt-2">
-              The helper <code>web/shared/agent-client.mjs</code> and the
-              example <code>web/scripts/agent-pay.mjs</code> do both steps. If
-              the agent key is lost or exposed, revoke the agent above and
-              enroll a new one; your funds stay in the vault.
+              Your vault&apos;s limits and approved suppliers decide whether a
+              payment runs. If the agent key or a credential is lost or exposed,
+              revoke it here; your funds stay in the vault. Full instructions:{" "}
+              <code>docs/phase5/agent-api.md</code>.
             </p>
           </details>
         )}

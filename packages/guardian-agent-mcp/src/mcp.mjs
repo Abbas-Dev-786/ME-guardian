@@ -1,0 +1,154 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { GuardianApiError } from "./client.mjs";
+
+// MCP tools over the Guardian agent API v1. The server runs on the agent's own
+// machine with the agent's key and credential. It has no tool for owner
+// administration: it cannot change suppliers, limits or mandates.
+
+const result = (value) => ({
+  content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+  structuredContent: value,
+});
+
+const failure = (error) => ({
+  isError: true,
+  content: [
+    {
+      type: "text",
+      text: JSON.stringify(
+        error instanceof GuardianApiError
+          ? { error: error.message, code: error.code, status: error.status }
+          : { error: error?.message || "Request failed" },
+        null,
+        2,
+      ),
+    },
+  ],
+});
+
+const guarded = (work) => async (args) => {
+  try {
+    return result(await work(args));
+  } catch (error) {
+    return failure(error);
+  }
+};
+
+const uuid = z.string().uuid();
+const hash32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+
+export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
+  const server = new McpServer({ name: "guardian-agent", version });
+
+  server.registerTool(
+    "prepare_proposal",
+    {
+      title: "Prepare a payment proposal",
+      description:
+        "Reads invoice text with Guardian's model and returns a suggested payment (payee, recipient, amount, purpose). It moves no funds. supplierDisplayId is the payee ID of the approved supplier the invoice should be from; the model refuses unless the invoice shows that exact supplier ID, a payout address and an amount. Pass jobId to check an earlier proposal instead. The invoice text is sent to Guardian's model provider; use synthetic invoices on testnet.",
+      inputSchema: {
+        documentText: z.string().min(1).max(12000).optional(),
+        supplierDisplayId: z.string().min(1).max(128).optional(),
+        currencyLabel: z.string().min(1).max(32).optional(),
+        operationId: uuid.optional(),
+        jobId: uuid.optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    guarded(
+      async ({
+        documentText,
+        supplierDisplayId,
+        currencyLabel,
+        operationId,
+        jobId,
+      }) => {
+        if (jobId) return agent.getProposal(jobId);
+        if (!documentText || !supplierDisplayId)
+          throw new Error("documentText and supplierDisplayId are required");
+        const job = await agent.prepareProposal({
+          operationId,
+          documentText,
+          supplierDisplayId,
+          currencyLabel,
+        });
+        return agent.waitForProposal(job.jobId);
+      },
+    ),
+  );
+
+  server.registerTool(
+    "request_payment",
+    {
+      title: "Request a payment from the vault",
+      description:
+        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. Reuse operationId to retry safely; a retry never pays twice. Amount is in MEC, for example \"0.0001\".",
+      inputSchema: {
+        payeeId: hash32,
+        recipient: address,
+        amount: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+        purpose: z.string().min(1).max(240),
+        operationId: uuid.optional(),
+        wait: z.boolean().optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    guarded(
+      async ({
+        payeeId,
+        recipient,
+        amount,
+        purpose,
+        operationId,
+        wait = true,
+      }) => {
+        const submitted = await agent.requestPayment({
+          operationId,
+          payeeId,
+          proposedRecipient: recipient,
+          amount,
+          purpose,
+        });
+        if (!wait || !submitted.operationId) return submitted;
+        return agent.waitForPayment(submitted.operationId);
+      },
+    ),
+  );
+
+  server.registerTool(
+    "payment_status",
+    {
+      title: "Payment status",
+      description:
+        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code.",
+      inputSchema: { operationId: uuid },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    guarded(({ operationId }) => agent.paymentStatus(operationId)),
+  );
+
+  server.registerTool(
+    "verify_receipt",
+    {
+      title: "Verify a payment receipt",
+      description:
+        "Guardian's verifier evidence for a payment transaction from this agent's vault: the vault's decision, the signed intent and the funds movement, read from the chain.",
+      inputSchema: { transactionHash: hash32 },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    guarded(({ transactionHash }) => agent.receipt(transactionHash)),
+  );
+
+  return server;
+}

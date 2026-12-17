@@ -73,6 +73,7 @@ export async function submitAgentSignature({
   env,
   config,
   input,
+  credential = null,
   client = createChainClient(config),
   now = Date.now,
 }) {
@@ -107,6 +108,14 @@ export async function submitAgentSignature({
   if (!row || !row.vault_address || !row.intent_json)
     throw new SignatureRejected("No payment is waiting for this signature", 404)
   if (Number(row.chain_id) !== config.chainId)
+    throw new SignatureRejected("No payment is waiting for this signature", 404)
+  // With an agent credential (API v1) only that credential's vault and agent
+  // can sign, and another vault's payment looks the same as a missing one.
+  if (
+    credential &&
+    (getAddress(row.vault_address) !== credential.vault ||
+      String(row.agent_id) !== credential.agentId)
+  )
     throw new SignatureRejected("No payment is waiting for this signature", 404)
   if ((await client.getChainId()) !== config.chainId)
     throw new Error("Configured RPC chain mismatch")

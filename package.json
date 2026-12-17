@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "web"
+    "web",
+    "packages/guardian-agent-mcp"
   ],
   "overrides": {
     "ws": "8.23.0"

@@ -7,6 +7,8 @@ export default defineConfig([
   ...nextTypescript,
   { settings: { next: { rootDir: "web/" } } },
   globalIgnores([
+    // Written by a separate agent session as Phase 5 exit-test evidence; kept as written.
+    "evidence/phase5/independent-agent/**",
     "web/.next/**",
     "web/.open-next/**",
     "web/.wrangler/**",
