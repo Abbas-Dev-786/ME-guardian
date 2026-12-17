@@ -44,9 +44,10 @@ servers):
   `GUARDIAN_AGENT_KEY` instead, but then it sits in the client's config file.
 - `GUARDIAN_CHAIN_ID` is optional (default 400).
 
-Until the package is on npm, run it from a checkout of this repository: use
-`"command": "node"` and `"args": ["/path/to/guardian/packages/guardian-agent-mcp/src/cli.mjs"]`
-after `npm install` in the repository root.
+The package is on npm as [`guardian-agent-mcp`](https://www.npmjs.com/package/guardian-agent-mcp).
+To run a local checkout instead, use `"command": "node"` and
+`"args": ["/path/to/guardian/packages/guardian-agent-mcp/src/cli.mjs"]` after `npm install`
+in the repository root.
 
 ## Tools
 

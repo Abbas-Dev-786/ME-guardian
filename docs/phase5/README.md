@@ -91,7 +91,15 @@ the OpenAPI spec and the MCP tool description now say so.
 Staging was redeployed from the same commit: app `3f23c5fd…`, identity `ddcdf12f…`,
 signer `c40bb82f…`, relayer `e8f2d229…`, jobs `659e5111…`, ops `cbc5f52e…`.
 
+## npm release (2026-12-17)
+
+`guardian-agent-mcp@1.0.0` is published on npm under the MIT license
+(https://www.npmjs.com/package/guardian-agent-mcp), through npm's staged publishing with
+the owner's 2FA approval. The registry tarball's shasum (`5a987c0f…`) matches the local
+pack, and `npx -y guardian-agent-mcp` starts from an empty folder. Later releases need a
+new version number (1.0.1 and up); a published version cannot be replaced.
+
 ## Not done yet
 
-- Publishing `guardian-agent-mcp` to npm (the owner publishes it with their npm account).
-  Until then it runs from a checkout (`packages/guardian-agent-mcp/README.md`).
+- Nothing from the Phase 5 plan. The beta evidence for Phase 4 (participant logs, the
+  independent reviewer's report) is still outstanding.
