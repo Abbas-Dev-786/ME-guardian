@@ -23,7 +23,7 @@ Deployments: production `https://guardian-verifier.abbasbhp787.workers.dev`, sta
 | 3 | Identity registry `admin()` is a verified 2-of-3 multisig | Met, accepted exception (D6: single admin key) |
 | 4 | No cross-tenant reads or writes through any API or worker | Met |
 | 5 | Every agent enrolled per vault; requests bound to chain, vault, owner, agent, nonce, destination, amount, policy | Met |
-| 6 | Owner UI and verifier list all active mandates and mark the app-selected one | Met in code and staging; production after the next deploy |
+| 6 | Owner UI and verifier list all active mandates and mark the app-selected one | Met |
 | 7 | Arena isolated; isolation tests pass | Met |
 | 8 | Identity lookups budgeted per tenant; relayer gas bounded; shared-lane blocking bounded | Met |
 | 9 | Signing keys outside prompts and general storage; revocation and rotation operable | Met, with one operator action open |
@@ -104,7 +104,9 @@ customer funds before independent contract and operational review.
   owner's agent names stay private.
 - Deployed to staging (app `1fe9488e…`): vault B's list shows the revoked agent 2 and the
   replacement agent 3, active and `selectedByGuardian: true`, with no owner labels.
-  Production gets it on the next deploy.
+- Deployed to production with the owner's approval (app `9badb598…`, 2026-12-17): vault A's
+  list marks agent 1 `selectedByGuardian: true`; the Phase 4 production checks still pass
+  12 of 12.
 
 ### 7. The arena stays isolated and its isolation tests pass
 
@@ -231,4 +233,3 @@ and Phase 5 releases:
 2. Name the people for each operational role (item 14).
 3. Move the issuer key copy in `.guardian/identity.sqlite` to offline storage (item 9).
 4. Optionally, take and store offline D1 exports (cutover step 2).
-5. Approve the production deploy of the verifier change (item 6).
