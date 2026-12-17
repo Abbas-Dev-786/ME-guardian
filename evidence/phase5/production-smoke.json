@@ -1,0 +1,130 @@
+{
+  "checkedAt": "2026-12-17T07:47:24.197Z",
+  "deployment": "https://guardian-verifier.abbasbhp787.workers.dev",
+  "chainId": 400,
+  "vault": "0xA185D0B45Bfca192d4E32D2F154ECB040E16C91a",
+  "checks": [
+    {
+      "name": "owner activates the enrolled agent on production",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "the vault has one active, selected agent",
+      "pass": true,
+      "activeCount": 1
+    },
+    {
+      "name": "owner issues scoped credentials",
+      "pass": true,
+      "status": [
+        201,
+        201
+      ]
+    },
+    {
+      "name": "agent payment executes on chain",
+      "pass": true,
+      "operationId": "7e19b5d4-fcbc-443d-8ce4-84b38ef3d817",
+      "status": "confirmed-executed",
+      "transactionHash": "0x934e200da59f0a2d8a3779d1f8f3b8ee725d45b797f470314a65f3b10cc34d49"
+    },
+    {
+      "name": "receipt shows the vault's executed decision",
+      "pass": true,
+      "decision": "PaymentExecuted"
+    },
+    {
+      "name": "a retry returns the same payment",
+      "pass": true,
+      "status": "confirmed-executed"
+    },
+    {
+      "name": "the public verifier shows the payment",
+      "pass": true,
+      "status": "confirmed-executed"
+    },
+    {
+      "name": "another vault is refused",
+      "pass": true,
+      "status": 403,
+      "code": "wrong_vault"
+    },
+    {
+      "name": "a status-only credential cannot pay",
+      "pass": true,
+      "status": 403,
+      "code": "scope_missing"
+    },
+    {
+      "name": "a status-only credential reads status",
+      "pass": true,
+      "status": "confirmed-executed"
+    },
+    {
+      "name": "no credential is refused",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "an invalid request signature is signature_invalid",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "another vault's receipt is refused",
+      "pass": true,
+      "status": 404,
+      "code": "not_found"
+    },
+    {
+      "name": "the unversioned route needs a credential",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "a synthetic invoice without payee ID or payout address is refused by the model",
+      "pass": true,
+      "status": "refused",
+      "errorCode": null,
+      "hasProposal": false,
+      "note": "Expected: the model proposes only for the target payee ID with a payout address; the first invoice had neither"
+    },
+    {
+      "name": "a revoked credential stops at once",
+      "pass": true,
+      "status": 401,
+      "code": "credential_invalid"
+    },
+    {
+      "name": "rotation replaces the token",
+      "pass": true,
+      "rotate": 201,
+      "old": 401
+    },
+    {
+      "name": "no smoke credential is left active",
+      "pass": true,
+      "states": [
+        "revoked",
+        "revoked",
+        "revoked"
+      ]
+    },
+    {
+      "name": "a proposal is prepared from a synthetic invoice with payee ID and payout address",
+      "pass": true,
+      "status": "proposal-ready",
+      "proposal": {
+        "payeeId": "0x6a820f7c1511eea04718c7d53e98cf6765a867a36095cb7f60b0e27e09550223",
+        "proposedRecipient": "0xD65c9B3F90ce8116c1566EF7ceF174D7FB921665",
+        "amount": "0.0000001",
+        "purpose": "testnet integration check"
+      }
+    }
+  ],
+  "relayerBalance": "0.00099996",
+  "vaultBalanceBefore": "0.0009998",
+  "vaultBalanceAfter": "0.0009997",
+  "passed": true
+}

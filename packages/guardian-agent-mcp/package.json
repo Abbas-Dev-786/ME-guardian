@@ -4,6 +4,18 @@
   "description": "Local MCP server and client for agents that pay through a Guardian vault. The agent key stays on your machine.",
   "type": "module",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Abbas-Dev-786/ME-guardian.git",
+    "directory": "packages/guardian-agent-mcp"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "guardian",
+    "agent",
+    "payments"
+  ],
   "bin": {
     "guardian-agent-mcp": "src/cli.mjs"
   },

@@ -47,7 +47,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Prepare a payment proposal",
       description:
-        "Reads invoice text with Guardian's model and returns a suggested payment (payee, amount, purpose). It moves no funds. Pass jobId to check an earlier proposal instead. The invoice text is sent to Guardian's model provider; use synthetic invoices on testnet.",
+        "Reads invoice text with Guardian's model and returns a suggested payment (payee, recipient, amount, purpose). It moves no funds. supplierDisplayId is the payee ID of the approved supplier the invoice should be from; the model refuses unless the invoice shows that exact supplier ID, a payout address and an amount. Pass jobId to check an earlier proposal instead. The invoice text is sent to Guardian's model provider; use synthetic invoices on testnet.",
       inputSchema: {
         documentText: z.string().min(1).max(12000).optional(),
         supplierDisplayId: z.string().min(1).max(128).optional(),

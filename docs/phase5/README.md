@@ -71,11 +71,27 @@ The agent recorded eight places where the guide was unclear; seven were fixed in
 `386e6af` (listed in the report). One was an API bug: an invalid request signature had no
 `signature_invalid` code. The staging app was deployed before that fix.
 
+## Production (2026-12-17)
+
+Released from `phase-5-agent-api` at `2559f6c` with the owner's approval.
+
+| Step | Detail |
+| --- | --- |
+| Restore point | `guardian-identity` Time Travel bookmark `000003ab-00000000-00005144-1824ae202ab41da47275d289694401ad` |
+| Migration | `0023_agent_credentials.sql` (two new tables) |
+| Workers | identity `c81d5640…`, signer `e5c1beea…`, relayer `bf8d9f95…`, jobs `7eca2294…`, `guardian-ops` `6414a856…`, app `0a126c7a…` |
+| Phase 4 checks | 12 of 12 again after the release |
+| Phase 5 checks (`evidence/phase5/production-smoke.json`) | The owner activated the agent and issued scoped credentials through the owner API; the agent paid 0.0000001 MEC (`confirmed-executed`, receipt and public verifier agree, retry returned the same payment); another vault, a status-only credential paying, no credential, an invalid request signature (`signature_invalid`), another vault's receipt and the unversioned route without a credential were refused; a proposal from a synthetic invoice returned the approved payee ID, payout address and amount; a revoked credential stopped at once; rotation replaced the token; no test credential was left active |
+
+The first proposal check used an invoice without the supplier's payee ID and payout
+address, and the model correctly refused it. That showed the docs described
+`supplierDisplayId` as a display name; it is the target supplier's payee ID. The guide,
+the OpenAPI spec and the MCP tool description now say so.
+
+Staging was redeployed from the same commit: app `3f23c5fd…`, identity `ddcdf12f…`,
+signer `c40bb82f…`, relayer `e8f2d229…`, jobs `659e5111…`, ops `cbc5f52e…`.
+
 ## Not done yet
 
-- Publishing `guardian-agent-mcp` to npm needs an npm account. Until then it runs from a
-  checkout (`packages/guardian-agent-mcp/README.md`).
-- Production release (migration 0023, app and `guardian-ops`), which needs the owner's
-  approval.
-- The proposal capability end to end with a model key (production has one; staging does
-  not).
+- Publishing `guardian-agent-mcp` to npm (the owner publishes it with their npm account).
+  Until then it runs from a checkout (`packages/guardian-agent-mcp/README.md`).

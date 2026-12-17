@@ -218,13 +218,19 @@ at `GET /api/verify/decisions/{txHash}` on the same deployment.
 {
   "operationId": "<new UUID>",
   "proposalInput": {
-    "documentText": "Invoice 42 from ACME …",
-    "supplierDisplayId": "ACME",
+    "documentText": "Invoice 42 …",
+    "supplierDisplayId": "0x<the approved supplier's payee ID>",
     "currencyLabel": "MEC",
     "decimals": 18
   }
 }
 ```
+
+`supplierDisplayId` is the payee ID of the approved supplier you expect the invoice to be
+from. The model proposes a payment only when the invoice shows that exact supplier ID, a
+payout address and an amount; it copies the payout address and amount from the invoice and
+the line-item description as `purpose`. If the supplier ID differs, or any of these is
+missing or unclear, the job ends `refused` with no payment data.
 
 `documentText` is at most 12,000 characters. The text is sent to Guardian's model
 provider, so use test invoices only. Each proposal counts against the vault owner's daily

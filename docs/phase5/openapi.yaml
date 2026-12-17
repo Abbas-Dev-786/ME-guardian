@@ -143,7 +143,11 @@ paths:
                   additionalProperties: false
                   properties:
                     documentText: { type: string, minLength: 1, maxLength: 12000 }
-                    supplierDisplayId: { type: string, minLength: 1, maxLength: 128 }
+                    supplierDisplayId:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                      description: The payee ID of the approved supplier the invoice should be from. The model refuses if the invoice shows another supplier ID.
                     currencyLabel: { type: string, minLength: 1, maxLength: 32, examples: [MEC] }
                     decimals: { type: integer, minimum: 0, maximum: 36, examples: [18] }
       responses:
