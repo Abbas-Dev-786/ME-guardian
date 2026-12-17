@@ -175,7 +175,11 @@ async function run({ request, env, config, now = Date.now() }, scope, work) {
     if (error instanceof CredentialError)
       return fail(error.status, error.message, error.code)
     if (error instanceof AgentRequestRejected)
-      return fail(error.status, error.message)
+      return fail(
+        error.status,
+        error.message,
+        error.status === 401 ? "signature_invalid" : undefined
+      )
     if (error instanceof SignatureRejected)
       return fail(error.status, error.message)
     console.error("Agent API v1 failed:", error?.name || "unknown")

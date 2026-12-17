@@ -49,8 +49,8 @@ Authorization: Bearer gak_…
 Content-Type: application/json        (for POST)
 ```
 
-Every response carries `Guardian-Api-Version: 1` and `Cache-Control: no-store`. Errors
-have this shape:
+Every response carries `Guardian-Api-Version: 1` and `Cache-Control: no-store`. Every error
+has this shape, with a `code` from the table under [Errors](#errors):
 
 ```json
 { "error": "Readable message", "code": "machine_code" }
@@ -116,7 +116,40 @@ The answer is `202` with the payment intent to sign:
 ```
 
 If the `operationId` was used before, the answer is `200` with that payment's current
-status instead, and there is nothing to sign.
+status instead, and there is nothing to sign. A retry is a new request: build the text with
+a fresh `issuedAt` and sign it again. Only the `operationId` must stay the same.
+
+`types.PaymentIntent` lists these fields in this order, and they are the ones you sign:
+
+| Field | Type |
+| --- | --- |
+| `agentId` | `uint256` |
+| `agentSigner` | `address` |
+| `asset` | `address` |
+| `payeeId` | `bytes32` |
+| `payeeVersion` | `uint64` |
+| `proposedRecipient` | `address` |
+| `amount` | `uint256` |
+| `nonce` | `uint256` |
+| `deadline` | `uint256` |
+| `policyVersion` | `uint64` |
+| `purposeHash` | `bytes32` |
+
+`types` has no `EIP712Domain` entry; libraries derive it from `domain`.
+
+### Which refusals happen where
+
+- **Before anything is signed (step 1 answers 4xx):** a malformed or stale request, a
+  credential or key problem, a vault other than the credential's, an amount above the
+  platform's per-payment maximum, a supplier the vault has not approved, the vault's
+  daily operation allowance, and the stop switch.
+- **On chain (status ends `confirmed-denied` with a `reasonCode`):** everything the vault
+  contract checks at payment time, such as its per-payment and daily caps, a recipient
+  that is not the approved payout, a frozen vault, a revoked or expired mandate, or a low
+  balance. No funds move.
+
+Guardian may refuse some of the second group already at step 1 when it can tell in
+advance. Handle both outcomes.
 
 ### Step 2. Check the intent, then `POST /payment-signatures`
 
@@ -171,8 +204,11 @@ the daily cap and 14 vault balance too low. The full list is in
 
 The verifier's evidence for a payment from your vault: the vault's decision event, the
 intent it checked, the payee record at decision time and the funds movement, all read
-from the chain. Anyone can check the same transaction without a credential at
-`GET /api/verify/decisions/{txHash}` on the same deployment.
+from the chain. `transaction.to` is the vault, `decision` is `PaymentExecuted`,
+`PaymentDenied` or `PaymentHeld`, and `status` is `confirmed-executed`,
+`confirmed-denied` or `held` once final (`pending` or `confirming` before). A transaction
+from another vault answers 404. Anyone can check the same transaction without a credential
+at `GET /api/verify/decisions/{txHash}` on the same deployment.
 
 ## Proposals from invoices (optional)
 
@@ -207,7 +243,7 @@ suggests a payment. To pay, the agent still makes the two signed calls above.
 | --- | --- | --- |
 | 400 | `invalid_request` | Fix the request. A stale `issuedAt` is also 400. |
 | 401 | `credential_invalid` | The credential is missing, wrong, expired, revoked or rotated. Ask the owner for a new one. |
-| 401 | (none) | The request signature is invalid. |
+| 401 | `signature_invalid` | The request signature does not recover to a key. Check the request text byte for byte. |
 | 403 | `scope_missing` | The credential lacks the route's scope. |
 | 403 | `wrong_vault` | The body names another vault than the credential's. |
 | 403 | `mandate_inactive` | Your mandate was revoked, replaced or expired. Ask the owner to enroll you again. |

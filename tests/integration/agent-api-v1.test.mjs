@@ -477,6 +477,25 @@ test(
     assert.equal(crossSign.status, 404);
 
     // 3. Credentials: missing, wrong, scope, revoked, rotated.
+    const badSignature = await raw(
+      "/api/v1/agent/payment-requests",
+      A.credential,
+      {
+        method: "POST",
+        body: {
+          vault: A.vault,
+          operationId: randomUUID(),
+          payeeId: A.payeeId,
+          proposedRecipient: payout.address,
+          amount: "0.00000000000001",
+          purpose: "bad signature",
+          issuedAt: Math.floor(Date.now() / 1000),
+          signature: `0x${"00".repeat(65)}`,
+        },
+      },
+    );
+    assert.equal(badSignature.status, 401);
+    assert.equal((await badSignature.json()).code, "signature_invalid");
     assert.equal(
       (await raw(`/api/v1/agent/payments/${paidA.operationId}`, null)).status,
       401,

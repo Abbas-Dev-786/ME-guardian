@@ -120,6 +120,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /proposals:
     post:
       summary: Prepare a payment proposal from invoice text
@@ -177,6 +178,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     agentCredential:
@@ -199,7 +201,7 @@ components:
               code:
                 type: string
                 enum:
-                  [invalid_request, credential_invalid, scope_missing, wrong_vault, mandate_inactive,
+                  [invalid_request, credential_invalid, signature_invalid, scope_missing, wrong_vault, mandate_inactive,
                    mandate_conflict, forbidden, not_found, conflict, too_large, rate_limited, unavailable]
   schemas:
     Address: { type: string, pattern: "^0x[0-9a-fA-F]{40}$" }
