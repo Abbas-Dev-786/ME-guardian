@@ -1,60 +1,12 @@
 import "server-only"
-import { clientBudgetKey } from "@/server/client-key.mjs"
-import { loadConfig } from "@/scripts/lib/config.mjs"
-import { consumeBudget } from "@/server/identity/lookup-budget.mjs"
-import { runtimeEnv } from "@/server/runtime-env.mjs"
-import {
-  SignatureRejected,
-  submitAgentSignature,
-} from "@/server/payments/agent-signature.mjs"
+import { paymentSignature } from "@/server/agents/v1.mjs"
+import { runV1 } from "@/server/agents/v1-route.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const json = (value, status = 200) =>
-  Response.json(value, {
-    status,
-    headers: { "Cache-Control": "no-store, private" },
-  })
-
-// A user-managed agent submits its signature for a payment the owner prepared.
-// Body: { "requestHash": "0x...", "signature": "0x..." }.
+// Unversioned alias of POST /api/v1/agent/payment-signatures. Since API v1 it
+// needs an agent credential, like the versioned route.
 export async function POST(request) {
-  try {
-    const text = await request.text()
-    if (text.length > 1024) return json({ error: "Request too large" }, 413)
-    let input
-    try {
-      input = JSON.parse(text)
-    } catch {
-      return json({ error: "Invalid JSON" }, 400)
-    }
-    const env = await runtimeEnv()
-    // Unauthenticated: bound the work any one client can cause.
-    if (
-      !(await consumeBudget(
-        env.GUARDIAN_IDENTITY_DB,
-        clientBudgetKey(request, "agent-ip"),
-        Date.now(),
-        30
-      ))
-    )
-      return json({ error: "Too many requests. Try again in a minute." }, 429)
-    const result = await submitAgentSignature({
-      env: { ...process.env, ...env },
-      config: loadConfig(),
-      input,
-    })
-    return json(result)
-  } catch (error) {
-    if (error instanceof SignatureRejected)
-      return json({ error: error.message }, error.status)
-    console.error("Agent signature failed:", error?.name || "unknown")
-    return json(
-      {
-        error: "The signature could not be relayed. Check the payment status.",
-      },
-      503
-    )
-  }
+  return runV1(request, paymentSignature)
 }

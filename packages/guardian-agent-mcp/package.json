@@ -1,0 +1,28 @@
+{
+  "name": "guardian-agent-mcp",
+  "version": "1.0.0",
+  "description": "Local MCP server and client for agents that pay through a Guardian vault. The agent key stays on your machine.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "bin": {
+    "guardian-agent-mcp": "src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/client.mjs",
+    "./client": "./src/client.mjs",
+    "./request-message": "./src/request-message.mjs",
+    "./mcp": "./src/mcp.mjs"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "viem": "2.58.8",
+    "zod": "4.6.7"
+  }
+}

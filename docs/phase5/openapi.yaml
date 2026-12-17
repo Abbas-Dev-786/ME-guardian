@@ -1,0 +1,306 @@
+openapi: 3.1.0
+info:
+  title: Guardian agent API
+  version: "1"
+  description: |
+    For agents that pay approved suppliers from a Guardian vault on the Meta Earth Hub
+    testnet (chain 400, test MEC only). Every route needs an agent credential issued by
+    the vault owner. Payments also need two signatures from the agent's own key: an
+    EIP-191 signature over the request text and an EIP-712 signature over the returned
+    intent. See docs/phase5/agent-api.md for the exact request text and checks.
+servers:
+  - url: https://guardian-verifier.abbasbhp787.workers.dev/api/v1/agent
+    description: Production (testnet assets)
+  - url: https://guardian-verifier-staging.abbasbhp787.workers.dev/api/v1/agent
+    description: Staging
+security:
+  - agentCredential: []
+paths:
+  /payment-requests:
+    post:
+      summary: Ask for a payment from the credential's vault
+      description: Scope `payments`. The body is at most 2,048 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentRequest" }
+      responses:
+        "202":
+          description: Prepared. Sign `typedData` and send it to /payment-signatures.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AwaitingSignature" }
+        "200":
+          description: This operationId was used before; its current status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /payment-signatures:
+    post:
+      summary: Submit the agent's EIP-712 signature over the prepared intent
+      description: Scope `payments`. The body is at most 1,024 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestHash, signature]
+              additionalProperties: false
+              properties:
+                requestHash: { $ref: "#/components/schemas/Hash32" }
+                signature: { $ref: "#/components/schemas/Signature" }
+      responses:
+        "200":
+          description: Relayed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [operationId, status, requestHash]
+                properties:
+                  operationId: { $ref: "#/components/schemas/Uuid" }
+                  status: { type: string, examples: [submitted] }
+                  transactionHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
+                  requestHash: { $ref: "#/components/schemas/Hash32" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /payments/{operationId}:
+    get:
+      summary: Status of one of this agent's payments, reconciled with the chain
+      description: Scope `status`.
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "200":
+          description: Current status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /receipts/{txHash}:
+    get:
+      summary: Verifier evidence for a payment transaction from this agent's vault
+      description: Scope `status`. The same evidence is public at /api/verify/decisions/{txHash}.
+      parameters:
+        - name: txHash
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Hash32" }
+      responses:
+        "200":
+          description: Evidence read from the chain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /proposals:
+    post:
+      summary: Prepare a payment proposal from invoice text
+      description: |
+        Scope `proposals`. The text is sent to Guardian's model provider; use synthetic
+        invoices. Counts against the vault owner's daily model budget. Moves no funds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operationId, proposalInput]
+              additionalProperties: false
+              properties:
+                operationId: { $ref: "#/components/schemas/Uuid" }
+                proposalInput:
+                  type: object
+                  required: [documentText, supplierDisplayId, currencyLabel, decimals]
+                  additionalProperties: false
+                  properties:
+                    documentText: { type: string, minLength: 1, maxLength: 12000 }
+                    supplierDisplayId: { type: string, minLength: 1, maxLength: 128 }
+                    currencyLabel: { type: string, minLength: 1, maxLength: 32, examples: [MEC] }
+                    decimals: { type: integer, minimum: 0, maximum: 36, examples: [18] }
+      responses:
+        "202":
+          description: The proposal job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalJob" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /proposals/{jobId}:
+    get:
+      summary: A proposal job this agent created
+      description: Scope `proposals`.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Uuid" }
+      responses:
+        "200":
+          description: The proposal job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalJob" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    agentCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: "gak_ followed by 43 base64url characters"
+      description: Issued by the vault owner on the owner page. Scopes are payments, status and proposals.
+  responses:
+    Error:
+      description: Error. Every response also carries `Guardian-Api-Version` and `Cache-Control` headers.
+      headers:
+        Guardian-Api-Version: { schema: { type: string, const: "1" } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, code]
+            properties:
+              error: { type: string }
+              code:
+                type: string
+                enum:
+                  [invalid_request, credential_invalid, scope_missing, wrong_vault, mandate_inactive,
+                   mandate_conflict, forbidden, not_found, conflict, too_large, rate_limited, unavailable]
+  schemas:
+    Address: { type: string, pattern: "^0x[0-9a-fA-F]{40}$" }
+    Hash32: { type: string, pattern: "^0x[0-9a-fA-F]{64}$" }
+    Signature: { type: string, pattern: "^0x[0-9a-fA-F]{130}$" }
+    Uuid: { type: string, format: uuid }
+    PaymentRequest:
+      type: object
+      required: [vault, operationId, payeeId, proposedRecipient, amount, purpose, issuedAt, signature]
+      properties:
+        vault: { $ref: "#/components/schemas/Address" }
+        operationId: { $ref: "#/components/schemas/Uuid" }
+        payeeId: { $ref: "#/components/schemas/Hash32" }
+        proposedRecipient: { $ref: "#/components/schemas/Address" }
+        amount: { type: string, pattern: "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$", description: Decimal MEC }
+        purpose: { type: string, minLength: 1, maxLength: 240 }
+        issuedAt: { type: integer, description: Unix seconds, within 5 minutes of Guardian's clock }
+        signature:
+          $ref: "#/components/schemas/Signature"
+          description: EIP-191 signature by the agent key over the request text in docs/phase5/agent-api.md
+    AwaitingSignature:
+      type: object
+      required: [operationId, status, requestHash, agentId, typedData]
+      properties:
+        operationId: { $ref: "#/components/schemas/Uuid" }
+        status: { const: awaiting-agent-signature }
+        requestHash: { $ref: "#/components/schemas/Hash32" }
+        agentId: { type: string }
+        typedData:
+          type: object
+          required: [domain, types, primaryType, message]
+          properties:
+            domain:
+              type: object
+              properties:
+                name: { const: GuardianVault }
+                version: { const: "1" }
+                chainId: { type: integer }
+                verifyingContract: { $ref: "#/components/schemas/Address" }
+            types: { type: object }
+            primaryType: { const: PaymentIntent }
+            message:
+              type: object
+              description: Numeric fields are decimal strings; sign them as uint values.
+              properties:
+                agentId: { type: string }
+                agentSigner: { $ref: "#/components/schemas/Address" }
+                asset: { $ref: "#/components/schemas/Address" }
+                payeeId: { $ref: "#/components/schemas/Hash32" }
+                payeeVersion: { type: string }
+                proposedRecipient: { $ref: "#/components/schemas/Address" }
+                amount: { type: string, description: Wei }
+                nonce: { type: string }
+                deadline: { type: string, description: Unix seconds }
+                policyVersion: { type: string }
+                purposeHash: { $ref: "#/components/schemas/Hash32" }
+    PaymentStatus:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId: { $ref: "#/components/schemas/Uuid" }
+        status:
+          type: string
+          examples: [submitted, confirmed-executed, confirmed-denied, held]
+        transactionHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
+        replacementHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
+        requestHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
+        decision: { type: [string, "null"], examples: [PaymentExecuted, PaymentDenied] }
+        reasonCode: { type: [integer, "null"] }
+        movementSource: { type: [string, "null"] }
+        statusDetail: { type: [string, "null"] }
+        relayerNonce: { type: [string, integer, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Receipt:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, examples: [confirmed-executed, confirmed-denied, held, pending, confirming] }
+        decision: { type: string }
+        reasonCode: { type: [integer, "null"] }
+        requestHash: { $ref: "#/components/schemas/Hash32" }
+        intent: { type: object }
+        decisionContext: { type: object }
+        movement: { type: object }
+        transaction:
+          type: object
+          properties:
+            hash: { $ref: "#/components/schemas/Hash32" }
+            from: { $ref: "#/components/schemas/Address" }
+            to: { $ref: "#/components/schemas/Address" }
+            blockNumber: { type: string }
+            confirmations: { type: string }
+    ProposalJob:
+      type: object
+      required: [jobId, operationId, status]
+      properties:
+        jobId: { $ref: "#/components/schemas/Uuid" }
+        operationId: { $ref: "#/components/schemas/Uuid" }
+        status: { type: string, examples: [queued, processing, proposal-ready, refused, invalid-output, provider-unavailable] }
+        proposal: { type: [object, "null"] }
+        errorCode: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }

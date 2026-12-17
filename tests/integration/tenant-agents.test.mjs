@@ -27,6 +27,8 @@ import { cancelStuckRelays } from "../../web/server/payments/relayer-cancel.mjs"
 import { handleAgentPaymentRequest } from "../../web/server/payments/agent-request.mjs";
 import { requestPayment } from "../../web/shared/agent-client.mjs";
 import { agentRequestMessage } from "../../web/shared/agent-request.mjs";
+import { issueCredential } from "../../web/server/agents/credentials.mjs";
+import * as agentV1 from "../../web/server/agents/v1.mjs";
 import { selectAgent } from "../../web/server/vaults/agents.mjs";
 import {
   MandateConflict,
@@ -665,26 +667,30 @@ test(
     const afterRelay = await submit(A, after1, agentA3);
     assert.equal(await decisionOf(afterRelay.transactionHash), "executed");
 
-    // 11. The agent asks for the payment itself, with the agent client helper.
+    // 11. The agent asks for the payment itself, with the agent client helper
+    // and an agent credential (API v1).
+    const { token: credentialB } = await issueCredential(db, {
+      chainId: 31337,
+      vault: B.vault,
+      owner: B.owner.address,
+      agentId: B.agentId,
+      signer: B.agent.address,
+      scopes: ["payments", "status"],
+      days: 1,
+      mandateExpiresAt: Date.now() + 3_600_000,
+    });
     const agentFetch = async (url, init) => {
-      const input = JSON.parse(init.body);
-      if (url.endsWith("/api/agent/payment-requests"))
-        return handleAgentPaymentRequest({
-          env: appEnv,
-          config,
-          input,
-          client,
-        });
-      try {
-        return Response.json(
-          await submitAgentSignature({ env: appEnv, config, client, input }),
-        );
-      } catch (error) {
-        return Response.json(
-          { error: error.message },
-          { status: error.status || 500 },
-        );
-      }
+      const context = {
+        request: new Request(url, init),
+        env: appEnv,
+        config,
+        client,
+      };
+      if (url.endsWith("/api/v1/agent/payment-requests"))
+        return agentV1.paymentRequest(context);
+      if (url.endsWith("/api/v1/agent/payment-signatures"))
+        return agentV1.paymentSignature(context);
+      throw new Error(`Unexpected agent API call ${url}`);
     };
     const agentProposal = (amount) => ({
       operationId: randomUUID(),
@@ -697,6 +703,7 @@ test(
       baseUrl: origin,
       chainId: 31337,
       vault: B.vault,
+      credential: credentialB,
       account: B.agent,
       proposal: agentProposal("0.00000000000001"),
       fetcher: agentFetch,
@@ -711,6 +718,7 @@ test(
         baseUrl: origin,
         chainId: 31337,
         vault: B.vault,
+        credential: credentialB,
         account: A.agent,
         proposal: agentProposal("0.00000000000001"),
         fetcher: agentFetch,
@@ -723,6 +731,7 @@ test(
         baseUrl: origin,
         chainId: 31337,
         vault: B.vault,
+        credential: credentialB,
         account: B.agent,
         proposal: agentProposal("0.00000000000001"),
         fetcher: agentFetch,

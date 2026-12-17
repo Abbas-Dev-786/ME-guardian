@@ -5,10 +5,7 @@ import {
   mergePaymentOperationStatus,
   paymentOperationForOwner,
 } from "@/server/payments/job-route-auth.mjs"
-import {
-  MAX_INVOICE_DOCUMENT_CHARACTERS,
-  fitsInvoiceDocumentBudget,
-} from "../../../../shared/proposal.mjs"
+import { proposalInputProblem } from "@/server/payments/proposal-input.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -59,44 +56,9 @@ export async function POST(request) {
     if (contentLength > 90000)
       return response({ error: "Payment job request is too large." }, 413)
     const input = await readInput(request)
-    const proposalInput = input?.proposalInput
-    if (
-      typeof proposalInput?.documentText === "string" &&
-      proposalInput.documentText.length > 0 &&
-      !fitsInvoiceDocumentBudget(proposalInput.documentText)
-    )
-      return response(
-        { error: "Invoice text exceeds the safe model request budget." },
-        413
-      )
-    if (
-      !input ||
-      typeof input.operationId !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(input.operationId) ||
-      !proposalInput ||
-      Object.keys(proposalInput).some(
-        (key) =>
-          ![
-            "documentText",
-            "supplierDisplayId",
-            "currencyLabel",
-            "decimals",
-          ].includes(key)
-      ) ||
-      typeof proposalInput.documentText !== "string" ||
-      proposalInput.documentText.length < 1 ||
-      proposalInput.documentText.length > MAX_INVOICE_DOCUMENT_CHARACTERS ||
-      typeof proposalInput.supplierDisplayId !== "string" ||
-      proposalInput.supplierDisplayId.length < 1 ||
-      proposalInput.supplierDisplayId.length > 128 ||
-      typeof proposalInput.currencyLabel !== "string" ||
-      proposalInput.currencyLabel.length < 1 ||
-      proposalInput.currencyLabel.length > 32 ||
-      !Number.isInteger(proposalInput.decimals) ||
-      proposalInput.decimals < 0 ||
-      proposalInput.decimals > 36
-    )
-      return response({ error: "Invalid payment job input." }, 400)
+    const problem = proposalInputProblem(input)
+    if (problem) return response({ error: problem.error }, problem.status)
+    const proposalInput = input.proposalInput
     const job = await callJobsWorker({
       action: "create",
       owner,

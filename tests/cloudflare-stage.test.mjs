@@ -13,9 +13,13 @@ test("staging includes application code and excludes private files and generated
     "web/wrangler.jsonc",
     "package-lock.json",
     "scripts/next-with-root-env.mjs",
+    "packages/guardian-agent-mcp/package.json",
+    "packages/guardian-agent-mcp/src/client.mjs",
   ])
     assert.equal(allowedSource(path), true, path);
   for (const path of [
+    "packages/other/index.mjs",
+    "packages/guardian-agent-mcp/.env",
     ".env",
     "web/.env.example",
     "web/foo/.env.production",

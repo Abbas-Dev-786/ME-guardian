@@ -614,17 +614,23 @@ export async function postCloudflarePayment(
   }
 }
 
-export async function getCloudflarePayment(request, state, config) {
+// `agentScope` ({ access, operationId, agentId }) is the agent API's path: the
+// vault access comes from a checked agent credential instead of an owner
+// session, and only that agent's operations are visible.
+export async function getCloudflarePayment(
+  request,
+  state,
+  config,
+  agentScope = null
+) {
   try {
-    const access = await authorize(
-      request,
-      state,
-      config,
-      false,
-      requestedVault(request)
-    )
+    const access =
+      agentScope?.access ||
+      (await authorize(request, state, config, false, requestedVault(request)))
     const { owner, deployment, client } = access
-    const operationId = new URL(request.url).searchParams.get("operationId")
+    const operationId = agentScope
+      ? agentScope.operationId
+      : new URL(request.url).searchParams.get("operationId")
     if (!operationId || !/^[0-9a-f-]{36}$/i.test(operationId))
       return json({ error: "Invalid operation ID" }, 400)
     let row = await state.db
@@ -632,7 +638,11 @@ export async function getCloudflarePayment(request, state, config) {
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
       )
       .get(operationId.toLowerCase(), owner.toLowerCase())
-    if (!row || !inVault(row, access))
+    if (
+      !row ||
+      !inVault(row, access) ||
+      (agentScope && String(row.agent_id) !== String(agentScope.agentId))
+    )
       return json({ error: "Operation not found" }, 404)
     let versions = {}
     if (row.request_hash) {

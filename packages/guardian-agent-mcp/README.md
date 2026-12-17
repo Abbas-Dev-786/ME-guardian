@@ -1,0 +1,96 @@
+# guardian-agent-mcp
+
+A local MCP server and JavaScript client for agents that pay approved suppliers from a
+[Guardian](../../docs/phase5/agent-api.md) vault on the Meta Earth Hub testnet (chain 400,
+test MEC only).
+
+The server runs on your machine. Your agent key stays there: the server signs locally
+and sends only signatures to Guardian. Guardian never holds the key.
+
+## What you need
+
+From the vault owner (Guardian owner page):
+
+- the **vault address**,
+- your agent **enrolled** for the vault with your agent's signing address,
+- an **agent credential** (`gak_…`) with the scopes you need (`payments`, `status`,
+  `proposals`).
+
+## Use it from an MCP client
+
+Add this to your MCP client's configuration (Claude Desktop `claude_desktop_config.json`,
+Kiro `.kiro/settings/mcp.json`, Cursor `mcp.json`, or any client that starts stdio
+servers):
+
+```json
+{
+  "mcpServers": {
+    "guardian": {
+      "command": "npx",
+      "args": ["-y", "guardian-agent-mcp"],
+      "env": {
+        "GUARDIAN_URL": "https://guardian-verifier.abbasbhp787.workers.dev",
+        "GUARDIAN_VAULT": "0xYourVault",
+        "GUARDIAN_CREDENTIAL": "gak_…",
+        "GUARDIAN_AGENT_KEY_FILE": "/path/to/agent-key.txt"
+      }
+    }
+  }
+}
+```
+
+- `GUARDIAN_AGENT_KEY_FILE` is a file that contains only the agent's private key
+  (`0x` + 64 hex). Keep it readable only by you. You can pass the key directly in
+  `GUARDIAN_AGENT_KEY` instead, but then it sits in the client's config file.
+- `GUARDIAN_CHAIN_ID` is optional (default 400).
+
+Until the package is on npm, run it from a checkout of this repository: use
+`"command": "node"` and `"args": ["/path/to/guardian/packages/guardian-agent-mcp/src/cli.mjs"]`
+after `npm install` in the repository root.
+
+## Tools
+
+| Tool | What it does | Moves funds |
+| --- | --- | --- |
+| `prepare_proposal` | Reads invoice text with Guardian's model and suggests a payment. Pass `jobId` to check an earlier one. Invoice text goes to Guardian's model provider. | No |
+| `request_payment` | Asks Guardian for a payment to an approved supplier, checks the returned intent, signs it, submits it and waits for the vault's decision. Reuse `operationId` to retry safely. | Yes, within the vault's on-chain limits |
+| `payment_status` | Status of one of your payments, checked against the chain. | No |
+| `verify_receipt` | The verifier's evidence for a payment transaction from your vault. | No |
+
+There are no tools to change suppliers, limits or mandates. The credential cannot do
+that, and neither can the agent key.
+
+Before signing, the server checks that the intent Guardian returns is for your vault,
+chain, key, payee, recipient and amount. If anything differs, it refuses to sign.
+
+## Use the client in code
+
+```js
+import { privateKeyToAccount } from "viem/accounts"
+import { createGuardianAgent } from "guardian-agent-mcp"
+
+const agent = createGuardianAgent({
+  baseUrl: "https://guardian-verifier.abbasbhp787.workers.dev",
+  vault: "0xYourVault",
+  credential: process.env.GUARDIAN_CREDENTIAL,
+  account: privateKeyToAccount(process.env.AGENT_KEY),
+})
+
+const submitted = await agent.requestPayment({
+  payeeId: "0x…",                  // from the owner's approved supplier
+  proposedRecipient: "0x…",        // that supplier's payout address
+  amount: "0.0001",                // MEC
+  purpose: "Invoice 42",
+})
+const final = await agent.waitForPayment(submitted.operationId)
+console.log(final.status, final.transactionHash)
+```
+
+Other methods: `paymentStatus(operationId)`, `receipt(txHash)`,
+`prepareProposal({ documentText, supplierDisplayId })`, `getProposal(jobId)`,
+`waitForProposal(jobId)`. API errors throw `GuardianApiError` with `status` and `code`.
+
+## If something is exposed
+
+Ask the vault owner to revoke the credential or the agent's mandate on the owner page.
+A credential alone cannot pay: every payment also needs your key's signatures.

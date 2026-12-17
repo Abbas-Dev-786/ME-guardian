@@ -1,0 +1,702 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { register } from "node:module";
+import test from "node:test";
+import {
+  decodeEventLog,
+  getAddress,
+  keccak256,
+  stringToHex,
+  zeroAddress,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import relayerWorker from "../../web/cloudflare/payment-relayer-worker.mjs";
+import { signOwnerClaim } from "../../web/server/identity/claim-signer.mjs";
+import { authorizeVaultAccess } from "../../web/server/vaults/access.mjs";
+import { selectAgent } from "../../web/server/vaults/agents.mjs";
+import {
+  issueCredential,
+  revokeCredential,
+  rotateCredential,
+} from "../../web/server/agents/credentials.mjs";
+import * as v1 from "../../web/server/agents/v1.mjs";
+import { readPaymentReceipt } from "../../web/server/verification/payment-receipt.mjs";
+import { createGuardianAgent } from "guardian-agent-mcp/client";
+import {
+  account,
+  deployRegistrySet,
+  fund,
+  startAnvil,
+} from "../helpers/anvil.mjs";
+import { openTestD1 } from "../helpers/d1.mjs";
+
+register("../helpers/alias-hooks.mjs", import.meta.url);
+const { resolveDecisionDeployment } =
+  await import("../../web/server/verification/receipt.mjs");
+
+// Phase 5 exit, locally: an agent with a scoped credential can use every v1
+// capability for its own vault and nothing else, and cannot exceed its
+// on-chain mandate or its credential.
+const origin = "https://guardian.example";
+const issuerKey = `0x${"09".repeat(32)}`;
+const relayerKey = `0x${"07".repeat(32)}`;
+const relayerToken = "r".repeat(48);
+const jobsToken = "j".repeat(48);
+
+test(
+  "agent API v1: scoped credentials, own-vault payments, status, receipts and proposals; nothing beyond the mandate",
+  { timeout: 300000 },
+  async (t) => {
+    const anvil = await startAnvil(t, { args: ["--base-fee", "1"] });
+    const { client } = anvil;
+    const [admin, alice, bob] = ["1", "2", "3"].map(account);
+    const agentA = account("5");
+    const agentB = account("6");
+    const payout = account("8");
+    const relayer = privateKeyToAccount(relayerKey);
+    await fund(client, [admin, alice, bob, relayer]);
+    const set = await deployRegistrySet(anvil, admin);
+    const issuer = privateKeyToAccount(issuerKey);
+    const send = async (signer, address, name, functionName, args, value) => {
+      const hash = await set.wallet(signer).writeContract({
+        address,
+        abi: set.artifacts[name].abi,
+        functionName,
+        args,
+        value,
+      });
+      return client.waitForTransactionReceipt({ hash });
+    };
+    await send(
+      admin,
+      set.identity,
+      "IdentityAttestationRegistry",
+      "rotateIssuer",
+      [
+        keccak256(stringToHex("Guardian Phase 1 testnet attester")),
+        issuer.address,
+      ],
+    );
+
+    const { db } = await openTestD1(t);
+    const platformJson = JSON.stringify(set.manifest);
+    const relayerEnv = {
+      GUARDIAN_IDENTITY_DB: db,
+      EXPECTED_EVM_CHAIN_ID: "31337",
+      EVM_RPC_URL: anvil.url,
+      GUARDIAN_PLATFORM_JSON: platformJson,
+      GUARDIAN_RELAYER_PRIVATE_KEY: relayerKey,
+      GUARDIAN_RELAYER_GAS_LIMIT: "400000",
+      GUARDIAN_RELAYER_SERVICE_TOKEN: relayerToken,
+      GUARDIAN_RELAYER_TENANT_DAILY_WEI: "9000000000000000",
+      GUARDIAN_RELAYER_GLOBAL_DAILY_WEI: "9000000000000000",
+    };
+    // A stand-in for the private jobs Worker: jobs keyed by owner, vault and
+    // operation ID, as the real store keys them.
+    const jobs = new Map();
+    const jobsBinding = {
+      fetch: async (url, init) => {
+        assert.equal(init.headers.authorization, `Bearer ${jobsToken}`);
+        const input = JSON.parse(init.body);
+        if (input.action === "create") {
+          const key = `${input.owner}|${input.vault}|${input.operationId}`;
+          if (!jobs.has(key))
+            jobs.set(key, {
+              jobId: randomUUID(),
+              owner: input.owner,
+              chainId: input.chainId,
+              vault: input.vault,
+              operationId: input.operationId,
+              status: "proposal-ready",
+              proposal: { amount: "0.00000000000003", purpose: "Invoice 7" },
+              model: { raw: "model output" },
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            });
+          return Response.json(jobs.get(key));
+        }
+        if (input.action === "get") {
+          const job = [...jobs.values()].find(
+            (j) =>
+              j.jobId === input.jobId &&
+              j.owner === input.owner &&
+              j.vault === input.vault,
+          );
+          return Response.json(job || null);
+        }
+        return Response.json({ error: "unknown" }, { status: 400 });
+      },
+    };
+    const appEnv = {
+      GUARDIAN_IDENTITY_DB: db,
+      GUARDIAN_PLATFORM_JSON: platformJson,
+      GUARDIAN_PAYMENT_MAX_BASE_UNITS: "1000000",
+      GUARDIAN_RELAYER_SERVICE_TOKEN: relayerToken,
+      GUARDIAN_RELAYER: {
+        fetch: (url, init) =>
+          relayerWorker.fetch(new Request(url, init), relayerEnv),
+      },
+      GUARDIAN_JOBS: jobsBinding,
+      GUARDIAN_JOBS_SERVICE_TOKEN: jobsToken,
+    };
+    const config = {
+      origin,
+      rpcUrl: anvil.url,
+      chainId: 31337,
+      confirmations: 1,
+    };
+
+    // Two tenants with a funded vault, caps, an approved supplier and an agent.
+    const tenants = {};
+    for (const [name, owner, agent] of [
+      ["alice", alice, agentA],
+      ["bob", bob, agentB],
+    ]) {
+      const vault = getAddress(await set.createVault(owner, 1));
+      await send(
+        owner,
+        vault,
+        "GuardianVault",
+        "depositNative",
+        [],
+        10_000_000n,
+      );
+      await send(owner, vault, "GuardianVault", "setSpendingCaps", [
+        100_000n,
+        1_000_000n,
+      ]);
+      const payeeId = keccak256(stringToHex(`${name}-supplier`));
+      const block = await client.getBlock({ blockTag: "latest" });
+      await send(owner, vault, "GuardianVault", "approvePayee", [
+        payeeId,
+        payout.address,
+        keccak256(stringToHex(`${name}-proof`)),
+        0n,
+        block.timestamp + 3600n,
+      ]);
+      const token = randomBytes(32).toString("base64url");
+      await db
+        .prepare(
+          "INSERT INTO owner_sessions (token_hash,address,expires_at,challenge_id,verified_at) VALUES (?,?,?,?,0)",
+        )
+        .bind(
+          createHash("sha256").update(token).digest("hex"),
+          owner.address,
+          Date.now() + 3_600_000,
+          "c",
+        )
+        .run();
+      tenants[name] = { name, owner, agent, vault, payeeId, token };
+    }
+    const lookup = async () => {
+      const block = await client.getBlock({ blockTag: "latest" });
+      const checkedAt = new Date(
+        (Number(block.timestamp) - 1) * 1000,
+      ).toISOString();
+      const privateEvidence = { checkedAt, record: "test" };
+      return {
+        status: "associated",
+        checkedAt,
+        evidenceDigest: createHash("sha256")
+          .update(JSON.stringify(privateEvidence))
+          .digest("hex"),
+        privateEvidence,
+      };
+    };
+    async function enroll(tenant) {
+      const signed = await signOwnerClaim({
+        env: {
+          EXPECTED_EVM_CHAIN_ID: "31337",
+          EVM_RPC_URL: anvil.url,
+          GUARDIAN_PLATFORM_JSON: platformJson,
+          GUARDIAN_ISSUER_PRIVATE_KEY: issuerKey,
+        },
+        client,
+        lookup,
+        input: {
+          owner: tenant.owner.address,
+          vault: tenant.vault,
+          network: "testnet",
+          layer: "hub",
+        },
+      });
+      const latest = await client.getBlock({ blockTag: "latest" });
+      const receipt = await send(
+        tenant.owner,
+        set.passport,
+        "AgentPassportRegistry",
+        "enroll",
+        [
+          tenant.vault,
+          tenant.agent.address,
+          latest.timestamp + 86400n,
+          0n,
+          {
+            ...signed.claim,
+            epoch: BigInt(signed.claim.epoch),
+            checkedAt: BigInt(signed.claim.checkedAt),
+            issuedAt: BigInt(signed.claim.issuedAt),
+            expiresAt: BigInt(signed.claim.expiresAt),
+            nonce: BigInt(signed.claim.nonce),
+          },
+          signed.signature,
+        ],
+      );
+      const event = receipt.logs
+        .map((log) => {
+          try {
+            return decodeEventLog({
+              abi: set.artifacts.AgentPassportRegistry.abi,
+              ...log,
+            });
+          } catch {
+            return null;
+          }
+        })
+        .find((e) => e?.eventName === "AgentRegistered");
+      return event.args.agentId.toString();
+    }
+    const { alice: A, bob: B } = tenants;
+    for (const tenant of [A, B]) {
+      // Discover the vault the way an owner page visit does.
+      await authorizeVaultAccess({
+        request: new Request(`${origin}/api/owner/vault`, {
+          headers: {
+            cookie: `guardian_session=${tenant.token}`,
+            "x-guardian-vault": tenant.vault,
+          },
+        }),
+        state: { env: appEnv },
+        config,
+        client,
+        discoverInterval: 0,
+        vault: tenant.vault,
+      });
+      tenant.agentId = await enroll(tenant);
+      await selectAgent(db, 31337, tenant.vault, {
+        agentId: tenant.agentId,
+        signer: tenant.agent.address,
+        enrolledBlock: 1,
+      });
+    }
+    const credentialFor = async (tenant, scopes) =>
+      (
+        await issueCredential(db, {
+          chainId: 31337,
+          vault: tenant.vault,
+          owner: tenant.owner.address,
+          agentId: tenant.agentId,
+          signer: tenant.agent.address,
+          scopes,
+          days: 1,
+          mandateExpiresAt: Date.now() + 3_600_000,
+        })
+      ).token;
+    A.credential = await credentialFor(A, ["payments", "status", "proposals"]);
+    B.credential = await credentialFor(B, ["payments", "status", "proposals"]);
+
+    // The HTTP surface, served by the v1 handlers.
+    const verify = async (hash) => {
+      const deployment = await resolveDecisionDeployment(
+        client,
+        config,
+        hash,
+        {
+          chainId: 31337,
+          identityRegistry: set.identity,
+          passportRegistry: set.passport,
+          vault: zeroAddress,
+        },
+        { GUARDIAN_PLATFORM_JSON: platformJson },
+      );
+      return readPaymentReceipt(client, deployment, hash, 1);
+    };
+    let caller = 0;
+    const fetcher = async (url, init = {}) => {
+      // Each call from its own client network, so this test measures the
+      // credential's limits, not the per-network one.
+      caller += 1;
+      const request = new Request(url, {
+        ...init,
+        headers: {
+          ...(init.headers || {}),
+          "cf-connecting-ip": `10.${caller >> 8}.${caller & 255}.1`,
+        },
+      });
+      const context = { request, env: appEnv, config, client };
+      const path = new URL(url).pathname;
+      let match;
+      if (path === "/api/v1/agent/payment-requests")
+        return v1.paymentRequest(context);
+      if (path === "/api/v1/agent/payment-signatures")
+        return v1.paymentSignature(context);
+      if ((match = path.match(/^\/api\/v1\/agent\/payments\/(.+)$/)))
+        return v1.paymentStatus(context, match[1]);
+      if ((match = path.match(/^\/api\/v1\/agent\/receipts\/(.+)$/)))
+        return v1.receipt(context, match[1], verify);
+      if (path === "/api/v1/agent/proposals") return v1.createProposal(context);
+      if ((match = path.match(/^\/api\/v1\/agent\/proposals\/(.+)$/)))
+        return v1.getProposal(context, match[1]);
+      throw new Error(`Unexpected ${path}`);
+    };
+    const agentOf = (tenant, overrides = {}) =>
+      createGuardianAgent({
+        baseUrl: origin,
+        chainId: 31337,
+        vault: tenant.vault,
+        credential: tenant.credential,
+        account: tenant.agent,
+        fetcher,
+        sleep: () => new Promise((resolve) => setTimeout(resolve, 50)),
+        ...overrides,
+      });
+    const raw = (path, token, { method = "GET", body } = {}) =>
+      fetcher(`${origin}${path}`, {
+        method,
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    const rejectsWith = (promise, status, code) =>
+      assert.rejects(
+        promise,
+        (e) => e.status === status && (!code || e.code === code),
+        `${status} ${code || ""}`,
+      );
+
+    // 1. Each agent pays from its own vault, reads the status and the receipt.
+    const paidA = await agentOf(A).requestPayment({
+      payeeId: A.payeeId,
+      proposedRecipient: payout.address,
+      amount: "0.00000000000005",
+      purpose: "Invoice A-1",
+    });
+    assert.equal(paidA.status, "submitted", JSON.stringify(paidA));
+    await client.waitForTransactionReceipt({ hash: paidA.transactionHash });
+    const statusA = await agentOf(A).waitForPayment(paidA.operationId, {
+      intervalMs: 50,
+    });
+    assert.equal(statusA.status, "confirmed-executed", JSON.stringify(statusA));
+    const receiptA = await agentOf(A).receipt(paidA.transactionHash);
+    assert.equal(receiptA.decision, "PaymentExecuted");
+    assert.equal(getAddress(receiptA.transaction.to), A.vault);
+    const paidB = await agentOf(B).requestPayment({
+      payeeId: B.payeeId,
+      proposedRecipient: payout.address,
+      amount: "0.00000000000004",
+      purpose: "Invoice B-1",
+    });
+    await client.waitForTransactionReceipt({ hash: paidB.transactionHash });
+    assert.equal(
+      (await agentOf(B).waitForPayment(paidB.operationId, { intervalMs: 50 }))
+        .status,
+      "confirmed-executed",
+    );
+    const versioned = await raw(
+      `/api/v1/agent/payments/${paidA.operationId}`,
+      A.credential,
+    );
+    assert.equal(versioned.headers.get("Guardian-Api-Version"), "1");
+
+    // 2. Nothing of another tenant: status, receipt, payment, signatures.
+    await rejectsWith(
+      agentOf(B).paymentStatus(paidA.operationId),
+      404,
+      "not_found",
+    );
+    await rejectsWith(
+      agentOf(B).receipt(paidA.transactionHash),
+      404,
+      "not_found",
+    );
+    await rejectsWith(
+      agentOf(A, { vault: B.vault }).requestPayment({
+        payeeId: B.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000001",
+        purpose: "cross",
+      }),
+      403,
+      "wrong_vault",
+    );
+    // B's credential with A's key: the request signature is not the credential's agent.
+    await rejectsWith(
+      agentOf(B, { account: A.agent }).requestPayment({
+        payeeId: B.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000001",
+        purpose: "cross",
+      }),
+      403,
+    );
+    // B prepares; A's credential cannot sign B's waiting payment.
+    const waitingB = await raw("/api/v1/agent/payment-requests", B.credential, {
+      method: "POST",
+      body: await (async () => {
+        const operationId = randomUUID();
+        const issuedAt = Math.floor(Date.now() / 1000);
+        const proposal = {
+          operationId,
+          payeeId: B.payeeId,
+          proposedRecipient: payout.address,
+          amount: "0.00000000000001",
+          purpose: "waiting",
+        };
+        const { agentRequestMessage } =
+          await import("guardian-agent-mcp/request-message");
+        return {
+          vault: B.vault,
+          ...proposal,
+          issuedAt,
+          signature: await B.agent.signMessage({
+            message: agentRequestMessage({
+              ...proposal,
+              chainId: 31337,
+              vault: B.vault,
+              issuedAt,
+            }),
+          }),
+        };
+      })(),
+    });
+    assert.equal(waitingB.status, 202);
+    const waiting = await waitingB.json();
+    const crossSign = await raw(
+      "/api/v1/agent/payment-signatures",
+      A.credential,
+      {
+        method: "POST",
+        body: {
+          requestHash: waiting.requestHash,
+          signature: `0x${"11".repeat(64)}1b`,
+        },
+      },
+    );
+    assert.equal(crossSign.status, 404);
+
+    // 3. Credentials: missing, wrong, scope, revoked, rotated.
+    assert.equal(
+      (await raw(`/api/v1/agent/payments/${paidA.operationId}`, null)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await raw(
+          `/api/v1/agent/payments/${paidA.operationId}`,
+          `gak_${"Z".repeat(43)}`,
+        )
+      ).status,
+      401,
+    );
+    const statusOnly = await credentialFor(A, ["status"]);
+    await rejectsWith(
+      agentOf(A, { credential: statusOnly }).requestPayment({
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000001",
+        purpose: "no scope",
+      }),
+      403,
+      "scope_missing",
+    );
+    await rejectsWith(
+      agentOf(A, { credential: statusOnly }).prepareProposal({
+        documentText: "x",
+        supplierDisplayId: "y",
+      }),
+      403,
+      "scope_missing",
+    );
+    assert.equal(
+      (
+        await agentOf(A, { credential: statusOnly }).paymentStatus(
+          paidA.operationId,
+        )
+      ).status,
+      "confirmed-executed",
+    );
+    const paymentsOnly = await credentialFor(B, ["payments"]);
+    await rejectsWith(
+      agentOf(B, { credential: paymentsOnly }).paymentStatus(paidB.operationId),
+      403,
+      "scope_missing",
+    );
+    const list = (
+      await db
+        .prepare(
+          "SELECT credential_id FROM agent_credentials WHERE vault_address = ? AND scopes = 'status'",
+        )
+        .bind(A.vault.toLowerCase())
+        .first()
+    ).credential_id;
+    await revokeCredential(db, {
+      chainId: 31337,
+      vault: A.vault,
+      credentialId: list,
+    });
+    await rejectsWith(
+      agentOf(A, { credential: statusOnly }).paymentStatus(paidA.operationId),
+      401,
+      "credential_invalid",
+    );
+    const rotateId = (
+      await db
+        .prepare(
+          "SELECT credential_id FROM agent_credentials WHERE vault_address = ? AND scopes = 'payments'",
+        )
+        .bind(B.vault.toLowerCase())
+        .first()
+    ).credential_id;
+    const rotated = await rotateCredential(db, {
+      chainId: 31337,
+      vault: B.vault,
+      credentialId: rotateId,
+    });
+    await rejectsWith(
+      agentOf(B, { credential: paymentsOnly }).paymentStatus(paidB.operationId),
+      401,
+    );
+    await rejectsWith(
+      agentOf(B, { credential: rotated.token }).paymentStatus(
+        paidB.operationId,
+      ),
+      403,
+      "scope_missing",
+    );
+
+    // 4. Nothing beyond the vault's policy: an over-cap payment moves no funds.
+    const before = await client.getBalance({ address: payout.address });
+    const over = await agentOf(A)
+      .requestPayment({
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.0000000000002",
+        purpose: "over the per-payment cap",
+      })
+      .then(
+        async (result) => {
+          if (result.transactionHash)
+            await client.waitForTransactionReceipt({
+              hash: result.transactionHash,
+            });
+          return agentOf(A).waitForPayment(result.operationId, {
+            intervalMs: 50,
+          });
+        },
+        (error) => ({ refused: error.status }),
+      );
+    assert.ok(
+      over.refused >= 400 || over.status === "confirmed-denied",
+      `over-cap payment must be refused or denied: ${JSON.stringify(over)}`,
+    );
+    // Above the platform maximum: refused before anything is signed.
+    await rejectsWith(
+      agentOf(A).requestPayment({
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.000000000002",
+        purpose: "over the platform maximum",
+      }),
+      400,
+    );
+    // An unapproved recipient never pays.
+    const wrongRecipient = await agentOf(A)
+      .requestPayment({
+        payeeId: A.payeeId,
+        proposedRecipient: alice.address,
+        amount: "0.00000000000001",
+        purpose: "not the approved payout",
+      })
+      .then(
+        async (result) => {
+          if (result.transactionHash)
+            await client.waitForTransactionReceipt({
+              hash: result.transactionHash,
+            });
+          return agentOf(A).waitForPayment(result.operationId, {
+            intervalMs: 50,
+          });
+        },
+        (error) => ({ refused: error.status }),
+      );
+    assert.ok(
+      wrongRecipient.refused >= 400 ||
+        wrongRecipient.status === "confirmed-denied",
+      JSON.stringify(wrongRecipient),
+    );
+    assert.equal(
+      await client.getBalance({ address: payout.address }),
+      before,
+      "no funds moved",
+    );
+
+    // 5. Proposals: an agent sees only its own jobs, without the owner's data.
+    const job = await agentOf(A).prepareProposal({
+      documentText: "Invoice 7: 0.00000000000003 MEC",
+      supplierDisplayId: "ACME",
+    });
+    assert.equal(job.status, "proposal-ready");
+    assert.equal(job.proposal.purpose, "Invoice 7");
+    assert.ok(
+      !("owner" in job) && !("model" in job),
+      "no owner or raw model output",
+    );
+    assert.equal((await agentOf(A).getProposal(job.jobId)).jobId, job.jobId);
+    await rejectsWith(agentOf(B).getProposal(job.jobId), 404);
+    // A job the owner created is not visible to the agent, even by operation ID.
+    const ownerOperation = randomUUID();
+    const ownerJob = await (
+      await jobsBinding.fetch("https://jobs/jobs", {
+        headers: { authorization: `Bearer ${jobsToken}` },
+        body: JSON.stringify({
+          action: "create",
+          owner: A.owner.address,
+          vault: A.vault,
+          operationId: ownerOperation,
+        }),
+      })
+    ).json();
+    [...jobs.values()].find((j) => j.jobId === ownerJob.jobId).createdAt =
+      Date.now() - 60_000;
+    await rejectsWith(agentOf(A).getProposal(ownerJob.jobId), 404);
+    await rejectsWith(
+      agentOf(A).prepareProposal({
+        operationId: ownerOperation,
+        documentText: "x",
+        supplierDisplayId: "y",
+      }),
+      409,
+    );
+
+    // 6. Revoking the mandate on chain stops the credential everywhere.
+    await send(A.owner, set.passport, "AgentPassportRegistry", "revoke", [
+      BigInt(A.agentId),
+    ]);
+    await rejectsWith(
+      agentOf(A).paymentStatus(paidA.operationId),
+      403,
+      "mandate_inactive",
+    );
+    await rejectsWith(
+      agentOf(A).receipt(paidA.transactionHash),
+      403,
+      "mandate_inactive",
+    );
+    await rejectsWith(
+      agentOf(A).requestPayment({
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000001",
+        purpose: "after revoke",
+      }),
+      403,
+    );
+    // B is unaffected.
+    assert.equal(
+      (await agentOf(B).paymentStatus(paidB.operationId)).status,
+      "confirmed-executed",
+    );
+  },
+);
