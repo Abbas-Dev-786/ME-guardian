@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "description": "Local MCP server and client for agents that pay through a Guardian vault. The agent key stays on your machine.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "author": "Abbas Bhanpura wala",
+  "homepage": "https://github.com/Abbas-Dev-786/ME-guardian/tree/main/packages/guardian-agent-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Abbas-Dev-786/ME-guardian/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Abbas-Dev-786/ME-guardian.git",
@@ -27,7 +32,8 @@
   },
   "files": [
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
