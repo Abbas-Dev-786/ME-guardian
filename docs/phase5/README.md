@@ -99,6 +99,25 @@ the owner's 2FA approval. The registry tarball's shasum (`5a987c0f…`) matches 
 pack, and `npx -y guardian-agent-mcp` starts from an empty folder. Later releases need a
 new version number (1.0.1 and up); a published version cannot be replaced.
 
+## App release: UI fixes (2026-12-17)
+
+App-only release from `main` at `5da2c9e` (UI changes in `8a8965a`), approved by the
+owner. No Worker other than the app, no migration and no secret changed.
+
+| Item | Detail |
+| --- | --- |
+| Changes | Page titles and description; "public public" typo on `/verify`; shorter transaction hash placeholder; 24 px back links; arena deploy page shows "unavailable" instead of loading forever; `keep_names: false` in `web/wrangler.jsonc`, which removes the `__name is not defined` error from the inline theme script |
+| Build | Two isolated stages (`scripts/cloudflare-stage.mjs`), each with the environment check passed |
+| Staging | `guardian-verifier-staging` `854d1d0a…` (previous `1fe9488e…`). Variables, services and D1 compared with the previous version before deploying; the per-payment limit was kept at the previous staging value, 1000000000000 base units |
+| Production | `guardian-verifier` `3c0d49a6…` (previous `9badb598…`). Same 37 variables, 7 services, 12 secrets and D1 database as the previous version |
+| Checks (both) | `/`, `/verify`, `/owner`, `/arena`, `/arena/deploy` and a decision page return 200 with their titles and without `__name(`; `/api/vault-factory` 200; owner and agent API without credentials 401 |
+| Rollback | `wrangler rollback` to the previous version IDs above |
+
+Not checked: anything that reads the chain. Since 2026-12-17 16:00 UTC the ME testnet
+endpoints (`*.explorer-testnet.me`) return 403 to requests from Cloudflare Workers, so the
+verifier, ME ID lookups, payments and the ops monitor fail on every Guardian Worker. The
+same endpoints answer from outside Cloudflare.
+
 ## Not done yet
 
 - Nothing from the Phase 5 plan. The beta evidence for Phase 4 (participant logs, the
