@@ -102,7 +102,9 @@ customer funds before independent contract and operational review.
   `selectedByGuardian` per mandate and `selectedAgentId`
   (`web/server/verification/vault-mandates.mjs`); before that it hid the selection. The
   owner's agent names stay private.
-- Deployed to staging with this release record; production gets it on the next deploy.
+- Deployed to staging (app `1fe9488e…`): vault B's list shows the revoked agent 2 and the
+  replacement agent 3, active and `selectedByGuardian: true`, with no owner labels.
+  Production gets it on the next deploy.
 
 ### 7. The arena stays isolated and its isolation tests pass
 
