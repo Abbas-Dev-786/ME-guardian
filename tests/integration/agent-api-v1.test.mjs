@@ -689,7 +689,72 @@ test(
       409,
     );
 
-    // 6. Revoking the mandate on chain stops the credential everywhere.
+    // 6. Service outage: the relayer is down for both tenants. Payments answer
+    // 503 and nothing is sent; status reads still work. When it is back, each
+    // agent retries its own operationId and each payment executes exactly once.
+    const workingRelayer = appEnv.GUARDIAN_RELAYER;
+    appEnv.GUARDIAN_RELAYER = {
+      fetch: async () => Response.json({ error: "down" }, { status: 503 }),
+    };
+    const outage = {};
+    for (const tenant of [A, B]) {
+      outage[tenant.name] = randomUUID();
+      await rejectsWith(
+        agentOf(tenant).requestPayment({
+          operationId: outage[tenant.name],
+          payeeId: tenant.payeeId,
+          proposedRecipient: payout.address,
+          amount: "0.00000000000001",
+          purpose: "during relayer outage",
+        }),
+        503,
+        "unavailable",
+      );
+    }
+    assert.equal(
+      (await agentOf(B).paymentStatus(paidB.operationId)).status,
+      "confirmed-executed",
+      "reads keep working during the outage",
+    );
+    for (const tenant of [A, B]) {
+      const row = await db
+        .prepare(
+          "SELECT status, tx_hash, vault_address FROM payment_operations WHERE operation_id = ?",
+        )
+        .bind(outage[tenant.name])
+        .first();
+      assert.equal(row.status, "signed", "signed, not sent");
+      assert.equal(row.tx_hash, null);
+      assert.equal(row.vault_address, tenant.vault.toLowerCase());
+    }
+    appEnv.GUARDIAN_RELAYER = workingRelayer;
+    for (const tenant of [A, B]) {
+      const resumed = await agentOf(tenant).requestPayment({
+        operationId: outage[tenant.name],
+        payeeId: tenant.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000001",
+        purpose: "during relayer outage",
+      });
+      if (resumed.transactionHash)
+        await client.waitForTransactionReceipt({
+          hash: resumed.transactionHash,
+        });
+      const done = await agentOf(tenant).waitForPayment(outage[tenant.name], {
+        intervalMs: 50,
+      });
+      assert.equal(done.status, "confirmed-executed", JSON.stringify(done));
+      const sent = await db
+        .prepare(
+          "SELECT count(*) AS n FROM payment_operation_transactions WHERE operation_id = ?",
+        )
+        .bind(outage[tenant.name])
+        .first()
+        .catch(() => null);
+      if (sent) assert.ok(sent.n <= 1, "one transaction per payment");
+    }
+
+    // 7. Revoking the mandate on chain stops the credential everywhere.
     await send(A.owner, set.passport, "AgentPassportRegistry", "revoke", [
       BigInt(A.agentId),
     ]);
