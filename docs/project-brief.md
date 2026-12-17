@@ -5,14 +5,14 @@
 **Primary track:** AI & Trust Infrastructure  
 **Secondary fit:** Consumer Products & Payments  
 **Submission deadline:** December 21, 2026, 15:59 UTC / 21:29 IST  
-**Status:** **BLOCKED AT GATE 1 — 0 of 8 checks have supplied verified passing evidence.**  
+**Status (updated December 17, 2026):** **Gate 1 passed — all 8 checks have live chain-400 evidence** (`evidence/gate1/status.json`). Later phases are tracked in `evidence/phases/` and `docs/release/acceptance.md`.  
 **Document relationship:** v3.3 supersedes v3.2. This brief governs scope and policy. The [PRD](hackathon-build/prd.md) defines the user experience, and the [delivery plan](hackathon-build/build-notes.md) owns execution and evidence tracking.
 
 > **Thesis:** Don't try to make an AI agent trustworthy. Make its financial authority independent of what it believes.
 >
 > **Precise guarantee:** For assets held exclusively by a correctly implemented Guardian Vault, every agent-initiated transfer requires a signed request that satisfies the vault's current, owner-authorized policy at execution time. Owner recovery uses separate authority. The guarantee assumes a secure owner key, correct owner approvals, and exclusive vault custody. The vault checks the destination for the submitted payee ID. An agent can choose any active approved supplier within policy, including a different supplier from the one intended for an invoice.
 
-**This is an engineering specification, not evidence of a deployed or audited product.** ME ID lookups and EVM contract operations appear in the official SDK. A real wallet/identity association, attestation, contract deployment, asset custody and outgoing payment have **not** been validated in this project. No sample token may be presented as canonical MEC without confirming the exact asset.
+**This is an engineering specification, not evidence of a deployed or audited product.** It was written before implementation. Since then, the wallet/ME ID association, attestation, contract deployment, custody and outgoing payment have been validated live on the ME Hub testnet (chain 400) with native test MEC; see `evidence/gate1/` and `evidence/acceptance/DEMO-01.json`. The contracts have not been independently audited. No sample token may be presented as canonical MEC without confirming the exact asset.
 
 ---
 
@@ -66,18 +66,18 @@ Official HARBOR criteria: **technical implementation 30%, ME application 25%, pr
 
 At least one core feature must run on ME Network, and every registered teammate must have ME ID advanced certification. Submit under the registered team name and captain's ME ID. Use the detailed schedule for January 15 Demo Day, which the organizer announcement also identifies as the closing date. [HARBOR rules and detailed schedule](https://www.mec.me/en-US/hackathon/harbor) · [Organizer announcement](https://www.mec.me/en-US/developer-blog/harbor-2026-a-total-prize-pool-of-100-000-usdt-build-the-nex)
 
-**Gate 1 is an implementation hard stop**: before substantial app generation, only create a test harness, minimal vault/attestation contracts and a minimal CLI/status verifier required to test these eight checks. No passing evidence has been provided at publication.
+**Gate 1 is an implementation hard stop**: before substantial app generation, only create a test harness, minimal vault/attestation contracts and a minimal CLI/status verifier required to test these eight checks. No passing evidence had been provided when this brief was published. All eight checks passed on the ME Hub testnet between December 2 and 9, 2026; records are in `evidence/gate1/status.json`.
 
 | Gate ID | Passing evidence required | State |
 |---|---|---|
-| `ID-01` | Verify a fresh wallet challenge for the exact signer, domain, nonce and expiry. Capture redacted evidence. | **NOT RUN** |
-| `ID-02` | Show an official SDK lookup proving the exact signer binding. Record the query path and sanitized result. | **NOT RUN** |
-| `ID-03` | Accept an eligible Guardian attestation on ME EVM. Refuse invalid signer, replay, expired and revoked claims. | **NOT RUN** |
-| `ID-04` | Read deployed attestation/passport state and display the exact trust wording. | **NOT RUN** |
-| `ASSET-01` | Record live RPC `eth_chainId`, latest block, runtime bytecode, contract address and successful deployment receipt. | **NOT RUN** |
-| `ASSET-02` | Deposit the supported asset and verify the receipt and exact vault balance change. | **NOT RUN** |
-| `ASSET-03` | Confirm a vault-controlled payment and exact vault and recipient balance changes. | **NOT RUN** |
-| `ASSET-04` | Confirm denial of a fresh signed agent payment after freeze, failure of unauthorized recovery, and successful owner recovery of the remaining funds. | **NOT RUN** |
+| `ID-01` | Verify a fresh wallet challenge for the exact signer, domain, nonce and expiry. Capture redacted evidence. | **PASS** (2026-12-02) |
+| `ID-02` | Show an official SDK lookup proving the exact signer binding. Record the query path and sanitized result. | **PASS** (2026-12-03, `getMeIdByAddress`) |
+| `ID-03` | Accept an eligible Guardian attestation on ME EVM. Refuse invalid signer, replay, expired and revoked claims. | **PASS** (2026-12-04) |
+| `ID-04` | Read deployed attestation/passport state and display the exact trust wording. | **PASS** (2026-12-09) |
+| `ASSET-01` | Record live RPC `eth_chainId`, latest block, runtime bytecode, contract address and successful deployment receipt. | **PASS** (2026-12-04) |
+| `ASSET-02` | Deposit the supported asset and verify the receipt and exact vault balance change. | **PASS** (2026-12-04) |
+| `ASSET-03` | Confirm a vault-controlled payment and exact vault and recipient balance changes. | **PASS** (2026-12-04) |
+| `ASSET-04` | Confirm denial of a fresh signed agent payment after freeze, failure of unauthorized recovery, and successful owner recovery of the remaining funds. | **PASS** (2026-12-04) |
 
 **Evidence rules:** Each chain test needs chain ID, endpoint used, block height, contract address, tx hash, receipt status, artifact bytecode/source hash and relevant pre/post balances. Identity checks additionally need a redacted SDK transcript, exact queried account mapping, signer proof and a privacy-scrubbed evidence manifest. Do not commit KYC data, private keys, raw ME IDs or personal secrets. Signed wallet challenges and off-chain lookups need not have transaction hashes; do not invent them.
 

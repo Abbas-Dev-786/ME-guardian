@@ -2,6 +2,8 @@ import { WalletChallenge } from "./wallet-challenge"
 import Link from "next/link"
 import { ShieldCheck, ArrowUpRight } from "lucide-react"
 
+export const metadata = { title: "Owner console" }
+
 export default function OwnerPage() {
   return (
     <main className="min-h-screen bg-[#f6f7f3] text-[#172d28]">

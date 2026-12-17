@@ -14,6 +14,8 @@ import {
 } from "@/server/verification/runtime.mjs"
 import { ReceiptLookup } from "./receipt-lookup"
 
+export const metadata = { title: "Verify a payment" }
+
 function formatUnixTime(value) {
   const date = new Date(Number(value) * 1000)
   return Number.isFinite(date.getTime())
@@ -52,7 +54,7 @@ export default async function VerifyPage() {
     <main className="mx-auto max-w-6xl px-5 pt-10 pb-20 text-[#20352b] sm:px-8 sm:pt-16 lg:px-10">
       <Link
         href="/"
-        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-[#61796a] hover:text-[#1f4933] focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="mb-8 inline-flex min-h-6 items-center gap-2 py-1 text-sm font-medium text-[#61796a] hover:text-[#1f4933] focus-visible:outline-2 focus-visible:outline-offset-4"
       >
         ← Back to Guardian
       </Link>
@@ -72,8 +74,8 @@ export default async function VerifyPage() {
         </div>
         <div className="rounded-2xl bg-[#e9f0e8] p-5 text-sm leading-6 text-[#385646]">
           <Fingerprint aria-hidden="true" className="mb-4 size-5" />A public
-          public view of Guardian’s payment records. You do not need to connect
-          a wallet.
+          view of Guardian’s payment records. You do not need to connect a
+          wallet.
         </div>
       </div>
 

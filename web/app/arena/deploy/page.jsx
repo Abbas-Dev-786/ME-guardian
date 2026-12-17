@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { ArenaDeployWizard } from "./wizard"
 
+export const metadata = { title: "Arena deployment" }
+
 export default function ArenaDeployPage() {
   return (
     <main className="min-h-screen bg-[#f3f6f3] text-[#1c352e]">

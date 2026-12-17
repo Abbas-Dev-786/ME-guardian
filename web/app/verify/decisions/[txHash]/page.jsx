@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge"
 
 export const runtime = "nodejs"
 
+export const metadata = { title: "Payment decision" }
+
 function displayAmount(intent) {
   if (
     intent.asset?.toLowerCase() !== "0x0000000000000000000000000000000000000000"
@@ -66,7 +68,7 @@ export default async function DecisionPage({ params }) {
     <main className="mx-auto max-w-5xl space-y-7 px-5 pt-10 pb-20 sm:px-8 sm:pt-14">
       <Link
         href="/verify"
-        className="inline-flex items-center gap-2 text-sm font-medium text-[#61796a] hover:text-[#1f4933] focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="inline-flex min-h-6 items-center gap-2 py-1 text-sm font-medium text-[#61796a] hover:text-[#1f4933] focus-visible:outline-2 focus-visible:outline-offset-4"
       >
         <ArrowLeft aria-hidden="true" className="size-4" /> Back to verification
       </Link>

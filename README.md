@@ -119,10 +119,11 @@ forge test --root contracts -vv  # unit, fuzz and invariant tests
 npm run build
 ```
 
-Running the full stack (local D1, signer, relayer, jobs Worker and app) needs role keys and tokens in ignored files under `.guardian/`. Follow [`docs/phase03-release-runbook.md`](docs/phase03-release-runbook.md) and [`docs/testnet-setup.md`](docs/testnet-setup.md), then start each process from the repository root:
+Running the full stack (local D1, identity issuer, signer, relayer, jobs Worker and app) needs role keys and tokens in ignored files under `.guardian/`. Follow [`docs/phase03-release-runbook.md`](docs/phase03-release-runbook.md) and [`docs/testnet-setup.md`](docs/testnet-setup.md), then start each process from the repository root:
 
 ```bash
 npm run guardian:d1
+npm run guardian:identity
 npm run guardian:signer
 npm run guardian:relayer
 npm run guardian:jobs

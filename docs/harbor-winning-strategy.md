@@ -1,18 +1,19 @@
 # HARBOR winning strategy
 
-Status as of 2026-12-08. Submission deadline: 2026-12-21 15:59 UTC. Source: [HARBOR event page](https://www.mec.me/en-US/hackathon/harbor) and the repository evidence files.
+Written 2026-12-08; section 1 updated 2026-12-17. Sections 2 to 10 are the plan as written on 2026-12-08. Submission deadline: 2026-12-21 15:59 UTC. Source: [HARBOR event page](https://www.mec.me/en-US/hackathon/harbor) and the repository evidence files.
 
 ## 1. Where the project stands
 
-| Phase | Status | Evidence |
+| Phase | Status on 2026-12-17 | Evidence |
 |---|---|---|
-| 1 Gate 1 | ID-04 (hosted HTTPS trust wording review) deferred, NOT RUN | `evidence/gate1`, `evidence/phases/01.json` |
-| 2 Contracts | IN_PROGRESS. `live-payment-smoke` still IN_PROGRESS | `evidence/phases/02.json` |
-| 3 Console and verifier | Deployed to Cloudflare. Moiz's recheck pending | `evidence/phases/03.json`, `docs/cloudflare-release-evidence.md` |
-| 4 Model demo | IN_PROGRESS. Groq qualification and DEMO-01 NOT RUN. Code uncommitted | `evidence/phases/04.json` |
-| 5 Optional features | Not started | `plans/05-optional-features.md` |
+| 1 Gate 1 | PASS, all 8 checks including ID-04 | `evidence/gate1/status.json`, `evidence/phases/01.json` |
+| 2 Contracts | PASS | `evidence/phases/02.json` |
+| 3 Console and verifier | Deployed. Moiz's recheck (keyboard-only, narrow screen) not yet recorded | `evidence/phases/03.json` |
+| 4 Model demo | PASS. DEMO-01 recorded live with a Groq model | `evidence/phases/04.json`, `evidence/acceptance/DEMO-01.json` |
+| 5 Optional features | Arena built and deployed, closed to the public. Agent API v1 and `guardian-agent-mcp` on npm. Held payments implemented, not released | `evidence/phases/05.json`, `docs/phase5/README.md` |
 | 6 Release | Not started | `plans/06-release.md` |
 
+The multi-user platform (vault factory, tenant isolation, per-agent routing, agent API) was built on top of this between 2026-12-15 and 2026-12-17; see `docs/release/acceptance.md`.
 ## 2. Judging criteria and where we stand
 
 | Criterion | Weight | Position |
@@ -117,8 +118,7 @@ HARBOR requires:
 - Identity association relies on a trusted attester.
 - A payee can change after the console's final proof check but before the owner's approval transaction is mined. A full fix needs a contract change.
 - Testnet assets only.
-- Native movement for the executed payment is unverified unless P0 resolves it.
-- Gate 1 ID-04 is deferred.
+- Native movement for an executed payment is attributed from block balance changes, because the RPC provides no transaction trace.
 
 ## 10. Risks
 

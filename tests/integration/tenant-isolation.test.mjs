@@ -207,7 +207,9 @@ test(
     );
     await assert.rejects(
       db
-        .prepare("INSERT INTO vault_agents (chain_id, vault_address, agent_id, signer_address, enrolled_block, selected) VALUES (31337, ?, '9', ?, 1, 1)")
+        .prepare(
+          "INSERT INTO vault_agents (chain_id, vault_address, agent_id, signer_address, enrolled_block, selected) VALUES (31337, ?, '9', ?, 1, 1)",
+        )
         .bind(a.vault.toLowerCase(), agentA.address.toLowerCase())
         .run(),
       /UNIQUE/,

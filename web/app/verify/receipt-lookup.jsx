@@ -33,7 +33,7 @@ export function ReceiptLookup() {
         id="transaction-hash"
         value={hash}
         onChange={(event) => setHash(event.target.value)}
-        placeholder="Paste a transaction hash starting with 0x"
+        placeholder="0x…"
         autoComplete="off"
         spellCheck={false}
         aria-describedby={error ? "transaction-hash-error" : undefined}

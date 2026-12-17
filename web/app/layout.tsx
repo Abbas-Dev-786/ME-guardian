@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { Bricolage_Grotesque, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
@@ -13,6 +14,15 @@ const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 })
+
+export const metadata: Metadata = {
+  title: {
+    template: "%s | ME Guardian",
+    default: "ME Guardian",
+  },
+  description:
+    "Payment authorization for AI agents on ME Network. The agent proposes, the vault decides on chain.",
+}
 
 export default function RootLayout({
   children,

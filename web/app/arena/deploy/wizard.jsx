@@ -434,7 +434,7 @@ export function ArenaDeployWizard() {
         <p className="text-sm text-[#60746a]">
           The current owner is{" "}
           <span className="font-mono break-all">
-            {config?.owner || "Loading…"}
+            {config?.owner || (error ? "unavailable" : "Loading…")}
           </span>
           . The app will verify every contract address and transaction before
           saving the manifest in D1.

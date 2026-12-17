@@ -1,6 +1,7 @@
 # Phase 2: tenant-safe identity and data model
 
-Status: built and tested locally. Nothing from this phase is deployed to Cloudflare.
+Status: built, tested and deployed. Staging and production were rolled out on
+2026-12-16 and 2026-12-17; see `rollout.md` for each step.
 
 ## How a request finds its vault
 
@@ -65,7 +66,7 @@ makes the Worker multi-tenant.
 
 ## Not done
 
-- Everything in `rollout.md`. It needs the admin key, Cloudflare tokens and two funded
-  test wallets, and it includes the staging run that the Phase 2 exit asks for.
+- The rollout in `rollout.md` is done; the two-owner staging check is in
+  `evidence/phase2/staging-two-owner.json`.
 - Per-agent signing, one-active-agent checks and payment routing are Phase 3.
 - A scheduled indexer Worker. Access finds new vaults on demand; a cron is an optimisation.

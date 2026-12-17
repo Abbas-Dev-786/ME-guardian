@@ -106,4 +106,4 @@ Open items from the review, recorded rather than fixed:
 - The limited beta: participants and their feedback (`beta-plan.md`).
 - An independent reviewer outside this project. The review above was done by a separate
   automated reviewer.
-- `phase-4-beta` is not yet merged to `main`; production runs that branch.
+- `phase-4-beta` was merged to `main` on 2026-12-17 (pull request #8).

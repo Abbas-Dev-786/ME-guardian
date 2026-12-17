@@ -1,7 +1,8 @@
 # Phase 1: vault factory and discovery
 
-Status: built and tested locally. Nothing is deployed to chain 400 yet. The multisig
-was dropped on 2026-12-16 and a single dedicated admin key was accepted (D6).
+Status: built, tested, and deployed to chain 400 on 2026-12-16 (see "Live deployment"
+below). The multisig was dropped on 2026-12-16 and a single dedicated admin key was
+accepted (D6).
 
 ## What exists
 
@@ -43,7 +44,7 @@ was dropped on 2026-12-16 and a single dedicated admin key was accepted (D6).
 
 `deployments/platform-<profile>.json` or the `GUARDIAN_PLATFORM_JSON` environment
 variable. Format is documented at the top of `web/server/vaults/platform.mjs`.
-No manifest is committed yet because no factory exists on a shared chain.
+The chain-400 manifest is `deployments/platform-live-me.json`.
 
 ## Phase 1 exit check
 

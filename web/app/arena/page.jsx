@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { ArenaMetrics, ArenaWorkbench } from "./workbench"
 
+export const metadata = { title: "Arena" }
+
 export default function ArenaPage() {
   return (
     <main className="min-h-screen bg-[#f3f6f3] text-[#1c352e]">

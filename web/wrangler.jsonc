@@ -6,6 +6,7 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "keep_names": false,
   "vars": {
     "GUARDIAN_RUNTIME": "cloudflare",
     "GUARDIAN_PROFILE": "live-me",
