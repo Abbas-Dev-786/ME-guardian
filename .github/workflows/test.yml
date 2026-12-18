@@ -26,8 +26,9 @@ jobs:
       - run: npm audit --omit=dev --audit-level=critical
       - run: npm run check
       - run: forge build --root contracts
-      - run: npm run test:integration
+      # The integration tests start the Next production server, so build first.
       - run: npm run build
+      - run: npm run test:integration
       - run: forge fmt --root contracts --check
       - run: forge lint --root contracts --deny warnings
       - run: forge test --root contracts -vv

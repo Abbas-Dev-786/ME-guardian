@@ -198,7 +198,9 @@ export async function readPaymentReceipt(
     }
     const [canonicalBlock, latestBlock] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
-      client.getBlockNumber(),
+      // The current head, never viem's cached value: a cached head can be
+      // older than the receipt's block and undercount confirmations.
+      client.getBlockNumber({ cacheTime: 0 }),
     ])
     if (canonicalBlock.hash !== receipt.blockHash)
       return {

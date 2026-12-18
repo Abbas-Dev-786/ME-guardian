@@ -203,7 +203,7 @@ async function updateReplacement(
 export async function recoverByRequestHash({ db, row, client, deployment }) {
   if (row.tx_hash || !row.request_hash || row.prepared_block === null)
     return row
-  const latest = await client.getBlockNumber()
+  const latest = await client.getBlockNumber({ cacheTime: 0 })
   const from = BigInt(row.prepared_block)
   if (latest < from) return row
   if (latest - from > 9999n) return row
@@ -284,7 +284,7 @@ export async function reconcileRelayerNonce({
     !row.relayer_address
   )
     return row
-  const latest = await client.getBlockNumber()
+  const latest = await client.getBlockNumber({ cacheTime: 0 })
   const mined = await findMinedNonce(client, row, latest)
   if (mined?.ambiguous) {
     await db
