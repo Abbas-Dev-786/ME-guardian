@@ -74,6 +74,31 @@ test("ME ID lookups are capped per wallet per day and for the whole platform", a
   );
 });
 
+test("client keys treat every spelling of one IPv6 /64 as one client", () => {
+  const key = (ip) =>
+    clientBudgetKey(
+      new Request("https://x.example", {
+        headers: { "cf-connecting-ip": ip },
+      }),
+      "p",
+    );
+  // Zero groups in the prefix must not let hosts of one /64 get separate budgets.
+  assert.equal(key("2001:db8::1"), key("2001:db8::2"));
+  assert.equal(key("2001:db8::a:1"), key("2001:db8::b:1"));
+  assert.equal(key("2001:db8:0:0:5:6:7:8"), key("2001:db8::9"));
+  assert.equal(key("2001:DB8:1:2::1"), key("2001:db8:1:2:0:0:0:1"));
+  assert.equal(key("2001:db8:abcd::1"), key("2001:db8:abcd:0:ffff:ffff::2"));
+  assert.notEqual(key("2001:db8::1"), key("2001:db8:0:1::1"));
+  assert.notEqual(key("2001:db8::1"), key("2001:db9::1"));
+  // An IPv4-mapped address is the IPv4 client.
+  assert.equal(key("::ffff:1.2.3.4"), key("1.2.3.4"));
+  assert.equal(key("::ffff:102:304"), key("1.2.3.4"));
+  // Text that is not an address only shares a budget with itself.
+  assert.notEqual(key("zz::1"), key("zz::2"));
+  assert.notEqual(key("1:2:3:4:5:6:7:8:9"), key("1:2:3:4:5:6:7:8:a"));
+  assert.notEqual(key("::1::2"), key("::1::3"));
+});
+
 test("client keys group an IPv6 /64 and keep IPv4 addresses apart", () => {
   const request = (ip) =>
     new Request("https://x.example", { headers: { "cf-connecting-ip": ip } });

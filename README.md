@@ -43,6 +43,8 @@ Prompt filters lower the odds. Guardian takes the decision away from the model i
 
 The vault checks, in this order: vault not frozen, mandate not revoked or expired, issuer epoch not quarantined, intent not expired, current policy version, supported asset, payee active, payee version, **recipient matches the approved address**, non-zero amount, per-payment cap, daily cap (UTC day, chain time), and balance. See [`contracts/src/PolicyChecks.sol`](contracts/src/PolicyChecks.sol).
 
+**Owner review (optional).** An owner can set a review threshold on a vault. A payment that passes every check above but is at or over the threshold is held (`PaymentHeld`) instead of paid. The owner approves or declines the held request. After approval anyone can finalize it, and the vault re-runs every hard check at that moment, so a revoked mandate, a changed payee or a freeze still blocks it. A hold that passes its deadline can be closed without moving funds. Vaults created before this feature do not have it (see Limitations).
+
 ## Live demo on chain 400
 
 The demonstration ran with a real Groq model on December 10, 2026 against vault `0x660d0E2046A8c76e05C742BB55405cf84b98453b`. Full records: [`evidence/acceptance/DEMO-01.json`](evidence/acceptance/DEMO-01.json).
@@ -152,4 +154,6 @@ npm run dev
 - **One active agent per vault is an app rule.** The contract accepts any active mandate for the vault, and all agents share the vault's caps.
 - **Any approved supplier can be chosen.** The vault stops payments to unapproved addresses. It cannot tell whether an invoice was meant for a different approved supplier.
 - **Native MEC movement** for executed payments is attributed from block balance changes because the RPC provides no transaction trace.
-- **The public arena** ("break the vault") is built and deployed but closed to the public.
+- **The first vault runs an older build.** The pre-factory vault `0x660d…453b` has 13,874 bytes of runtime code. The current `GuardianVault` is 21,162 bytes and adds owner review holds. The demonstration table above was recorded on the older vault. Vaults created through the factory run the current code, and the factory pins its creation-code hash. The app accepts the older vault only by its exact runtime hash.
+- **The public arena** ("break the vault") is built and deployed but closed to the public. Its issuer key is held only by the private `guardian-arena-identity` Worker, which signs claims only for the arena owner and registry.
+- **Dependency advisories.** `npm audit --omit=dev` reports advisories that come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md) for why they are not reachable here and what CI enforces.

@@ -67,13 +67,19 @@ const reconcilerPath = join(
   appRoot,
   "cloudflare/arena-reconciler-wrangler.jsonc",
 );
+const identityPath = join(appRoot, "cloudflare/arena-identity-wrangler.jsonc");
 const publicConfig = JSON.parse(
   await readFile(".guardian/cloudflare-public-config.json", "utf8"),
 );
-const [app, jobs, signer, relayer, reconciler] = await Promise.all(
-  [appPath, jobsPath, signerPath, relayerPath, reconcilerPath].map(
-    async (path) => parseJsonc(await readFile(path, "utf8")),
-  ),
+const [app, jobs, signer, relayer, reconciler, identity] = await Promise.all(
+  [
+    appPath,
+    jobsPath,
+    signerPath,
+    relayerPath,
+    reconcilerPath,
+    identityPath,
+  ].map(async (path) => parseJsonc(await readFile(path, "utf8"))),
 );
 const deployment = result.deployment;
 const owner = deployment.owner;
@@ -183,17 +189,34 @@ reconciler.vars = {
   GUARDIAN_ARENA_CONFIRMATIONS: String(deployment.confirmations),
 };
 
+// The arena identity Worker holds the arena issuer key and signs only for this
+// owner, against this deployment's identity registry.
+if (
+  deployment.issuerAddress?.toLowerCase() !==
+  app.vars.GUARDIAN_ARENA_ISSUER_ADDRESS?.toLowerCase()
+)
+  throw new Error("Recorded arena issuer differs from the app configuration");
+identity.vars = {
+  ...identity.vars,
+  EXPECTED_EVM_CHAIN_ID: String(deployment.chainId),
+  EVM_RPC_URL: app.vars.EVM_RPC_URL,
+  GUARDIAN_EXPECTED_OWNER: owner,
+  GUARDIAN_ARENA_ISSUER_ADDRESS: app.vars.GUARDIAN_ARENA_ISSUER_ADDRESS,
+  GUARDIAN_ARENA_DEPLOYMENT_JSON: arenaDeployment,
+};
+
 for (const [path, config] of [
   [appPath, app],
   [jobsPath, jobs],
   [signerPath, signer],
   [relayerPath, relayer],
   [reconcilerPath, reconciler],
+  [identityPath, identity],
 ])
   await writeFile(path, JSON.stringify(config, null, 2) + "\n");
 
 console.log(
   ownerAcceptance
-    ? "Owner-only arena acceptance settings prepared for app, jobs, signer, relayer, and reconciler. Public release remains disabled; no secrets were read or changed."
-    : "Arena-only public settings prepared for app, jobs, signer, relayer, and reconciler. Live release remains disabled; no secrets were read or changed.",
+    ? "Owner-only arena acceptance settings prepared for app, jobs, signer, relayer, reconciler, and arena identity. Public release remains disabled; no secrets were read or changed."
+    : "Arena-only public settings prepared for app, jobs, signer, relayer, reconciler, and arena identity. Live release remains disabled; no secrets were read or changed.",
 );

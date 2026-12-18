@@ -142,10 +142,17 @@ customer funds before independent contract and operational review.
   - service tokens: relayer and jobs tokens replaced in production on 2026-12-17, with
     `guardian-ops` succeeding afterwards (`docs/phase4/README.md`);
   - issuer and admin procedures: `docs/phase4/key-rotation-runbook.md`.
-- **Open (operator action):** the operator workstation still holds a copy of the issuer
-  key in `.guardian/identity.sqlite` (legacy local state, outside the repository). Move it
-  to offline storage and delete the local copy; the production copy is the identity
-  Worker secret.
+- **Open (operator action):** the operator workstation still holds copies of the issuer
+  key in `.guardian/identity.sqlite` (legacy local state, outside the repository) and as
+  `GUARDIAN_ISSUER_PRIVATE_KEY` in the root `.env`. The local app already strips that
+  variable at startup (`web/server/local-runtime.mjs`), and only the local `identity`
+  role (`.guardian/identity.env`) needs it. Remove it from `.env`, move the other copy to
+  offline storage and delete it; the production copy is the identity Worker secret.
+- The arena issuer key moved off the app to the private `guardian-arena-identity` Worker
+  (`web/cloudflare/arena-identity-worker.mjs`). The Worker signs only for the configured arena
+  owner and the arena identity registry, after checking the observation's age against chain
+  time and the registered issuer on chain. `tests/arena-identity-worker.test.mjs` checks that
+  no `web/app` file reads an issuer private key.
 
 ### 10. Freeze and owner recovery per vault
 

@@ -62,7 +62,7 @@ There are no tools to change suppliers, limits or mandates. The credential canno
 that, and neither can the agent key.
 
 Before signing, the server checks that the intent Guardian returns is for your vault,
-chain, key, payee, recipient and amount. If anything differs, it refuses to sign.
+chain, key, native asset, payee, recipient, amount, purpose and a short deadline\nwindow. If anything differs, it refuses to sign.
 
 ## Use the client in code
 

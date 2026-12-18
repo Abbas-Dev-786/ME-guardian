@@ -89,7 +89,7 @@ function fakeGuardian(agent, { tamper = null } = {}) {
         proposedRecipient: getAddress(body.proposedRecipient),
         amount: "100000000000000",
         nonce: "5",
-        deadline: "1797400600",
+        deadline: String(Math.floor(Date.now() / 1000) + 300),
         policyVersion: "1",
         purposeHash: keccak256(stringToHex(body.purpose)),
         ...(tamper || {}),
@@ -200,6 +200,10 @@ test("the client refuses to sign an intent that differs from its request", async
       { agentSigner: "0x3333333333333333333333333333333333333333" },
       /agent key/,
     ],
+    [{ asset: "0x4444444444444444444444444444444444444444" }, /asset/],
+    [{ purposeHash: keccak256(stringToHex("something else")) }, /purpose/],
+    [{ deadline: String(Math.floor(Date.now() / 1000) + 86_400) }, /deadline/],
+    [{ deadline: String(Math.floor(Date.now() / 1000) - 7_200) }, /deadline/],
   ]) {
     const guardian = await fakeGuardian(account, { tamper });
     t.after(guardian.close);

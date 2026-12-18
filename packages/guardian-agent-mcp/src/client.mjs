@@ -1,4 +1,11 @@
-import { getAddress, isAddress, parseUnits, zeroAddress } from "viem";
+import {
+  getAddress,
+  isAddress,
+  keccak256,
+  parseUnits,
+  stringToHex,
+  zeroAddress,
+} from "viem";
 import { agentRequestMessage } from "./request-message.mjs";
 
 // Client for the Guardian agent API v1. The agent key never leaves `account`
@@ -58,7 +65,16 @@ function intentFromTypedData(message) {
   return intent;
 }
 
-// Refuses to sign an intent that differs from what the agent asked for.
+// The server sets a deadline of the chain's latest block time plus at most 600
+// seconds. The client only knows its own clock, and a chain's block time can lag or
+// lead it, so the window allows an hour of skew. An intent that stays valid for
+// longer than that is never accepted.
+const DEADLINE_PAST_SECONDS = 3600n;
+const DEADLINE_AHEAD_SECONDS = 4200n;
+
+// Refuses to sign an intent that differs from what the agent asked for. API v1
+// pays native MEC only, so any other asset is refused, and every field the
+// client can recompute (recipient, payee, amount, purpose, deadline) is checked.
 function checkIntent({
   typedData,
   vault,
@@ -66,6 +82,7 @@ function checkIntent({
   account,
   proposal,
   decimals,
+  nowSeconds,
 }) {
   const { domain } = typedData;
   const intent = intentFromTypedData(typedData.message);
@@ -78,6 +95,7 @@ function checkIntent({
   if (typedData.primaryType !== "PaymentIntent") problems.push("type");
   if (getAddress(intent.agentSigner) !== getAddress(account.address))
     problems.push("agent key");
+  if (getAddress(intent.asset) !== zeroAddress) problems.push("asset");
   if (intent.payeeId.toLowerCase() !== proposal.payeeId.toLowerCase())
     problems.push("payee");
   if (
@@ -85,11 +103,19 @@ function checkIntent({
     getAddress(proposal.proposedRecipient)
   )
     problems.push("recipient");
-  if (
-    getAddress(intent.asset) === zeroAddress &&
-    intent.amount !== parseUnits(proposal.amount, decimals)
-  )
+  if (intent.amount !== parseUnits(proposal.amount, decimals))
     problems.push("amount");
+  if (
+    intent.purposeHash.toLowerCase() !==
+    keccak256(stringToHex(proposal.purpose)).toLowerCase()
+  )
+    problems.push("purpose");
+  const now = BigInt(nowSeconds);
+  if (
+    intent.deadline < now - DEADLINE_PAST_SECONDS ||
+    intent.deadline > now + DEADLINE_AHEAD_SECONDS
+  )
+    problems.push("deadline");
   if (problems.length)
     throw new Error(
       `Guardian returned an intent that differs from the request (${problems.join(", ")}); not signing it`,
@@ -172,6 +198,7 @@ export function createGuardianAgent({
       account,
       proposal,
       decimals,
+      nowSeconds: now(),
     });
     const intentSignature = await account.signTypedData({
       ...prepared.typedData,

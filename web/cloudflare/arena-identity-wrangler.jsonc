@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "guardian-arena-identity",
+  "main": "arena-identity-worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
+  "compatibility_flags": ["nodejs_compat"],
+  // Secrets, set with `wrangler secret put`: GUARDIAN_ARENA_ISSUER_PRIVATE_KEY
+  // and GUARDIAN_ARENA_IDENTITY_SERVICE_TOKEN (the same token as on the app).
+  "vars": {
+    "EXPECTED_EVM_CHAIN_ID": "400",
+    "EVM_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
+    "GUARDIAN_EXPECTED_OWNER": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "GUARDIAN_ARENA_ISSUER_ADDRESS": "0x75194C4eb055067bc33dEd74A0FF5A7fDfFBC00f",
+    "GUARDIAN_ARENA_DEPLOYMENT_JSON": "{\"chainId\":400,\"owner\":\"0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554\",\"identityRegistry\":\"0x9A15d65B9d0c0C067022c18aD4766eAa20Bb6e04\",\"passportRegistry\":\"0x50BD5293C09113913f04EF7262bc2d1277c8A1FF\",\"vault\":\"0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC\",\"confirmations\":1}"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}
