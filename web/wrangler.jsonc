@@ -82,6 +82,10 @@
     {
       "binding": "GUARDIAN_ARENA_RELAYER",
       "service": "guardian-arena-payment-relayer"
+    },
+    {
+      "binding": "GUARDIAN_ARENA_IDENTITY",
+      "service": "guardian-arena-identity"
     }
   ],
   "assets": {

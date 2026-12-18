@@ -1,0 +1,8 @@
+# Keep source files LF on every platform so Prettier and `forge fmt` checks
+# pass on Windows checkouts as well as in CI.
+* text=auto eol=lf
+
+*.png binary
+*.tgz binary
+*.sqlite binary
+*.wasm binary

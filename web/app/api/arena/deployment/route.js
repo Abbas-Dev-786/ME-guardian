@@ -14,6 +14,7 @@ import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "
 import vaultAbi from "@/shared/abi/GuardianVault.json" with { type: "json" }
 import deploymentArtifacts from "@/shared/arena-deployment-artifacts.json" with { type: "json" }
 import { arenaDeploymentMessage } from "@/shared/arena-deployment.mjs"
+import { arenaIssuerFromService } from "@/server/arena/identity-service.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -79,18 +80,12 @@ async function context() {
     Number(env.EXPECTED_EVM_CHAIN_ID) !== 400 ||
     !env.EVM_RPC_URL ||
     !env.GUARDIAN_EXPECTED_OWNER ||
-    !env.GUARDIAN_ARENA_ISSUER_PRIVATE_KEY
+    !env.GUARDIAN_ARENA_ISSUER_ADDRESS
   )
     throw new Error("Arena deployment settings are not configured")
-  const { privateKeyToAccount } = await import("viem/accounts")
-  const issuerAddress = privateKeyToAccount(
-    env.GUARDIAN_ARENA_ISSUER_PRIVATE_KEY.trim()
-  ).address
-  if (
-    !env.GUARDIAN_ARENA_ISSUER_ADDRESS ||
-    getAddress(issuerAddress) !== getAddress(env.GUARDIAN_ARENA_ISSUER_ADDRESS)
-  )
-    throw new Error("Arena issuer address does not match its private key")
+  // The issuer key lives only in the private arena identity Worker. It reports
+  // the address it signs with, which must equal the public configuration.
+  const issuerAddress = await arenaIssuerFromService(env)
   const client = createPublicClient({
     transport: http(env.EVM_RPC_URL, {
       fetchOptions: {

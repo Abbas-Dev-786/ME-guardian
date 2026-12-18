@@ -1156,10 +1156,13 @@ test(
         ],
         liveMeTransactionsSubmitted: [],
       };
-      writeFileSync(
-        join(repositoryRoot, "evidence", "acceptance", "JOB-01.json"),
-        `${JSON.stringify(evidence, null, 2)}\n`,
-      );
+      // Committed evidence is rewritten only when asked for, so ordinary test
+      // runs (locally and in CI) leave the working tree unchanged.
+      if (process.env.GUARDIAN_RECORD_EVIDENCE === "1")
+        writeFileSync(
+          join(repositoryRoot, "evidence", "acceptance", "JOB-01.json"),
+          `${JSON.stringify(evidence, null, 2)}\n`,
+        );
     } finally {
       await stop(webServer);
       if (relayerProxy) {

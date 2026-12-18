@@ -1,22 +1,15 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
-import {
-  createPublicClient,
-  getAddress,
-  http,
-  keccak256,
-  stringToHex,
-  verifyMessage,
-} from "viem"
-import { randomBytes } from "node:crypto"
+import { getAddress, verifyMessage } from "viem"
 import { lookupThroughIdentityService } from "@/server/identity/cloudflare-lookup.mjs"
-import { claimTypes, ME_ID_PRESENT } from "@/shared/typed-data.mjs"
+import {
+  ArenaIdentityError,
+  arenaClaimFromService,
+} from "@/server/arena/identity-service.mjs"
 import { arenaEnrollmentMessage } from "@/shared/arena-deployment.mjs"
-import identityAbi from "@/shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const arenaIssuerId = keccak256(stringToHex("Guardian Phase 05 arena issuer"))
 const json = (body, status = 200) =>
   Response.json(body, {
     status,
@@ -86,64 +79,14 @@ export async function POST(request) {
     if (!/^[0-9a-f]{64}$/i.test(evidence) || checkedAt <= 0n)
       return json({ error: "The identity observation is incomplete." }, 409)
 
-    const rpcClient = createPublicClient({
-      transport: http(env.EVM_RPC_URL, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 15_000,
-        retryCount: 1,
-      }),
-    })
-    if ((await rpcClient.getChainId()) !== 400)
-      return json({ error: "Configured ME testnet RPC is unavailable." }, 503)
-    const block = await rpcClient.getBlock({ blockTag: "latest" })
-    const chainNow = block.timestamp
-    if (chainNow > checkedAt + 300n || checkedAt > chainNow + 60n)
-      return json({ error: "The ME ID check is too old; check it again." }, 409)
-    const [issuerAddress, epoch] = await rpcClient.readContract({
-      address: getAddress(deployment.identityRegistry),
-      abi: identityAbi,
-      functionName: "issuers",
-      args: [arenaIssuerId],
-    })
-    if (
-      getAddress(issuerAddress) !==
-      getAddress(env.GUARDIAN_ARENA_ISSUER_ADDRESS)
-    )
-      return json(
-        { error: "Arena issuer configuration does not match the chain." },
-        409
-      )
-
-    const claim = {
+    // The arena identity Worker holds the issuer key. It re-checks the owner,
+    // the registry, the observation's freshness against chain time and the
+    // registered issuer before it signs.
+    const { claim, signature } = await arenaClaimFromService(env, {
       owner,
-      claimType: ME_ID_PRESENT,
-      issuerId: arenaIssuerId,
-      epoch,
-      checkedAt,
-      issuedAt: chainNow > checkedAt ? chainNow : checkedAt,
-      expiresAt: checkedAt + 3600n,
-      nonce: BigInt(`0x${randomBytes(32).toString("hex")}`),
+      identityRegistry: getAddress(deployment.identityRegistry),
       evidenceDigest: `0x${evidence.toLowerCase()}`,
-    }
-    const { privateKeyToAccount } = await import("viem/accounts")
-    const issuer = privateKeyToAccount(
-      env.GUARDIAN_ARENA_ISSUER_PRIVATE_KEY.trim()
-    )
-    const signature = await issuer.signTypedData({
-      domain: {
-        name: "GuardianIdentityAttestation",
-        version: "1",
-        chainId: 400,
-        verifyingContract: getAddress(deployment.identityRegistry),
-      },
-      types: claimTypes,
-      primaryType: "Claim",
-      message: claim,
+      checkedAt: checkedAt.toString(),
     })
     const now = Date.now()
     await env.GUARDIAN_IDENTITY_DB.prepare(
@@ -165,16 +108,13 @@ export async function POST(request) {
       vault: deployment.vault,
       passportRegistry: deployment.passportRegistry,
       agentSigner: deployment.agentSignerAddress,
-      claim: Object.fromEntries(
-        Object.entries(claim).map(([key, value]) => [
-          key,
-          typeof value === "bigint" ? value.toString() : value,
-        ])
-      ),
+      claim,
       signature,
       observation: publicIdentity,
     })
   } catch (error) {
+    if (error instanceof ArenaIdentityError && error.status === 409)
+      return json({ error: error.message }, 409)
     console.error(
       "Arena enrollment claim failed:",
       error instanceof Error ? error.message : "unknown error"
