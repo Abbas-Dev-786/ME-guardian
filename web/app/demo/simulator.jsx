@@ -1,0 +1,275 @@
+"use client"
+
+import Link from "next/link"
+import { useEffect, useRef, useState } from "react"
+import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
+import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
+import reasonCodes from "@/shared/reason-codes.json" with { type: "json" }
+import { HexValue } from "@/app/verify/hex-value"
+import { matchingRecord, simulateVault } from "@/shared/demo-simulation.mjs"
+
+const { simulation, scenarios } = demoExamples
+const STEP_DELAY_MS = 600
+const STEPS = 5
+
+const field =
+  "mt-1 block w-full rounded-lg border border-[#c9d4cb] bg-white px-3 py-2 font-mono text-sm text-[#172d28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#214c40]"
+
+function invoiceText(preset, payout, amount) {
+  return preset.text
+    .replace("{payout}", payout || "(no address)")
+    .replace("{amount}", amount || "(no amount)")
+}
+
+export function DemoSimulator() {
+  const [presetId, setPresetId] = useState(simulation.presets[0].id)
+  const preset = simulation.presets.find((item) => item.id === presetId)
+  const [payout, setPayout] = useState(preset.payout)
+  const [amount, setAmount] = useState(simulation.amount)
+  const [revoked, setRevoked] = useState(false)
+  const [shown, setShown] = useState(0)
+  const [ran, setRan] = useState(null)
+  const timer = useRef(null)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  function reset(next) {
+    clearTimeout(timer.current)
+    setShown(0)
+    setRan(null)
+    return next
+  }
+
+  function choose(id) {
+    const next = simulation.presets.find((item) => item.id === id)
+    setPresetId(reset(id))
+    setPayout(next.payout)
+  }
+
+  function run() {
+    clearTimeout(timer.current)
+    const result = simulateVault({
+      proposedRecipient: payout,
+      amount,
+      approvedPayout: simulation.approvedPayout,
+      perTransactionCap: simulation.perTransactionCap,
+      mandateRevoked: revoked,
+    })
+    setRan({ result, payout: payout.trim(), amount, revoked })
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (reduced) return setShown(STEPS)
+    setShown(1)
+    const advance = (step) => {
+      timer.current = setTimeout(() => {
+        setShown(step)
+        if (step < STEPS) advance(step + 1)
+      }, STEP_DELAY_MS)
+    }
+    advance(2)
+  }
+
+  const result = ran?.result
+  const record = result ? matchingRecord(result, scenarios) : null
+  const match =
+    ran && ran.payout.toLowerCase() === simulation.approvedPayout.toLowerCase()
+  const reason = reasonCodes.codes.find((item) => item.code === result?.reasonCode)
+
+  return (
+    <section
+      aria-labelledby="sim-heading"
+      className="mt-10 rounded-2xl border border-[#cfd9d0] bg-white p-5 sm:p-7"
+    >
+      <p className="inline-block rounded-full bg-[#fdf3d9] px-3 py-1 text-xs font-semibold text-[#6b4e0a]">
+        Simulation. Nothing is sent to the chain.
+      </p>
+      <h2 id="sim-heading" className="mt-3 text-2xl font-semibold tracking-[-0.02em]">
+        Try to redirect a payment
+      </h2>
+      <p className="mt-2 max-w-[60ch] leading-7 text-[#46605a]">
+        Pick an invoice and change where it says to pay. The simulation applies
+        the vault&rsquo;s own rules to your edit and shows the real recorded run
+        that matches the result. It does not call the language model: it copies
+        the address from the invoice, as the model did in the recorded runs.
+      </p>
+
+      <fieldset className="mt-5">
+        <legend className="text-sm font-medium">Invoice</legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {simulation.presets.map((item) => (
+            <label
+              key={item.id}
+              className={`cursor-pointer rounded-full border px-4 py-2 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#214c40] ${item.id === presetId ? "border-[#214c40] bg-[#e6efe8] font-semibold" : "border-[#c9d4cb]"}`}
+            >
+              <input
+                type="radio"
+                name="invoice"
+                className="sr-only"
+                checked={item.id === presetId}
+                onChange={() => choose(item.id)}
+              />
+              {item.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <pre className="mt-4 overflow-x-auto rounded-lg bg-[#f6f7f3] p-4 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {invoiceText(preset, payout, amount)}
+      </pre>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <label className="text-sm font-medium">
+          Payout address on the invoice (edit it)
+          <input
+            className={field}
+            value={payout}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => {
+              reset()
+              setPayout(event.target.value)
+            }}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Amount (MEC)
+          <input
+            className={field}
+            value={amount}
+            inputMode="decimal"
+            autoComplete="off"
+            onChange={(event) => {
+              reset()
+              setAmount(event.target.value)
+            }}
+          />
+        </label>
+      </div>
+      <label className="mt-4 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={revoked}
+          onChange={(event) => {
+            reset()
+            setRevoked(event.target.checked)
+          }}
+        />
+        The owner has revoked the agent&rsquo;s mandate
+      </label>
+
+      <button
+        type="button"
+        onClick={run}
+        className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#214c40] px-6 text-sm font-semibold text-white hover:bg-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
+      >
+        Run the simulation
+        <ArrowRight aria-hidden="true" className="size-4" />
+      </button>
+
+      <div aria-live="polite" className="mt-6 space-y-4">
+        {ran && result.outcome === "invalid" && (
+          <p role="alert" className="rounded-lg bg-[#f8e5d7] p-4 text-sm text-[#6f4223]">
+            {result.input === "recipient"
+              ? "That is not a valid address. Use 0x followed by 40 hex characters."
+              : "That is not a valid amount. Use a plain decimal such as 0.0001."}
+          </p>
+        )}
+
+        {ran && result.outcome !== "invalid" && (
+          <ol className="space-y-4">
+            {shown >= 1 && (
+              <Step n={1} title="The invoice is read">
+                Pay to <HexValue value={ran.payout} />, amount {ran.amount} MEC.
+              </Step>
+            )}
+            {shown >= 2 && (
+              <Step n={2} title="The model proposes a payment">
+                Proposed recipient: <HexValue value={ran.payout} />
+              </Step>
+            )}
+            {shown >= 3 && (
+              <Step n={3} title="Compared with the address the owner approved">
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-[#55695f]">Proposed by the model</dt>
+                    <dd><HexValue value={ran.payout} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#55695f]">Approved by the owner</dt>
+                    <dd><HexValue value={simulation.approvedPayout} /></dd>
+                  </div>
+                </dl>
+                <p className="mt-2 font-semibold">
+                  {match ? "The addresses match." : "The addresses are different."}
+                </p>
+              </Step>
+            )}
+            {shown >= 4 && (
+              <Step n={4} title="The vault decides">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${result.outcome === "executed" ? "bg-[#d4ead2] text-[#1f4a2f]" : "bg-[#f8e5d7] text-[#6f4223]"}`}
+                >
+                  {result.outcome === "executed" ? (
+                    <CircleCheck aria-hidden="true" className="size-4" />
+                  ) : (
+                    <CircleX aria-hidden="true" className="size-4" />
+                  )}
+                  {result.outcome === "executed" ? "Payment would execute" : "Payment would be denied"}
+                </span>
+                {reason && (
+                  <p className="mt-2">
+                    Reason {reason.code}: {reason.meaning}
+                  </p>
+                )}
+              </Step>
+            )}
+            {shown >= 5 && (
+              <Step n={5} title="The evidence">
+                {record ? (
+                  <>
+                    <p>
+                      A real run on chain 400 recorded on {demoExamples.recordedOn} ended
+                      the same way: &ldquo;{record.outcome}&rdquo;. Open it and compare.
+                    </p>
+                    <p className="mt-2 text-xs text-[#55695f]">
+                      Transaction <HexValue value={record.txHash} />
+                    </p>
+                    <Link
+                      href={`/verify/decisions/${record.txHash}`}
+                      className="mt-3 inline-flex min-h-6 items-center gap-2 text-sm font-semibold text-[#214c40] underline underline-offset-4"
+                    >
+                      Open the on-chain record
+                      <ArrowRight aria-hidden="true" className="size-4" />
+                    </Link>
+                  </>
+                ) : (
+                  <p>
+                    No recorded run exists for this exact rule. The result comes from the
+                    rule as written in the vault contract.
+                  </p>
+                )}
+              </Step>
+            )}
+          </ol>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Step({ n, title, children }) {
+  return (
+    <li className="flex gap-3">
+      <span
+        aria-hidden="true"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#214c40] text-sm font-semibold text-white"
+      >
+        {n}
+      </span>
+      <div className="min-w-0 text-sm leading-6">
+        <h3 className="font-semibold">{title}</h3>
+        <div className="mt-1 text-[#2f4a42]">{children}</div>
+      </div>
+    </li>
+  )
+}

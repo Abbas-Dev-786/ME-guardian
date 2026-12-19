@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
 import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
+import { DemoSimulator } from "./simulator"
 
 export const metadata = { title: "Demo" }
 
@@ -28,7 +29,12 @@ export default function DemoPage() {
           record and compare what the agent asked for with what the vault did.
         </p>
 
-        <ol className="mt-10 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
+        <DemoSimulator />
+
+        <h2 className="mt-12 text-2xl font-semibold tracking-[-0.02em]">
+          The recorded runs
+        </h2>
+        <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
           {demoExamples.scenarios.map((scenario, index) => {
             const paid = scenario.outcome === "Payment executed"
             return (
