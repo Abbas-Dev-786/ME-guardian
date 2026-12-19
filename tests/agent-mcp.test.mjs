@@ -415,10 +415,16 @@ test(
       name: "prepare_proposal",
       arguments: {
         documentText: "Invoice 42: 0.0001 MEC",
-        supplierDisplayId: "ACME",
+        supplierDisplayId: payeeId,
       },
     });
     assert.equal(proposal.structuredContent.status, "proposal-ready");
+    // A supplier name instead of the 0x payee ID is refused before any call.
+    const byName = await client.callTool({
+      name: "prepare_proposal",
+      arguments: { documentText: "Invoice 42", supplierDisplayId: "ACME" },
+    });
+    assert.equal(byName.isError, true);
 
     // Bad input is refused by the tool schema, and API errors come back as tool errors.
     const invalid = await client.callTool({

@@ -14,6 +14,8 @@ Per-phase summary files (`evidence/phases/`) and many failed Gate 1 attempts wer
 | `phase3/staging-smoke.json` | Staging smoke check of the per-agent routes. | The new routes behave as documented without sending keys or transactions. |
 | `phase4/` | `staging-smoke.json`, `staging-live-payments.json`, `production-smoke.json`, `platform-claims.json`. | Live two-tenant payments on staging, production checks after the multi-user release, and the on-chain platform claims. `scripts/verify-platform.mjs` writes `platform-claims.json`. |
 | `phase5/` | `production-smoke.json` and `independent-agent/` (`agent.mjs`, `report.json`). | The agent API on production, and an agent written from the docs alone that passed 12 of 12 checks on chain 400. |
+| `external-mcp-agent/` | `run.mjs` and `transcript.json`. | An MCP client agent paying on production through `guardian-agent-mcp` only (2026-12-19): paid, denied redirection, owner-prepared payment confirmed. |
+| `demo/` | `me-id-enrollment.json`. | ME ID lookups (missing and associated), the on-chain refusal of a claim not signed by Guardian's issuer, the current enrollment and a revocation. |
 | `release/` | `platform-claims.json` and `staging-drills.json`. | On-chain claims read on 2026-12-17, and freeze, recovery and agent replacement drills on staging. |
 | `arena-acceptance-live.json`, `arena-live-status.json`, `arena-operations.json` | Arena status, one owner-only live arena payment (ARENA-04), model-refusal cases (ARENA-03), operating limits. | The arena works end to end in owner-only mode. It is closed to the public. |
 

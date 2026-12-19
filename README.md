@@ -66,7 +66,7 @@ Three runs with a real Groq model on 2026-12-10 against vault `0x660d0E2046A8c76
 | Invoice with a changed address | Attacker `0x0E8E...B884` | `PaymentDenied`, reason 10 (recipient mismatch) | [`0x7294b82e...bb6`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6) |
 | Agent mandate revoked | Approved supplier | `PaymentDenied`, reason 2 (mandate revoked) | [`0x67003135...5940`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940) |
 
-Later runs (two owners on staging, an agent written from the API docs that passed 12 of 12 checks) are listed in [`docs/submission.md`](docs/submission.md) and [`evidence/README.md`](evidence/README.md).
+On 2026-12-19 a separate MCP client agent paid on production using only `guardian-agent-mcp` tools: an approved payment, a changed-address invoice the vault denied (reason 10), and a payment the owner prepared that the agent confirmed ([`evidence/external-mcp-agent/`](evidence/external-mcp-agent/)). Later runs (two owners on staging, an agent written from the API docs that passed 12 of 12 checks) are listed in [`docs/submission.md`](docs/submission.md) and [`evidence/README.md`](evidence/README.md).
 
 ## How it uses ME Network
 

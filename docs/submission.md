@@ -96,6 +96,14 @@ Source: `evidence/acceptance/DEMO-01.json`.
 
 The independent agent was written from the API docs alone and passed 12 of 12 checks.
 
+On 2026-12-19 a separate MCP client agent paid on production through `guardian-agent-mcp`, using only MCP tools (`evidence/external-mcp-agent/`, 12 of 12 steps):
+
+| Run | Transaction |
+| --- | --- |
+| `prepare_proposal` then `request_payment`: approved supplier paid; a retry with the same operation ID returned the same transaction | `0xc918eb9da88c12045a8026dbb7b7db198629b24ce72043eb7388e9c7be8a4ba3` |
+| Invoice with changed bank details: the model proposed the new address, the vault denied it (reason 10) | `0x7d7139d41253059550e42f5aa26a813da6759c5389382c380d2b4078d7b115f4` |
+| The owner prepared a payment; the agent found it with `list_pending_payments` and paid it with `confirm_pending_payment` | `0xc9a1c576fcb78d4702070ef31cf366c3192ed45b2928c301acfe10c445bcc048` |
+
 ### Arena vault (owner-only acceptance, closed to the public)
 
 | Step | Block | Transaction |
