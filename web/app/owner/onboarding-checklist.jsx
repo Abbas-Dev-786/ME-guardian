@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { CheckCircle2, Circle } from "lucide-react"
 import { ownerFetch } from "./selected-vault.mjs"
@@ -29,12 +29,27 @@ export function OnboardingChecklist() {
     }
   }, [])
 
+  const opened = useRef(false)
+
+  useEffect(() => {
+    if (!data || opened.current) return
+    opened.current = true
+    if (window.location.hash) return
+    const next = data.steps.find((step) => step.id === data.next)
+    window.dispatchEvent(
+      new CustomEvent("guardian:open-section", {
+        detail: next?.section || (data.next === null ? "payments" : "vault"),
+      })
+    )
+  }, [data])
+
   if (!data || data.next === null) return null
+  const done = data.steps.filter((step) => step.done).length
   return (
-    <Card className="rounded-[1.5rem] border-[#cbded2] bg-[#eaf2eb] py-0">
-      <CardContent className="p-5 sm:p-7">
+    <Card className="rounded-2xl border-[#cbded2] bg-[#eaf2eb] py-0">
+      <CardContent className="p-5 sm:p-6">
         <h2 className="text-lg font-semibold tracking-tight text-[#1e4438]">
-          Set up this vault
+          Finish setting up this vault ({done} of {data.steps.length} done)
         </h2>
         {data.frozen && (
           <p className="mt-2 text-sm text-[#8c302b]">

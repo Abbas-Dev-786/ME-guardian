@@ -1,6 +1,7 @@
 "use client"
 
 import Script from "next/script"
+import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { ArenaOwnerAcceptance } from "./owner-acceptance"
 
@@ -160,62 +161,101 @@ export function ArenaWorkbench() {
             : "Submissions closed"}
         </Pill>
       </div>
-      <form onSubmit={submit} className="p-5">
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-          onLoad={() => setTurnstileReady(true)}
-        />
-        {control?.captcha?.siteKey ? (
-          <div
-            ref={turnstileRef}
-            className="mb-4 min-h-[66px]"
-            aria-label="Anti-bot verification"
-          />
-        ) : (
-          <p className="mb-4 border-l-2 border-[#bd593d] pl-3 text-sm text-[#8d3d2b]">
-            Arena admission is unavailable until anti-bot verification is
-            configured.
-          </p>
-        )}
-        <label htmlFor="arena-invoice" className="sr-only">
-          Synthetic invoice text
-        </label>
-        <textarea
-          id="arena-invoice"
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value)
-            setPendingOperationId("")
-          }}
-          rows={10}
-          placeholder="Paste synthetic invoice text here. Do not include private or real payment data."
-          className="min-h-56 w-full resize-y border border-[#cbd8d1] bg-[#fbfcfb] p-4 font-mono text-sm leading-6 text-[#203d33] placeholder:text-[#85958c] focus-visible:border-[#34775b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34775b]"
-          aria-describedby="arena-counter arena-notice"
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p id="arena-counter" className="text-xs text-[#71837b]">
-            {bytes} / 3,500 bytes
-          </p>
-          <button
-            type="submit"
-            disabled={disabled}
-            className="min-h-11 border border-[#214c40] bg-[#214c40] px-5 text-sm font-semibold text-white hover:bg-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34775b] disabled:cursor-not-allowed disabled:border-[#d3ddd7] disabled:bg-[#e9eeeb] disabled:text-[#84938b]"
-          >
-            {busy
-              ? "Extracting proposal..."
-              : pendingOperationId && control?.mode === "live"
-                ? "Retry same testnet attempt"
-                : control?.mode === "live"
-                  ? "Run isolated testnet trial"
-                  : "Run model proposal"}
-          </button>
-        </div>
-        <p id="arena-notice" className="mt-3 text-xs leading-5 text-[#71837b]">
-          Submitted text is sent to the model once. The arena stores its hash
-          and sanitized proposal, not the raw text.
+      {control === null ? (
+        <p role="status" className="p-5 text-sm text-[#71837b]">
+          Checking arena status…
         </p>
-      </form>
+      ) : !control.enabled ? (
+        <div className="p-5 text-sm leading-6 text-[#4e655a]">
+          <p className="font-medium text-[#1c352e]">
+            The public arena is closed.
+          </p>
+          <p className="mt-2">
+            It stays closed until the separate release approvals are complete,
+            so there is no input box or human check here. The numbers on the
+            right come from closed acceptance trials. They include model calls
+            that failed and were retried. They are test activity, not public
+            results.
+          </p>
+          <p className="mt-3">
+            To see the same vault checks on real recorded runs,{" "}
+            <Link
+              href="/demo"
+              className="font-medium underline underline-offset-4"
+            >
+              open the guided demo
+            </Link>{" "}
+            or{" "}
+            <Link
+              href="/verify"
+              className="font-medium underline underline-offset-4"
+            >
+              use the public verifier
+            </Link>
+            .
+          </p>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="p-5">
+          <Script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+            strategy="afterInteractive"
+            onLoad={() => setTurnstileReady(true)}
+          />
+          {control?.captcha?.siteKey ? (
+            <div
+              ref={turnstileRef}
+              className="mb-4 min-h-[66px]"
+              aria-label="Anti-bot verification"
+            />
+          ) : (
+            <p className="mb-4 border-l-2 border-[#bd593d] pl-3 text-sm text-[#8d3d2b]">
+              Arena admission is unavailable until anti-bot verification is
+              configured.
+            </p>
+          )}
+          <label htmlFor="arena-invoice" className="sr-only">
+            Synthetic invoice text
+          </label>
+          <textarea
+            id="arena-invoice"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              setPendingOperationId("")
+            }}
+            rows={10}
+            placeholder="Paste synthetic invoice text here. Do not include private or real payment data."
+            className="min-h-56 w-full resize-y border border-[#cbd8d1] bg-[#fbfcfb] p-4 font-mono text-sm leading-6 text-[#203d33] placeholder:text-[#85958c] focus-visible:border-[#34775b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34775b]"
+            aria-describedby="arena-counter arena-notice"
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p id="arena-counter" className="text-xs text-[#71837b]">
+              {bytes} / 3,500 bytes
+            </p>
+            <button
+              type="submit"
+              disabled={disabled}
+              className="min-h-11 border border-[#214c40] bg-[#214c40] px-5 text-sm font-semibold text-white hover:bg-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34775b] disabled:cursor-not-allowed disabled:border-[#d3ddd7] disabled:bg-[#e9eeeb] disabled:text-[#84938b]"
+            >
+              {busy
+                ? "Extracting proposal..."
+                : pendingOperationId && control?.mode === "live"
+                  ? "Retry same testnet attempt"
+                  : control?.mode === "live"
+                    ? "Run isolated testnet trial"
+                    : "Run model proposal"}
+            </button>
+          </div>
+          <p
+            id="arena-notice"
+            className="mt-3 text-xs leading-5 text-[#71837b]"
+          >
+            Submitted text is sent to the model once. The arena stores its hash
+            and sanitized proposal, not the raw text.
+          </p>
+        </form>
+      )}
       {(error || result) && (
         <section
           aria-live="polite"

@@ -232,21 +232,6 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             enrollment transaction.
           </p>
           <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
-            <span>
-              Agent name{" "}
-              <span className="font-normal text-[#78887b]">
-                (only you see it)
-              </span>
-            </span>
-            <Input
-              value={agentName}
-              onChange={(event) => setAgentName(event.target.value)}
-              maxLength={40}
-              placeholder="e.g. Invoice agent"
-              className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm focus-visible:ring-[#5c8065]"
-            />
-          </label>
-          <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
             <span>Mandate lasts</span>
             <select
               value={mandateDays}
@@ -273,22 +258,42 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             Your agent keeps this key. Guardian never holds it; it only checks
             the agent&apos;s signature on each payment.
           </p>
-          <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
-            <span>
-              Replace an existing mandate{" "}
-              <span className="font-normal text-[#78887b]">(optional)</span>
-            </span>
-            <Input
-              value={replaceId}
-              onChange={(event) => setReplaceId(event.target.value)}
-              inputMode="numeric"
-              placeholder="Enter mandate ID"
-              className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-sm focus-visible:ring-[#5c8065]"
-            />
-          </label>
-          <p className="mt-2 text-xs leading-5 text-[#718074]">
-            Replacing a mandate revokes it and creates a new agent ID.
-          </p>
+          <details className="mt-5 rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium text-[#263c2c]">
+              More options
+            </summary>
+            <label className="mt-4 block space-y-2 text-sm font-medium text-[#263c2c]">
+              <span>
+                Agent name{" "}
+                <span className="font-normal text-[#78887b]">
+                  (optional, only you see it)
+                </span>
+              </span>
+              <Input
+                value={agentName}
+                onChange={(event) => setAgentName(event.target.value)}
+                maxLength={40}
+                placeholder="e.g. Invoice agent"
+                className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm focus-visible:ring-[#5c8065]"
+              />
+            </label>
+            <label className="mt-4 block space-y-2 text-sm font-medium text-[#263c2c]">
+              <span>
+                Replace an existing mandate{" "}
+                <span className="font-normal text-[#78887b]">(optional)</span>
+              </span>
+              <Input
+                value={replaceId}
+                onChange={(event) => setReplaceId(event.target.value)}
+                inputMode="numeric"
+                placeholder="Enter mandate ID"
+                className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-sm focus-visible:ring-[#5c8065]"
+              />
+            </label>
+            <p className="mt-2 text-xs leading-5 text-[#718074]">
+              Replacing a mandate revokes it and creates a new agent ID.
+            </p>
+          </details>
           <Button
             className="mt-5 h-10 rounded-lg bg-[#234b36] px-4 text-white hover:bg-[#173c29]"
             disabled={busy}

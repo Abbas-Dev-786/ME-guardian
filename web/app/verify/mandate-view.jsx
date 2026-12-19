@@ -1,6 +1,7 @@
 import { CircleHelp, Fingerprint } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
+import { HexValue } from "./hex-value"
 
 function formatUnixTime(value) {
   const date = new Date(Number(value) * 1000)
@@ -28,12 +29,11 @@ export function MandateSection({ mandate, error, loading, notice }) {
     <section aria-labelledby="mandate-heading">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-[#9a744e]">Current status</p>
           <h2
             id="mandate-heading"
-            className="mt-1 text-2xl font-medium tracking-[-0.03em]"
+            className="text-2xl font-semibold tracking-[-0.02em]"
           >
-            Is the agent authorized?
+            Is the agent authorized right now?
           </h2>
         </div>
         {mandate && (
@@ -82,31 +82,41 @@ export function MandateSection({ mandate, error, loading, notice }) {
               </p>
             </div>
             <dl>
-              <Detail label="ME ID checked at enrollment">
-                {mandate.observation?.checkedAt || "Unavailable"}
-              </Detail>
-              <Detail label="Enrollment record">
-                {mandate.enrollment.revoked
-                  ? "Revoked"
-                  : mandate.enrollment.expired
-                    ? "Expired"
-                    : "Within its validity period"}
-                {" · "}expires {formatUnixTime(mandate.enrollment.expiresAt)}
-              </Detail>
               <Detail label="Current agent authorization">
                 {mandate.authorization}
               </Detail>
               <Detail label="Mandate expires">
                 {formatUnixTime(mandate.mandateExpiresAt)}
               </Detail>
-              <Detail label="Attestation issuer">
-                {mandate.enrollment.issuerId} · epoch {mandate.enrollment.epoch}
+              <Detail label="ME ID checked at enrollment">
+                {mandate.observation?.checkedAt || "Unavailable"}
               </Detail>
-              <Detail label="Owner">{mandate.owner}</Detail>
-              <Detail label="Agent signer">{mandate.agentSigner}</Detail>
-              <Detail label="Vault">{mandate.vault}</Detail>
+              <Detail label="Enrollment attestation (one-time)">
+                {mandate.enrollment.revoked
+                  ? "Revoked"
+                  : mandate.enrollment.expired
+                    ? "Used at enrollment; its one-hour window has ended"
+                    : "Within its validity period"}
+                {" · "}
+                {mandate.enrollment.expired ? "ended" : "expires"}{" "}
+                {formatUnixTime(mandate.enrollment.expiresAt)}
+              </Detail>
+              <Detail label="Attestation issuer">
+                <HexValue value={mandate.enrollment.issuerId} /> · epoch{" "}
+                {mandate.enrollment.epoch}
+              </Detail>
+              <Detail label="Owner">
+                <HexValue value={mandate.owner} />
+              </Detail>
+              <Detail label="Agent signer">
+                <HexValue value={mandate.agentSigner} />
+              </Detail>
+              <Detail label="Vault">
+                <HexValue value={mandate.vault} />
+              </Detail>
               <Detail label="Source block">
-                {mandate.source.blockNumber} · {mandate.source.blockHash}
+                {mandate.source.blockNumber} ·{" "}
+                <HexValue value={mandate.source.blockHash} />
               </Detail>
             </dl>
           </CardContent>

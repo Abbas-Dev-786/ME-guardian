@@ -2,6 +2,7 @@
 
 import { ownerFetch } from "./selected-vault.mjs"
 import { useEffect, useMemo, useState } from "react"
+import { toPayeeId } from "./payee-id.mjs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { exactBaseUnits } from "@/shared/asset-amount.mjs"
@@ -66,6 +67,7 @@ function payloadKey(payload) {
 
 export function PaymentConsole({ address }) {
   const [payeeId, setPayeeId] = useState("")
+  const resolvedPayeeId = useMemo(() => toPayeeId(payeeId), [payeeId])
   const [approvedRecipient, setApprovedRecipient] = useState("")
   const [proposedRecipient, setProposedRecipient] = useState("")
   const [amount, setAmount] = useState("")
@@ -101,7 +103,7 @@ export function PaymentConsole({ address }) {
     try {
       if (!storageKey || !chainConfig || !draftLoaded)
         throw new Error("Payment configuration is unavailable.")
-      if (!payeeId.trim()) throw new Error("Enter the approved payee ID first.")
+      if (!resolvedPayeeId) throw new Error("Enter the supplier first.")
       if (!invoiceText.trim()) throw new Error("Enter invoice text first.")
       if (!fitsInvoiceDocumentBudget(invoiceText))
         throw new Error(
@@ -123,7 +125,7 @@ export function PaymentConsole({ address }) {
           operationId: jobOperationId,
           proposalInput: {
             documentText: invoiceText,
-            supplierDisplayId: payeeId.trim(),
+            supplierDisplayId: resolvedPayeeId,
             currencyLabel: chainConfig.assetSymbol || "configured test asset",
             decimals: Number(chainConfig.decimals),
           },
@@ -248,7 +250,7 @@ export function PaymentConsole({ address }) {
   }, [modelJob?.jobId, modelJob?.status, storageKey])
 
   useEffect(() => {
-    if (!/^0x[0-9a-f]{64}$/i.test(payeeId.trim())) {
+    if (!/^0x[0-9a-f]{64}$/i.test(resolvedPayeeId)) {
       const timer = setTimeout(() => {
         setPayeeRecord(null)
         setApprovedRecipient("")
@@ -258,7 +260,7 @@ export function PaymentConsole({ address }) {
     let cancelled = false
     const timer = setTimeout(() => {
       ownerFetch(
-        `/api/owner/payment-config?payeeId=${encodeURIComponent(payeeId.trim())}`,
+        `/api/owner/payment-config?payeeId=${encodeURIComponent(resolvedPayeeId)}`,
         {
           cache: "no-store",
         }
@@ -295,7 +297,7 @@ export function PaymentConsole({ address }) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [payeeId, approvedRecipient, lockedForRecovery])
+  }, [resolvedPayeeId, approvedRecipient, lockedForRecovery])
 
   useEffect(() => {
     let cancelled = false
@@ -370,7 +372,7 @@ export function PaymentConsole({ address }) {
     setBusy(true)
     setError("")
     const payload = {
-      payeeId: payeeId.trim(),
+      payeeId: resolvedPayeeId,
       proposedRecipient: proposedRecipient.trim(),
       amount: amount.trim(),
       purpose: purpose.trim(),
@@ -595,11 +597,11 @@ export function PaymentConsole({ address }) {
           </span>
           <div>
             <h2 className="text-xl font-semibold tracking-[-0.025em] text-[#1c3026] sm:text-2xl">
-              Create a payment
+              Create a payment request
             </h2>
             <p className="mt-1.5 max-w-lg text-sm leading-6 text-[#67786c]">
-              Enter a synthetic invoice and review the destination before
-              sending it to your vault.
+              Choose an approved supplier and an amount. The vault checks the
+              request against your rules and decides.
             </p>
           </div>
         </div>
@@ -616,15 +618,21 @@ export function PaymentConsole({ address }) {
             try {
               if (!chainConfig)
                 throw new Error("Payment configuration is unavailable.")
-              if (!/^0x[0-9a-f]{64}$/i.test(payeeId.trim()))
+              if (!/^0x[0-9a-f]{64}$/i.test(resolvedPayeeId))
                 throw new Error(
-                  "Enter the 32-byte approved payee ID, not the payout address."
+                  "Enter the supplier name you approved, for example northwind_tools."
                 )
               if (
                 exactBaseUnits(amount.trim(), Number(chainConfig.decimals)) <=
                 0n
               )
                 throw new Error("Enter an amount greater than zero.")
+              if (!approvedRecipient)
+                throw new Error(
+                  "This supplier is not approved in your vault yet. Approve it on the Suppliers tab first."
+                )
+              if (!proposedRecipient.trim())
+                throw new Error("Choose a supplier before reviewing.")
               setError("")
               setConfirmOpen(true)
             } catch (error) {
@@ -635,7 +643,7 @@ export function PaymentConsole({ address }) {
         >
           <div className="space-y-3 rounded-xl border border-[#dce7dc] bg-[#f8fbf6] p-4">
             <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
-              Extract a proposal from invoice text
+              Optional: paste an invoice and let the model fill in the form
               <textarea
                 value={invoiceText}
                 onChange={(event) => setInvoiceText(event.target.value)}
@@ -667,61 +675,49 @@ export function PaymentConsole({ address }) {
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Approved payee ID
+              Supplier
               <Input
                 value={payeeId}
                 onChange={(event) => setPayeeId(event.target.value)}
                 disabled={lockedForRecovery}
-                placeholder="0x… (32-byte payee ID)"
+                placeholder="e.g. northwind_tools"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
                 required={!lockedForRecovery}
               />
-              <span className="block text-xs leading-5 font-normal text-[#67786c]">
-                Use the 32-byte ID from the supplier you approved. This is
-                different from their payout address.
+              <span className="block text-xs leading-5 font-normal text-[#46605a]">
+                The name you gave when you approved this supplier.
               </span>
             </label>
             <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Owner-approved payout address
-              <Input
-                value={approvedRecipient}
-                readOnly
-                disabled={lockedForRecovery}
-                placeholder="Enter a payee ID to read its current vault record"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-11 rounded-lg border-[#d9e3d9] bg-[#f4f7f1] px-3 font-mono text-xs text-[#3d5b49] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-                required
-              />
-            </label>
-            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Proposed recipient
-              <Input
-                value={proposedRecipient}
-                onChange={(event) => setProposedRecipient(event.target.value)}
-                disabled={lockedForRecovery}
-                placeholder="Must match the approved destination"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-xs text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-                required
-              />
-            </label>
-            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Amount
+              Amount ({chainConfig?.assetSymbol || chainConfig?.symbol || "MEC"}
+              )
               <Input
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 disabled={lockedForRecovery}
                 inputMode="decimal"
                 placeholder="0.001"
-                className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#9aa99e] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
                 required
               />
             </label>
           </div>
+          <div className="rounded-lg bg-[#f1f6ef] px-4 py-3 text-sm">
+            <p className="font-medium text-[#2a4234]">Pays to</p>
+            {approvedRecipient ? (
+              <p className="mt-1 font-mono text-xs break-all text-[#1d382b]">
+                {approvedRecipient}
+              </p>
+            ) : (
+              <p className="mt-1 text-[#46605a]">
+                {resolvedPayeeId
+                  ? "This supplier is not approved in your vault yet. Approve it on the Suppliers tab."
+                  : "The approved payout address appears here once you enter a supplier."}
+              </p>
+            )}
+          </div>{" "}
           {payeeRecord && (
             <p
               className={
@@ -741,16 +737,65 @@ export function PaymentConsole({ address }) {
             </p>
           )}
           <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
-            Synthetic invoice purpose
+            What is this payment for?
             <Input
               value={purpose}
               onChange={(event) => setPurpose(event.target.value)}
               disabled={lockedForRecovery}
               maxLength={240}
-              className="h-11 rounded-lg border-[#d9e3d9] bg-[#fcfdf9] px-3 text-sm text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+              className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
               required
             />
           </label>
+          <details className="rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium text-[#2a4234]">
+              Test a changed address (simulate an attack)
+            </summary>
+            <div className="mt-3 space-y-3">
+              <p className="text-[#46605a]">
+                By default the request goes to the approved address. Change it
+                here to see the vault deny a payment to any other address.
+              </p>
+              <label className="block space-y-2 font-medium text-[#2a4234]">
+                Address the agent proposes
+                <Input
+                  value={proposedRecipient}
+                  onChange={(event) => setProposedRecipient(event.target.value)}
+                  disabled={lockedForRecovery}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-xs text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-lg border-[#b9c8bf] bg-white px-4 text-sm text-[#294b38] hover:bg-[#f1f7ef]"
+                  onClick={() => setProposedRecipient(approvedRecipient)}
+                  disabled={busy || !approvedRecipient || lockedForRecovery}
+                >
+                  Use the approved address
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-lg border-[#b9c8bf] bg-white px-4 text-sm text-[#294b38] hover:bg-[#f1f7ef]"
+                  onClick={setChangedRecipient}
+                  disabled={busy || !approvedRecipient || lockedForRecovery}
+                >
+                  Use a different address
+                </Button>
+              </div>
+              {recipientChanged && (
+                <p className="flex items-center gap-1.5 text-xs font-medium text-[#9c4937]">
+                  <CircleAlert className="size-3.5" aria-hidden="true" />
+                  This address differs from the approved one. The vault should
+                  deny it.
+                </p>
+              )}
+            </div>
+          </details>{" "}
           <div className="flex flex-wrap items-center gap-2.5 border-t border-[#e7ede6] pt-5">
             <Button
               type="submit"
@@ -773,30 +818,6 @@ export function PaymentConsole({ address }) {
               >
                 Start a new payment
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 rounded-lg border-[#d7e2d7] bg-white px-4 text-sm text-[#294b38] hover:bg-[#f1f7ef]"
-              onClick={() => setProposedRecipient(approvedRecipient)}
-              disabled={busy || !approvedRecipient || lockedForRecovery}
-            >
-              Use approved destination
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 rounded-lg px-3 text-sm text-[#67786c] hover:bg-[#f2f5ef] hover:text-[#264836]"
-              onClick={setChangedRecipient}
-              disabled={busy || !approvedRecipient || lockedForRecovery}
-            >
-              Try altered-recipient denial
-            </Button>
-            {recipientChanged && (
-              <span className="flex items-center gap-1.5 text-xs font-medium text-[#9c4937]">
-                <CircleAlert className="size-3.5" aria-hidden="true" />
-                Proposed address differs from the owner-approved destination.
-              </span>
             )}
           </div>
         </form>
@@ -937,7 +958,7 @@ export function PaymentConsole({ address }) {
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Payee ID</dt>
-              <dd className="font-mono text-xs break-all">{payeeId}</dd>
+              <dd className="font-mono text-xs break-all">{resolvedPayeeId}</dd>
             </div>
             <div className="space-y-1">
               <dt className="text-[#66737D]">Vault</dt>

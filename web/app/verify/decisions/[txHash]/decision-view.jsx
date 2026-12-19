@@ -1,6 +1,9 @@
 import reasonCodes from "@/shared/reason-codes.json" with { type: "json" }
+import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
 import { CircleCheck, CircleX, Clock3 } from "lucide-react"
+import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
+import { HexValue } from "@/app/verify/hex-value"
 
 const stateLabels = {
   "confirmed-executed": "Payment executed",
@@ -33,6 +36,14 @@ function displayAmount(intent) {
   return `${whole}${fraction ? `.${fraction}` : ""} native asset`
 }
 
+function formatCount(value) {
+  try {
+    return BigInt(value).toLocaleString("en-US")
+  } catch {
+    return String(value)
+  }
+}
+
 function displayReason(code) {
   return (
     reasonCodes.codes.find((item) => item.code === code)?.meaning ||
@@ -57,6 +68,9 @@ export function DecisionView({ txHash, evidence, notice }) {
   const success = evidence.status === "confirmed-executed"
   const denied = evidence.status === "confirmed-denied"
   const held = evidence.status === "held"
+  const isDemoTransaction = demoExamples.scenarios.some(
+    (scenario) => scenario.txHash.toLowerCase() === String(txHash).toLowerCase()
+  )
   return (
     <>
       <header className="overflow-hidden rounded-[1.5rem] bg-[#203c2e] p-6 text-[#f7faf4] sm:p-10">
@@ -85,17 +99,11 @@ export function DecisionView({ txHash, evidence, notice }) {
                   ? "The vault stored this request for owner review. No funds moved and daily spend was not reserved. Approval alone will not transfer funds."
                   : "The vault recorded this payment as executed."}
             </p>
-            {success && !evidence.movement?.verified && (
-              <p>
-                The decision is confirmed, but the available evidence does not
-                independently verify the transfer of funds.
-              </p>
-            )}
           </div>
         )}
         <p className="mt-7 text-xs text-[#adc2b1]">Transaction hash</p>
-        <p className="mt-2 font-mono text-xs leading-6 break-all text-[#eef6ea]">
-          {txHash}
+        <p className="mt-2 text-xs leading-6 text-[#eef6ea]">
+          <HexValue value={txHash} />
         </p>
       </header>
       {notice}
@@ -140,12 +148,10 @@ export function DecisionView({ txHash, evidence, notice }) {
               </span>
             </EvidenceRow>
             <EvidenceRow label="Proposed recipient">
-              <span className="font-mono">
-                {evidence.intent.proposedRecipient}
-              </span>
+              <HexValue value={evidence.intent.proposedRecipient} />
             </EvidenceRow>
             <EvidenceRow label="Payee ID">
-              <span className="font-mono">{evidence.intent.payeeId}</span>
+              <HexValue value={evidence.intent.payeeId} />
             </EvidenceRow>
             <EvidenceRow label="Payee version">
               {evidence.intent.payeeVersion}
@@ -154,7 +160,7 @@ export function DecisionView({ txHash, evidence, notice }) {
               {evidence.intent.agentId}
             </EvidenceRow>
             <EvidenceRow label="Purpose commitment">
-              <span className="font-mono">{evidence.intent.purposeHash}</span>
+              <HexValue value={evidence.intent.purposeHash} />
             </EvidenceRow>
           </dl>
         </section>
@@ -177,9 +183,7 @@ export function DecisionView({ txHash, evidence, notice }) {
               </EvidenceRow>
             )}
             <EvidenceRow label="Recorded payout">
-              <span className="font-mono">
-                {evidence.decisionContext.recordedPayout}
-              </span>
+              <HexValue value={evidence.decisionContext.recordedPayout} />
             </EvidenceRow>
             <EvidenceRow label="Payee version at decision">
               {evidence.decisionContext.payeeVersion}
@@ -201,7 +205,7 @@ export function DecisionView({ txHash, evidence, notice }) {
           <dl className="mt-2">
             <EvidenceRow label="Block">
               {evidence.transaction.blockNumber} ·{" "}
-              {evidence.transaction.blockHash}
+              <HexValue value={evidence.transaction.blockHash} />
             </EvidenceRow>
             <EvidenceRow label="Transaction index">
               {evidence.transaction.transactionIndex}
@@ -210,11 +214,12 @@ export function DecisionView({ txHash, evidence, notice }) {
               {evidence.transaction.decisionLogIndex}
             </EvidenceRow>
             <EvidenceRow label="Confirmations">
-              {evidence.transaction.confirmations} /{" "}
-              {evidence.transaction.requiredConfirmations}
+              {formatCount(evidence.transaction.confirmations)} (
+              {formatCount(evidence.transaction.requiredConfirmations)}{" "}
+              required)
             </EvidenceRow>
             <EvidenceRow label="Transaction sender">
-              <span className="font-mono">{evidence.transaction.from}</span>
+              <HexValue value={evidence.transaction.from} />
             </EvidenceRow>
           </dl>
         </section>
@@ -227,6 +232,25 @@ export function DecisionView({ txHash, evidence, notice }) {
           <p className="mt-1 text-sm leading-6 text-[#758378]">
             The latest available chain state may differ from the decision above.
           </p>
+          {evidence.current.authorization !== "Active" && (
+            <p className="mt-3 rounded-xl bg-[#f3f7f1] px-4 py-3 text-sm leading-6 text-[#496251]">
+              Mandate {evidence.intent?.agentId ?? ""} is{" "}
+              {String(evidence.current.authorization).toLowerCase()} now. That
+              does not change the decision above. It only stops this mandate
+              from authorizing new payments.{" "}
+              {isDemoTransaction
+                ? "In the recorded demo this mandate was revoked on purpose, and a replacement mandate is active. "
+                : "If the owner replaced this mandate, the replacement has a new number. "}
+              See{" "}
+              <Link
+                href="/verify"
+                className="font-medium underline underline-offset-4"
+              >
+                the current agent status
+              </Link>
+              .
+            </p>
+          )}
           <dl className="mt-2">
             <EvidenceRow label="Mandate">
               {evidence.current.authorization}
@@ -241,13 +265,11 @@ export function DecisionView({ txHash, evidence, notice }) {
               {evidence.current.payee.active ? "Yes" : "No"}
             </EvidenceRow>
             <EvidenceRow label="Current payout">
-              <span className="font-mono">
-                {evidence.current.payee.payoutAddress}
-              </span>
+              <HexValue value={evidence.current.payee.payoutAddress} />
             </EvidenceRow>
             <EvidenceRow label="Current state block">
               {evidence.current.source.blockNumber} ·{" "}
-              {evidence.current.source.blockHash}
+              <HexValue value={evidence.current.source.blockHash} />
             </EvidenceRow>
           </dl>
         </section>
@@ -275,7 +297,10 @@ export function DecisionView({ txHash, evidence, notice }) {
                 ? "The transaction trace matches the payment."
                 : evidence.movement.source === "token-transfer-log"
                   ? "A token transfer recorded in this transaction matches the payment."
-                  : "The available transaction data did not independently verify the transfer."}
+                  : evidence.intent?.asset?.toLowerCase() ===
+                      "0x0000000000000000000000000000000000000000"
+                    ? "The vault emitted a confirmed PaymentExecuted event for this payment. The ME RPC does not return transaction traces for native MEC, so this page cannot trace the transfer itself."
+                    : "The vault emitted a confirmed PaymentExecuted event for this payment. The available transaction data did not independently trace the transfer."}
           </p>
           <p className="mt-1 text-sm">
             {evidence.movement.verified

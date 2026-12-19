@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ArrowDown, CheckCircle2, Fingerprint, Wallet } from "lucide-react"
@@ -12,6 +13,7 @@ import { PayeeConsole } from "./payee-console"
 import { VaultPicker } from "./vault-picker"
 import { AgentList } from "./agent-list"
 import { OnboardingChecklist } from "./onboarding-checklist"
+import { WorkspaceTabs } from "./workspace-tabs"
 import {
   subscribeWalletProviders,
   verifyWalletNetwork,
@@ -179,9 +181,17 @@ export function WalletChallenge({ children }) {
                 <h2 className="text-lg font-semibold tracking-tight">
                   Owner wallet
                 </h2>
-                <p className="mt-1 max-w-lg text-sm leading-6 text-[#73857a]">
-                  Connect the account that owns your vault. Signing the message
-                  verifies your wallet; it does not transfer funds.
+                <p className="mt-1 max-w-lg text-sm leading-6 text-[#46605a]">
+                  {verifiedAddress ? (
+                    <>
+                      Connected as{" "}
+                      <span className="font-mono break-all">
+                        {verifiedAddress}
+                      </span>
+                    </>
+                  ) : (
+                    "Connect the account that owns your vault. Signing a message proves it is yours. It does not move funds."
+                  )}
                 </p>
               </div>
             </div>
@@ -248,10 +258,36 @@ export function WalletChallenge({ children }) {
             )}
           </div>
           {wallets.length === 0 && (
-            <p className="mt-3 text-sm text-[#8a6f49]">
-              No compatible browser wallet was found. Unlock your extension and
-              refresh.
-            </p>
+            <div className="mt-3 rounded-xl bg-[#f6f1e8] px-4 py-3 text-sm leading-6 text-[#6f5a38]">
+              <p>
+                No browser wallet was found. Setting up a vault needs one, with
+                a wallet that has an ME ID. To look around without a wallet:
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li>
+                  <Link
+                    href="/demo"
+                    className="font-medium underline underline-offset-4"
+                  >
+                    Try the guided demo
+                  </Link>{" "}
+                  and open three recorded payment decisions.
+                </li>
+                <li>
+                  <Link
+                    href="/verify"
+                    className="font-medium underline underline-offset-4"
+                  >
+                    Check an agent or payment
+                  </Link>{" "}
+                  on the public verifier.
+                </li>
+              </ul>
+              <p className="mt-2">
+                If you have a wallet, unlock the extension and refresh this
+                page.
+              </p>
+            </div>
           )}
           {message && (
             <p
@@ -269,7 +305,7 @@ export function WalletChallenge({ children }) {
           )}
         </CardContent>
       </Card>
-      {children}
+      {!verifiedAddress && children}
       {verifiedAddress && (
         <VaultPicker
           key={verifiedAddress}
@@ -283,64 +319,85 @@ export function WalletChallenge({ children }) {
       {verifiedAddress && vault && (
         <>
           <OnboardingChecklist key={vault} />
-          <nav
-            aria-label="Go to a workspace section"
-            className="flex gap-2 overflow-x-auto pb-1 text-sm font-medium text-[#60796b]"
-          >
-            {[
-              ["payments", "Payments"],
-              ["vault", "Vault and limits"],
-              ["suppliers", "Approve suppliers"],
-              ["agents", "Agents"],
-              ...(association?.status === "associated"
-                ? [["agent", "Agent access"]]
-                : []),
-            ].map(([id, label]) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className="rounded-full border border-[#dce5dd] bg-white px-4 py-2 whitespace-nowrap hover:border-[#91b39d] hover:text-[#214c40]"
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
           {window.location.hostname === "127.0.0.1" && (
             <GateTransaction wallet={wallet} address={verifiedAddress} />
           )}
-          <div id="payments" className="scroll-mt-6">
-            <PaymentConsole
-              key={`${verifiedAddress}:${vault}`}
-              address={verifiedAddress}
-            />
-          </div>
-          <div id="vault" className="scroll-mt-6">
-            <VaultControls
-              key={vault}
-              wallet={wallet}
-              address={verifiedAddress}
-            />
-          </div>
-          <div id="suppliers" className="scroll-mt-6">
-            <PayeeConsole
-              key={vault}
-              wallet={wallet}
-              address={verifiedAddress}
-            />
-          </div>
-          <div id="agents" className="scroll-mt-6">
-            <AgentList key={vault} wallet={wallet} address={verifiedAddress} />
-          </div>
-          {association?.status === "associated" && (
-            <div id="agent" className="scroll-mt-6">
-              <EnrollmentConsole
-                key={vault}
-                wallet={wallet}
-                address={verifiedAddress}
-                observation={association}
-              />
-            </div>
-          )}
+          <WorkspaceTabs
+            initial="vault"
+            tabs={[
+              {
+                id: "vault",
+                label: "Vault and limits",
+                hint: "Add test funds and set how much the agent can spend.",
+                anchors: ["vault"],
+                content: (
+                  <div id="vault" className="scroll-mt-6">
+                    <VaultControls
+                      key={vault}
+                      wallet={wallet}
+                      address={verifiedAddress}
+                    />
+                  </div>
+                ),
+              },
+              {
+                id: "suppliers",
+                label: "Suppliers",
+                hint: "Approve the payout addresses your agent is allowed to pay.",
+                anchors: ["suppliers"],
+                content: (
+                  <div id="suppliers" className="scroll-mt-6">
+                    <PayeeConsole
+                      key={vault}
+                      wallet={wallet}
+                      address={verifiedAddress}
+                    />
+                  </div>
+                ),
+              },
+              {
+                id: "agent",
+                label: "Agent",
+                hint: "Give your AI agent permission to request payments, and manage its access.",
+                anchors: ["agents", "agent"],
+                content: (
+                  <>
+                    <div id="agents" className="scroll-mt-6">
+                      <AgentList
+                        key={vault}
+                        wallet={wallet}
+                        address={verifiedAddress}
+                      />
+                    </div>
+                    {association?.status === "associated" && (
+                      <div id="agent" className="scroll-mt-6">
+                        <EnrollmentConsole
+                          key={vault}
+                          wallet={wallet}
+                          address={verifiedAddress}
+                          observation={association}
+                        />
+                      </div>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: "payments",
+                label: "Pay",
+                hint: "Send a payment request and see what the vault decides.",
+                anchors: ["payments"],
+                content: (
+                  <div id="payments" className="scroll-mt-6">
+                    <PaymentConsole
+                      key={`${verifiedAddress}:${vault}`}
+                      address={verifiedAddress}
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />{" "}
         </>
       )}
     </div>

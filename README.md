@@ -9,6 +9,7 @@ Built for the [HARBOR Hackathon 2026](https://www.mec.me/en-US/hackathon/harbor)
 | | |
 | --- | --- |
 | Live app | https://guardian-verifier.abbasbhp787.workers.dev |
+| Guided demo (no wallet needed) | https://guardian-verifier.abbasbhp787.workers.dev/demo |
 | Public verifier (no wallet needed) | https://guardian-verifier.abbasbhp787.workers.dev/verify |
 | Agent MCP server | [`guardian-agent-mcp`](https://www.npmjs.com/package/guardian-agent-mcp) on npm |
 | Agent HTTP API | [`docs/phase5/agent-api.md`](docs/phase5/agent-api.md), [`openapi.yaml`](docs/phase5/openapi.yaml) |

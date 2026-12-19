@@ -33,6 +33,7 @@ function abbreviate(value) {
 
 export function PayeeConsole({ wallet, address }) {
   const [supplierId, setSupplierId] = useState("")
+  const [separateSigner, setSeparateSigner] = useState(false)
   const [vendorKey, setVendorKey] = useState("")
   const [payoutAddress, setPayoutAddress] = useState("")
   const [vendorSignature, setVendorSignature] = useState("")
@@ -348,45 +349,65 @@ export function PayeeConsole({ wallet, address }) {
         <li>2. Ask the supplier to sign.</li>
         <li>3. Review and approve in your wallet.</li>
       </ol>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-2 text-sm font-medium text-[#34483a] sm:col-span-2">
-          Supplier ID
+      <div className="space-y-4">
+        <label className="block space-y-2 text-sm font-medium text-[#34483a]">
+          Supplier name
           <Input
             value={supplierId}
             onChange={(event) => setSupplierId(event.target.value)}
             placeholder="e.g. northwind_tools"
-            className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 text-sm"
-          />
-        </label>
-        <p className="-mt-2 text-xs leading-5 text-[#647869] sm:col-span-2">
-          Choose a unique name for this supplier. Guardian creates a separate
-          payee ID that you will use when making a payment.
-        </p>
-        <label className="space-y-2 text-sm font-medium text-[#34483a]">
-          Supplier signing address
-          <Input
-            value={vendorKey}
-            onChange={(event) => setVendorKey(event.target.value)}
-            placeholder="0x..."
             spellCheck={false}
-            className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-xs"
+            className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm placeholder:text-[#5f736a]"
           />
+          <span className="block text-xs leading-5 font-normal text-[#46605a]">
+            Choose a short unique name. You will type it again when you make a
+            payment.
+          </span>
         </label>
-        <label className="space-y-2 text-sm font-medium text-[#34483a]">
-          Supplier payout address
+        <label className="block space-y-2 text-sm font-medium text-[#34483a]">
+          Payout address
           <Input
             value={payoutAddress}
-            onChange={(event) => setPayoutAddress(event.target.value)}
-            placeholder="0x..."
+            onChange={(event) => {
+              setPayoutAddress(event.target.value)
+              if (!separateSigner) setVendorKey(event.target.value)
+            }}
+            placeholder="0x…"
             spellCheck={false}
-            className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-xs"
+            className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-xs placeholder:font-sans placeholder:text-[#5f736a]"
           />
+          <span className="block text-xs leading-5 font-normal text-[#46605a]">
+            The wallet that receives the payments. The supplier signs with it to
+            prove it is theirs.
+          </span>
         </label>
-      </div>
-      <p className="-mt-3 text-xs leading-5 text-[#647869]">
-        The signing address can be the same as the payout address. Both are
-        public wallet addresses.
-      </p>
+        <label className="flex items-start gap-2 text-sm text-[#34483a]">
+          <input
+            type="checkbox"
+            checked={separateSigner}
+            onChange={(event) => {
+              setSeparateSigner(event.target.checked)
+              if (!event.target.checked) setVendorKey(payoutAddress)
+            }}
+            className="mt-1 size-4 accent-[#214c40]"
+          />
+          <span>
+            The supplier signs with a different wallet than the payout wallet
+          </span>
+        </label>
+        {separateSigner && (
+          <label className="block space-y-2 text-sm font-medium text-[#34483a]">
+            Supplier signing address
+            <Input
+              value={vendorKey}
+              onChange={(event) => setVendorKey(event.target.value)}
+              placeholder="0x…"
+              spellCheck={false}
+              className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-xs placeholder:font-sans placeholder:text-[#5f736a]"
+            />
+          </label>
+        )}
+      </div>{" "}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           className="h-10 rounded-lg bg-[#234b36] px-4 text-white hover:bg-[#173c29]"
