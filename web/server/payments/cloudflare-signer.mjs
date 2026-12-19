@@ -102,6 +102,9 @@ export async function signPersistedOperation(env, { operationId, owner }) {
         "confirming",
         "confirmed-executed",
         "confirmed-denied",
+        "held",
+        "held-declined",
+        "held-expired",
       ].includes(row.status)
     )
       return { status: row.status }

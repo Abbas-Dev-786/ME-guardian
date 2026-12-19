@@ -75,14 +75,16 @@ export default function DemoPage() {
               The agent&rsquo;s authority is a numbered <em>mandate</em>. In run
               3 the owner revoked mandate 2 on purpose to show a refusal. A
               replacement mandate was enrolled afterwards, so the old records
-              show &ldquo;Revoked&rdquo; while the{" "}
+              show &ldquo;Revoked&rdquo;. The{" "}
               <Link
                 className="font-medium text-[#214c40] underline underline-offset-4"
                 href="/verify"
               >
                 current status page
               </Link>{" "}
-              shows &ldquo;Active&rdquo;.
+              reads the current mandate from the chain and shows its live
+              status (Active, Expired or Revoked). Mandates expire, so check
+              that page for today&rsquo;s status.
             </li>
             <li>
               The owner&rsquo;s ME ID association is checked by Guardian, a

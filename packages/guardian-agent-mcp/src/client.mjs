@@ -163,8 +163,12 @@ export function createGuardianAgent({
 
   async function requestPayment(input) {
     if (!account) throw new Error("An agent account is required to pay");
+    if (!input.operationId)
+      throw new Error(
+        "operationId is required: reuse the same UUID when retrying a payment, or a retry may pay twice",
+      );
     const proposal = {
-      operationId: (input.operationId || crypto.randomUUID()).toLowerCase(),
+      operationId: String(input.operationId).toLowerCase(),
       payeeId: input.payeeId,
       proposedRecipient: input.proposedRecipient,
       amount: String(input.amount),

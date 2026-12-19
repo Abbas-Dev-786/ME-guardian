@@ -215,6 +215,7 @@ test("the client refuses to sign an intent that differs from its request", async
     });
     await assert.rejects(
       agent.requestPayment({
+        operationId: randomUUID(),
         payeeId,
         proposedRecipient: recipient,
         amount: "0.0001",
@@ -341,6 +342,13 @@ test(
       arguments: { payeeId: "0x12", recipient, amount: "1", purpose: "x" },
     });
     assert.equal(invalid.isError, true);
+    // A payment without an operationId is refused, so a retry can never pay twice.
+    const noId = await client.callTool({
+      name: "request_payment",
+      arguments: { payeeId, recipient, amount: "0.0001", purpose: "Invoice 42" },
+    });
+    assert.equal(noId.isError, true);
+    assert.match(JSON.stringify(noId.content), /operationId/);
     const missing = await client.callTool({
       name: "payment_status",
       arguments: { operationId: randomUUID() },

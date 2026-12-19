@@ -368,6 +368,7 @@ test(
 
     // 1. Each agent pays from its own vault, reads the status and the receipt.
     const paidA = await agentOf(A).requestPayment({
+      operationId: randomUUID(),
       payeeId: A.payeeId,
       proposedRecipient: payout.address,
       amount: "0.00000000000005",
@@ -383,6 +384,7 @@ test(
     assert.equal(receiptA.decision, "PaymentExecuted");
     assert.equal(getAddress(receiptA.transaction.to), A.vault);
     const paidB = await agentOf(B).requestPayment({
+      operationId: randomUUID(),
       payeeId: B.payeeId,
       proposedRecipient: payout.address,
       amount: "0.00000000000004",
@@ -413,6 +415,7 @@ test(
     );
     await rejectsWith(
       agentOf(A, { vault: B.vault }).requestPayment({
+        operationId: randomUUID(),
         payeeId: B.payeeId,
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
@@ -424,6 +427,7 @@ test(
     // B's credential with A's key: the request signature is not the credential's agent.
     await rejectsWith(
       agentOf(B, { account: A.agent }).requestPayment({
+        operationId: randomUUID(),
         payeeId: B.payeeId,
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
@@ -512,6 +516,7 @@ test(
     const statusOnly = await credentialFor(A, ["status"]);
     await rejectsWith(
       agentOf(A, { credential: statusOnly }).requestPayment({
+        operationId: randomUUID(),
         payeeId: A.payeeId,
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
@@ -589,6 +594,7 @@ test(
     const before = await client.getBalance({ address: payout.address });
     const over = await agentOf(A)
       .requestPayment({
+        operationId: randomUUID(),
         payeeId: A.payeeId,
         proposedRecipient: payout.address,
         amount: "0.0000000000002",
@@ -613,6 +619,7 @@ test(
     // Above the platform maximum: refused before anything is signed.
     await rejectsWith(
       agentOf(A).requestPayment({
+        operationId: randomUUID(),
         payeeId: A.payeeId,
         proposedRecipient: payout.address,
         amount: "0.000000000002",
@@ -623,6 +630,7 @@ test(
     // An unapproved recipient never pays.
     const wrongRecipient = await agentOf(A)
       .requestPayment({
+        operationId: randomUUID(),
         payeeId: A.payeeId,
         proposedRecipient: alice.address,
         amount: "0.00000000000001",
@@ -770,6 +778,7 @@ test(
     );
     await rejectsWith(
       agentOf(A).requestPayment({
+        operationId: randomUUID(),
         payeeId: A.payeeId,
         proposedRecipient: payout.address,
         amount: "0.00000000000001",

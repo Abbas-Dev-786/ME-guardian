@@ -34,7 +34,7 @@ export async function reserveRelayerNonce(
       AND NOT EXISTS (
         SELECT 1 FROM payment_operations p
         WHERE p.relayer_address=? AND p.signed_raw_tx IS NOT NULL
-          AND p.status NOT IN ('confirmed-executed','confirmed-denied','reverted','cancelled')
+          AND p.status NOT IN ('confirmed-executed','confirmed-denied','held','held-declined','held-expired','reverted','cancelled')
           AND NOT (p.operation_id=? AND p.owner_address=?)
       )
     RETURNING *`

@@ -24,6 +24,7 @@ import {
   requireOnlyActive,
 } from "../vaults/mandates.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
+import { heldOutcome } from "./held-outcome.mjs"
 import {
   recoverByRequestHash,
   reconcileRelayerNonce,
@@ -343,6 +344,9 @@ export async function postCloudflarePayment(
       [
         "confirmed-executed",
         "confirmed-denied",
+        "held",
+        "held-declined",
+        "held-expired",
         "reverted",
         "replaced",
         "failed",
@@ -677,6 +681,33 @@ export async function getCloudflarePayment(
           config.confirmations
         )
         if (
+          result.status === "held" &&
+          result.requestHash?.toLowerCase() === row.request_hash.toLowerCase()
+        ) {
+          // The request transaction held the payment. Track how the owner's
+          // review ends, so the operation never stays "submitted" forever.
+          const outcome = await heldOutcome(
+            client,
+            deployment,
+            row.request_hash
+          ).catch(() => null)
+          const next = outcome ?? { status: "held", decision: "PaymentHeld" }
+          await state.db
+            .prepare(
+              "UPDATE payment_operations SET status=?,decision=?,reason_code=NULL,movement_source=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+            )
+            .run(
+              next.status,
+              next.decision,
+              next.status === "confirmed-executed"
+                ? "held-finalized-on-chain"
+                : "confirmed-held-no-transfer",
+              Date.now(),
+              row.operation_id,
+              row.owner_address
+            )
+          await settleGasFor(state.env, client, config, row)
+        } else if (
           ["confirmed-executed", "confirmed-denied"].includes(result.status) &&
           result.requestHash?.toLowerCase() === row.request_hash.toLowerCase()
         ) {

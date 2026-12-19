@@ -88,13 +88,13 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Request a payment from the vault",
       description:
-        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. Reuse operationId to retry safely; a retry never pays twice. Amount is in MEC, for example \"0.0001\".",
+        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. operationId is required: generate one UUID per intended payment and reuse that same operationId on every retry (timeouts, errors). A retry with the same operationId never pays twice; a new operationId is a new payment. Amount is in MEC, for example \"0.0001\".",
       inputSchema: {
         payeeId: hash32,
         recipient: address,
         amount: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
         purpose: z.string().min(1).max(240),
-        operationId: uuid.optional(),
+        operationId: uuid,
         wait: z.boolean().optional(),
       },
       annotations: {

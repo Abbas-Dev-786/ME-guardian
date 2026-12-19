@@ -231,7 +231,7 @@ export async function readPaymentReceipt(
         error: "Transaction input is not a recognized vault call.",
       }
     }
-    if (call.functionName !== "requestPayment")
+    if (!["requestPayment", "finalizeHeld"].includes(call.functionName))
       return {
         status: "invalid",
         error: "Transaction is not a payment request.",
@@ -244,7 +244,30 @@ export async function readPaymentReceipt(
         blockHash: receipt.blockHash,
         confirmations: confirmations.toString(),
       }
-    const intent = call.args[0]
+    // A finalized hold is verified from the intent the vault stored for it, and
+    // only if that intent hashes to the request hash the transaction names.
+    let intent = call.args[0]
+    if (call.functionName === "finalizeHeld") {
+      const held = await client.readContract({
+        address: deployment.vault,
+        abi: vaultAbi,
+        functionName: "getHeldPayment",
+        args: [call.args[0]],
+        blockNumber: receipt.blockNumber,
+      })
+      intent = held[0]
+      if (
+        paymentIntentDigest(
+          deployment.chainId,
+          deployment.vault,
+          intent
+        ).toLowerCase() !== String(call.args[0]).toLowerCase()
+      )
+        return {
+          status: "invalid",
+          error: "Held payment does not match the finalized request.",
+        }
+    }
     const requestHash = paymentIntentDigest(
       deployment.chainId,
       deployment.vault,

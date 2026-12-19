@@ -35,6 +35,8 @@ import {
 const finalStates = new Set([
   "confirmed-executed",
   "confirmed-denied",
+  "held-declined",
+  "held-expired",
   "reverted",
   "replaced",
   "ambiguous",
@@ -616,6 +618,9 @@ export function PaymentConsole({ address }) {
     confirming: "Receipt found; waiting for confirmations",
     "confirmed-executed": "Payment executed",
     "confirmed-denied": "Transaction confirmed; payment denied; no transfer",
+    held: "Held for your review; no money has moved. Approve or decline it under Advanced: owner review",
+    "held-declined": "You declined the held payment; no money moved",
+    "held-expired": "The hold expired before approval; no money moved",
     reverted: "Transaction reverted; no decision event",
     orphaned: "Receipt was reorganized out of the canonical chain",
     replaced: "Relayer nonce was used by a different transaction",

@@ -53,7 +53,9 @@ export async function settleMinedRelays({
         confirmations
       )
       const final =
-        ["confirmed-executed", "confirmed-denied"].includes(result.status) &&
+        ["confirmed-executed", "confirmed-denied", "held"].includes(
+          result.status
+        ) &&
         result.requestHash?.toLowerCase() === row.request_hash?.toLowerCase()
       if (!final && result.status !== "reverted") continue
       const changed = await db
