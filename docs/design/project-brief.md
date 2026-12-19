@@ -1,12 +1,15 @@
 # ME Guardian — Revised Project Brief v3.3
 
+> **Note.** This is the original design brief, v3.3, written before implementation. It describes intent. Differences in the shipped product: native test MEC only (no ERC-20 vault), owner review holds and the arena were built (the arena is closed to the public), the app became a multi-owner platform with a vault factory, an agent API and an MCP package, and the registry admin is one key instead of a multisig. The contracts have not been independently audited.
+> Current state: [../architecture.md](../architecture.md), [../security.md](../security.md) and the [README](../../README.md).
+
 **HARBOR Hackathon 2026 · Canonical implementation and submission baseline**  
 **Revision date:** December 2, 2026\
 **Primary track:** AI & Trust Infrastructure  
 **Secondary fit:** Consumer Products & Payments  
 **Submission deadline:** December 21, 2026, 15:59 UTC / 21:29 IST  
-**Status (updated December 17, 2026):** **Gate 1 passed — all 8 checks have live chain-400 evidence** (`evidence/gate1/status.json`). Later phases are tracked in `evidence/phases/` and `docs/release/acceptance.md`.  
-**Document relationship:** v3.3 supersedes v3.2. This brief governs scope and policy. The [PRD](hackathon-build/prd.md) defines the user experience, and the [delivery plan](hackathon-build/build-notes.md) owns execution and evidence tracking.
+**Status (updated December 17, 2026):** **Gate 1 passed — all 8 checks have live chain-400 evidence** (`evidence/gate1/status.json`). Later work is recorded in [`release/acceptance.md`](../release/acceptance.md) and [`evidence/README.md`](../../evidence/README.md).  
+**Document relationship:** v3.3 supersedes v3.2. This brief governs scope and policy. The [PRD](prd.md) defines the user experience. The delivery plan it once referred to was removed.
 
 > **Thesis:** Don't try to make an AI agent trustworthy. Make its financial authority independent of what it believes.
 >

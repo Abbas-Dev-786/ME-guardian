@@ -1,7 +1,7 @@
 import { createPublicClient, getAddress, http } from "viem"
 import vaultAbi from "../shared/abi/GuardianVault.json" with { type: "json" }
 
-// Approved retention rules (docs/phase0/03-tenant-data-model.md). Each step is
+// Approved retention rules (docs/data-model.md). Each step is
 // one guarded, time-bounded statement, so a run can be repeated or cut short
 // safely. `payment_operations` and their transactions are kept: they are the
 // audit trail of public on-chain actions.

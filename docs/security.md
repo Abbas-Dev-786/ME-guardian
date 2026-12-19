@@ -1,0 +1,71 @@
+# Security
+
+> Testnet only. No real funds. The contracts and operations have not been independently audited.
+
+## What Guardian protects
+
+For funds held in a Guardian vault, an agent-initiated transfer happens only if the signed request passes the vault's current, owner-approved policy at execution time. The vault checks, in order: freeze state, mandate, issuer epoch, intent deadline, policy version, asset, supplier status and version, **recipient equals the approved address**, amount, per-payment cap, daily cap and balance. The list with reason codes is in [`architecture.md`](architecture.md).
+
+So an invoice that says "our bank details changed" can persuade the model to propose a new address. The vault still pays only the stored address and records a denial otherwise.
+
+## What it does not protect
+
+- **A wrong choice among approved suppliers.** If an invoice is for supplier A and the agent submits approved supplier B's ID and address, B can receive the payment. A supplier can also receive a mistaken amount within the limits.
+- **A stolen or careless owner wallet.** The owner can change every rule. The owner address is fixed at vault creation.
+- **A malicious first approval.** The design trusts the owner's initial supplier approval.
+- **Invoice duplication.** A request nonce stops reuse of one signed request. It does not prove an invoice was paid once.
+- **Funds outside the vault.** Only vault custody is protected.
+
+## Trust assumptions
+
+| Assumption | Detail |
+| --- | --- |
+| Guardian's attester | The ME ID check runs off chain with `getMeIdBySubAccount` and `getMeIdByAddress` from the official `meta-earth-js-sdk`. Guardian's issuer key signs the result and the contracts trust that key. The claim means "Guardian observed an ME ID association". It is not advanced KYC. |
+| Registry admin | One dedicated key is the immutable `admin` of the identity registry. It can rotate the issuer and quarantine an epoch. It cannot touch vaults or funds. |
+| The chain and RPC | Meta Earth Hub testnet, chain 400. The RPC gives no transaction traces. |
+| Cloudflare | Workers, D1 and secrets hold all off-chain state and keys except the owner, agent, supplier and admin keys. |
+| The model | Untrusted. It only fills a form. |
+
+## Key custody
+
+| Key | Held by | Where |
+| --- | --- | --- |
+| Owner wallet | The vault owner | Their wallet. Not recoverable. |
+| Agent signing key | The agent's operator | The agent's machine. Guardian never holds it. |
+| Supplier key | The supplier | Their wallet |
+| Issuer key | Guardian | `guardian-phase3-identity` Worker secret only |
+| Relayer key | Guardian | `guardian-payment-relayer` Worker secret only. It pays gas and has no owner power. |
+| Hosted agent key | Guardian | `guardian-payment-signer` Worker secret only. Signs for the original demo vault only. |
+| Groq API key | Guardian | `guardian-payment-jobs` Worker secret only |
+| Registry admin key | Guardian operator | Offline. Not in Cloudflare, `.env` files or the repository. |
+| Arena keys | Guardian | The arena Workers, separate from every key above |
+
+The agent's HTTP credential (`gak_...`) is stored only as a hash. It identifies an agent and limits its scopes, but the agent's signature stays the authority for every payment.
+
+## Known limitations
+
+1. **Testnet only.** Test MEC has no value.
+2. **No independent audit** of the contracts or operations. Unit, fuzz and invariant tests exist (`forge test --root contracts`).
+3. **Trusted attester.** See above. A stolen issuer key could forge claims. The Worker signs only for wallets that own an approved vault.
+4. **Single registry admin key** instead of the planned 2-of-3 multisig (D6 in [`design/decisions.md`](design/decisions.md)). Losing it ends issuer rotation on that registry set. Stealing it allows forged claims and a mass quarantine. It does not allow theft of vault funds.
+5. **One active agent per vault is an app rule.** The contract accepts any active mandate for the vault, and all agents share the vault's caps. A direct contract call from a second active mandate can pass until it is revoked.
+6. **Any approved supplier can be paid within policy.**
+7. **Native MEC movement is attributed from block balance changes.** The RPC gives no traces, so the verifier labels the source of movement evidence.
+8. **The original demo vault runs an older build.** `0x660d0E2046A8c76e05C742BB55405cf84b98453b` has 13,874 bytes of runtime code. The current `GuardianVault` is 21,162 bytes and adds owner review holds. The three recorded runs were made on the older vault. Vaults from the factory run the current code, and the factory pins its creation-code hash. The app accepts the older vault only by its exact runtime hash.
+9. **The public arena is built but closed.** It is not linked from the navigation. Its issuer key is held only by `guardian-arena-identity`, which signs claims only for the arena owner and registry.
+10. **Dependency advisories.** `npm audit --omit=dev` reports 20 advisories (5 low, 4 moderate, 11 high) from the vendored `meta-earth-js-sdk`. CI runs `npm audit --omit=dev --audit-level=critical`, which passes. See [`dependency-audit.md`](dependency-audit.md).
+11. **The demo mandate on the original vault expires.** Agent 3 on `0x660d...` expires 2026-12-22 05:28 UTC unless the owner re-enrolls. After that, payments on that vault are denied with reason 3 (`MANDATE_EXPIRED`).
+12. **Scanned invoices can be misread by OCR.** The vault denies a mismatching address, so a misread causes a false denial and never a wrong payment.
+13. **Model input is limited** to about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
+14. **Shared relayer.** One stuck transaction can block other vaults for up to about 12 minutes before it is cancelled. Budgets bound the gas each vault can use.
+15. **RPC access from Cloudflare.** The ME testnet endpoints returned 403 to Workers from 2026-12-17. The verifier falls back to the visitor's browser. Whether Workers can read the chain now is not recorded here.
+
+## Reporting a problem
+
+This is a hackathon project. Open an issue in the GitHub repository (`Abbas-Dev-786/ME-guardian`). Do not post private keys or session cookies.
+
+## More
+
+- [`threat-model.md`](threat-model.md): threats, controls and tests.
+- [`dependency-audit.md`](dependency-audit.md): the npm advisories.
+- [`operations/incident-runbook.md`](operations/incident-runbook.md) and [`operations/key-rotation-runbook.md`](operations/key-rotation-runbook.md).

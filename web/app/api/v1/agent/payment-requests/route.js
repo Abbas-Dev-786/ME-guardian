@@ -5,7 +5,7 @@ import { runV1 } from "@/server/agents/v1-route.mjs"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-// An agent asks for a payment from its vault (docs/phase5/agent-api.md).
+// An agent asks for a payment from its vault (docs/agent-api.md).
 export async function POST(request) {
   return runV1(request, paymentRequest)
 }

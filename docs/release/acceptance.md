@@ -1,8 +1,18 @@
 # Release acceptance: first multi-user release
 
-The release acceptance checklist from `docs/multi-user-platform-plan.md`, checked on
-2026-12-17 against `main` (`05df77f`, Phases 0a to 5 merged) and the deployments on
-chain 400 (Meta Earth Hub testnet, test MEC only).
+The release acceptance checklist for the first multi-user release, checked on
+2026-12-17 against `main` (`05df77f`) and the deployments on chain 400 (Meta Earth Hub
+testnet, test MEC only). The planning document it came from was removed. The checklist and
+its results are kept here.
+
+## Status
+
+The results below were recorded on 2026-12-17. Later changes, none of which has a new acceptance record:
+
+- 2026-12-18: the verifier reads the chain in the visitor's browser when the Worker read fails, and release hardening (arena issuer key in its own Worker, IPv6 rate-limit grouping, security headers, stricter MCP intent checks, audit gate in CI).
+- 2026-12-19: invoice upload (text PDFs, scans and photos with in-browser OCR), a redesign of the owner console into four tabs, and removal of the old per-phase documents, scripts and evidence summaries.
+
+The unit tests for these changes pass (`npm test`, 189 tests on 2026-12-19). No live chain-400 run was recorded for them, and the items below were not re-checked after 2026-12-17. References below to removed files (`evidence/phases/`, the legacy importer) are history. Read item 13 with that in mind.
 
 | Status | Meaning |
 | --- | --- |
@@ -12,7 +22,7 @@ chain 400 (Meta Earth Hub testnet, test MEC only).
 
 Deployments: production `https://guardian-verifier.abbasbhp787.workers.dev`, staging
 `https://guardian-verifier-staging.abbasbhp787.workers.dev`. Version IDs are in
-`docs/phase4/README.md` and `docs/phase5/README.md`.
+[`../deployment.md`](../deployment.md#release-history).
 
 ## Summary
 
@@ -30,11 +40,10 @@ Deployments: production `https://guardian-verifier.abbasbhp787.workers.dev`, sta
 | 10 | Freeze and owner recovery work independently per vault | Met |
 | 11 | Verifier shows authentic decision-time evidence and no private data | Met |
 | 12 | Two-tenant runs cover allowed, denial, wrong vault, revoked agent, outage, retry, freeze, recovery | Met |
-| 13 | No `node:sqlite` outside the read-only legacy importer; D1 everywhere | Met |
+| 13 | No `node:sqlite` outside the read-only legacy importer; D1 everywhere | Met (the importer has since been removed) |
 | 14 | Bytecode, assets, costs, rate limits, retention and ownership documented | Met, except named owners (open) |
 
-No production-funds claim is made. The out-of-scope list in the plan still applies: no
-customer funds before independent contract and operational review.
+No production-funds claim is made. No customer funds before an independent contract and operational review.
 
 ## Items
 
@@ -47,8 +56,7 @@ customer funds before independent contract and operational review.
   `evidence/phase4/staging-live-payments.json` (5 of 5).
 - Production uses the same multi-tenant config (`GUARDIAN_PLATFORM_JSON`, no pinned
   owner): `evidence/phase4/production-smoke.json`.
-- **Open:** the Phase 4 beta with real participants (`docs/phase4/beta-plan.md`, claim C1).
-  No participant logs are recorded.
+- **Open:** a beta with real participants. No participant logs are recorded.
 
 ### 2. Owners discover and manage their own vault; owner-only writes checked on chain
 
@@ -61,7 +69,7 @@ customer funds before independent contract and operational review.
 
 ### 3. Identity registry `admin()` is the verified 2-of-3 multisig
 
-- **Not met as written.** Decision D6 (`docs/phase0/01-decisions.md`) replaced the
+- **Not met as written.** Decision D6 ([`../design/decisions.md`](../design/decisions.md)) replaced the
   multisig with one dedicated admin key, `0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8`,
   with the risk accepted by the owner.
 - Verified on chain 2026-12-17 (`evidence/release/platform-claims.json`, 15 of 15): the
@@ -79,7 +87,7 @@ customer funds before independent contract and operational review.
   `tenant-agents.test.mjs`, and `agent-api-v1.test.mjs` (agent credentials, and agent
   proposals visible only to the creating agent).
 - Independent clean-context review of tenant boundaries (2026-12-16) found no
-  cross-tenant path; its findings on shared resources were fixed (`docs/phase4/README.md`).
+  cross-tenant path; its findings on shared resources were fixed (see [`../threat-model.md`](../threat-model.md#reviews)).
 - Live: cross-vault requests refused on staging and production (403 or 404) in every
   smoke run, including the separately written agent (`evidence/phase5/independent-agent/report.json`).
 
@@ -105,13 +113,13 @@ customer funds before independent contract and operational review.
 - Deployed to staging (app `1fe9488e…`): vault B's list shows the revoked agent 2 and the
   replacement agent 3, active and `selectedByGuardian: true`, with no owner labels.
 - Deployed to production with the owner's approval (app `9badb598…`, 2026-12-17): vault A's
-  list marks agent 1 `selectedByGuardian: true`; the Phase 4 production checks still pass
+  list marks agent 1 `selectedByGuardian: true`; the production checks (`evidence/phase4/production-smoke.json`) still pass
   12 of 12.
 
 ### 7. The arena stays isolated and its isolation tests pass
 
 - `tests/arena-isolation.test.mjs` passes (2 of 2, 2026-12-17). The arena uses its own
-  signer, relayer, keys and tokens (`docs/cloudflare-staging.md`).
+  signer, relayer, keys and tokens ([`../deployment.md`](../deployment.md#arena-closed)).
 
 ### 8. Budgets and the shared relayer lane
 
@@ -132,7 +140,7 @@ customer funds before independent contract and operational review.
   signs on the user's machine.
 - The issuer, relayer and hosted legacy signer keys are Cloudflare secrets on their own
   Workers only. The issuer key was moved off the app on 2026-12-17
-  (`docs/phase2/rollout.md` step 4).
+  ([`../deployment.md`](../deployment.md#release-history)).
 - The model prompt contains only the invoice text, target supplier ID and currency label
   (`web/services/model/propose.mjs`).
 - Operable revocation and rotation, live on chain 400:
@@ -140,9 +148,9 @@ customer funds before independent contract and operational review.
     paying (`evidence/release/staging-drills.json`);
   - agent credential revoke and rotate on production (`evidence/phase5/production-smoke.json`);
   - service tokens: relayer and jobs tokens replaced in production on 2026-12-17, with
-    `guardian-ops` succeeding afterwards (`docs/phase4/README.md`);
-  - issuer and admin procedures: `docs/phase4/key-rotation-runbook.md`.
-- **Open (operator action):** the operator workstation still holds copies of the issuer
+    `guardian-ops` succeeding afterwards ([`../deployment.md`](../deployment.md#release-history));
+  - issuer and admin procedures: [`../operations/key-rotation-runbook.md`](../operations/key-rotation-runbook.md).
+- **Open (operator action, as of 2026-12-17, not re-checked):** the operator workstation still holds copies of the issuer
   key in `.guardian/identity.sqlite` (legacy local state, outside the repository) and as
   `GUARDIAN_ISSUER_PRIVATE_KEY` in the root `.env`. The local app already strips that
   variable at startup (`web/server/local-runtime.mjs`), and only the local `identity`
@@ -188,9 +196,8 @@ Live counterparts: `evidence/phase4/staging-live-payments.json`,
 
 ### 13. D1 only
 
-- `node:sqlite` appears only in the read-only legacy importer
-  (`web/scripts/import-legacy-sqlite.mjs`, `web/server/d1/legacy-import.mjs`) and its
-  test. Tenant-isolation tests run against local D1 (`tests/helpers/d1.mjs`).
+- `node:sqlite` no longer appears in the repository (checked 2026-12-19). The legacy importer
+  that used it was removed. Tenant-isolation tests run against local D1 (`tests/helpers/d1.mjs`).
 - The operator's private scripts under `.guardian/` (not in the repository) read the
   legacy `.guardian/identity.sqlite` for the issuer key; see item 9.
 
@@ -201,9 +208,9 @@ Live counterparts: `evidence/phase4/staging-live-payments.json`,
 | Deployment bytecode | `deployments/platform-live-me.json`; verified on chain in `evidence/release/platform-claims.json` |
 | Supported assets | Native MEC on chain 400 only (D7). ERC-20 vaults and other chains are out of scope. |
 | Costs | Below |
-| Rate limits | `docs/phase4/README.md` (Operations), `docs/phase5/agent-api.md` (Errors) |
-| Data retention | `docs/phase0/03-tenant-data-model.md`, `docs/phase4/owner-guide.md`, `web/server/retention.mjs` (agent credentials 90 days after revocation or expiry; proposal links 120 days) |
-| Operational ownership | **Open:** roles are listed in `docs/phase4/beta-plan.md` (beta lead, operator on call, second operator, admin key holder, participant liaison, reviewer); no people are named |
+| Rate limits | [`../agent-api.md`](../agent-api.md) (Errors), [`../architecture.md`](../architecture.md), and the limits table in [`../deployment.md`](../deployment.md) |
+| Data retention | [`../data-model.md`](../data-model.md), [`../owner-guide.md`](../owner-guide.md), `web/server/retention.mjs` (agent credentials 90 days after revocation or expiry; proposal links 120 days) |
+| Operational ownership | **Open:** the roles are listed in [`../operations/incident-runbook.md`](../operations/incident-runbook.md); no people are named |
 
 Measured costs on chain 400 (gas price 7 wei, 2026-12-17):
 
@@ -221,16 +228,15 @@ relayer pays for payments and charges them to the vault's gas budget.
 
 ## Cutover sequence
 
-The plan's sequence for changes that touch production data, as followed for the Phase 4
-and Phase 5 releases:
+The sequence for changes that touch production data, as followed for the multi-user and agent API releases:
 
 | Step | What was done |
 | --- | --- |
 | 1. Reconcile and pause | Not needed: every migration was additive and old code kept working. |
-| 2. Export D1 offline | Replaced by D1 Time Travel restore points before each migration batch (bookmarks in `docs/phase4/README.md` and `docs/phase5/README.md`). **Recommendation:** also take a `wrangler d1 export` of `guardian-identity` and `guardian-jobs` and store it offline; it contains private identity evidence, so it must not go into the repository. |
+| 2. Export D1 offline | Replaced by D1 Time Travel restore points before each migration batch (bookmarks in [`../deployment.md`](../deployment.md#release-history)). **Recommendation:** also take a `wrangler d1 export` of `guardian-identity` and `guardian-jobs` and store it offline; it contains private identity evidence, so it must not go into the repository. |
 | 3. Staging first | Every migration ran on staging, with the suite and live payment scenarios, before production. |
 | 4. Additive migrations | 0013 to 0023, all additive. |
-| 5. Deploy and check | Workers then app; health checks, a synthetic payment and a verifier lookup in each production smoke run. |
+| 5. Deploy and check | Workers then app (see [`../deployment.md`](../deployment.md)); health checks, a synthetic payment and a verifier lookup in each production smoke run. |
 | 6. Rollback | Previous Worker versions remain deployable; schema changes are additive. |
 | 7. Re-enable and compare | Payments were never paused. |
 

@@ -7,7 +7,7 @@ info:
     testnet (chain 400, test MEC only). Every route needs an agent credential issued by
     the vault owner. Payments also need two signatures from the agent's own key: an
     EIP-191 signature over the request text and an EIP-712 signature over the returned
-    intent. See docs/phase5/agent-api.md for the exact request text and checks.
+    intent. See docs/agent-api.md for the exact request text and checks.
 servers:
   - url: https://guardian-verifier.abbasbhp787.workers.dev/api/v1/agent
     description: Production (testnet assets)
@@ -225,7 +225,7 @@ components:
         issuedAt: { type: integer, description: Unix seconds, within 5 minutes of Guardian's clock }
         signature:
           $ref: "#/components/schemas/Signature"
-          description: EIP-191 signature by the agent key over the request text in docs/phase5/agent-api.md
+          description: EIP-191 signature by the agent key over the request text in docs/agent-api.md
     AwaitingSignature:
       type: object
       required: [operationId, status, requestHash, agentId, typedData]

@@ -56,9 +56,7 @@ try {
     completedDeployment.chainId === config.chainId
   ) {
     await verifyBuild(ctx, completedDeployment)
-    console.log(
-      "This build is already deployed and its runtime is verified. Continue with phase02-smoke.mjs."
-    )
+    console.log("This build is already deployed and its runtime is verified.")
     ctx.close()
     process.exit(0)
   }
@@ -195,22 +193,7 @@ try {
     "phase02-live-deployment.json",
     evidence
   )
-  const phasePath = resolve("evidence/phases/02.json")
-  const phase = JSON.parse(await readFile(phasePath, "utf8"))
-  phase.status = "IN_PROGRESS"
-  phase.checkIds = {
-    ...phase.checkIds,
-    "live-core-deployment": "PASS",
-    "live-payment-smoke": "IN_PROGRESS",
-  }
-  phase.revision = revision
-  phase.updatedAtUtc = evidence.completedAtUtc
-  phase.artifactRefs = [
-    ...new Set([...(phase.artifactRefs || []), artifactRef]),
-  ]
-  await writeJson(phasePath, phase)
-
-  console.log("Phase 02 core deployed and verified.")
+  console.log("Core contracts deployed and verified.")
   console.log(`Identity registry: ${manifest.identityRegistry}`)
   console.log(`Passport registry: ${manifest.passportRegistry}`)
   console.log(`Vault: ${manifest.vault}`)

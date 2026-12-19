@@ -1,8 +1,8 @@
-# Phase 4 incident runbook
+# Incident runbook
 
-Scope: the multi-user release on Meta Earth Hub testnet (chain 400), native MEC, test funds only. This runbook covers the hosted Workers, the shared relayer, the registry set and the D1 databases. The Phase 05 arena is a separate deployment and is mentioned only where it shares a resource.
+Scope: the hosted Workers, the shared relayer, the registry set and the D1 databases on Meta Earth Hub testnet (chain 400), native MEC, test funds only. The arena is a separate deployment and is mentioned only where it shares a resource.
 
-Sources: `docs/multi-user-platform-plan.md` (Recorded v1 decisions), `docs/phase0/01-decisions.md` (D1 to D9), `docs/phase0/04-threat-model.md`, `docs/phase2/README.md`, `docs/phase2/rollout.md`, `docs/phase3/README.md`, `docs/cloudflare-staging.md`, and the code files named in each section. Anything marked **Recommendation** is advice and is not a rule from the code or a decision record. Anything marked **Not in the repo** could not be determined from the repository.
+Sources: [`design/decisions.md`](../design/decisions.md) (D1 to D9), [`threat-model.md`](../threat-model.md), [`architecture.md`](../architecture.md), [`deployment.md`](../deployment.md), and the code files named in each section. Anything marked **Recommendation** is advice and is not a rule from the code or a decision record. Anything marked **Not in the repo** could not be determined from the repository.
 
 Key rotation steps are in [`key-rotation-runbook.md`](key-rotation-runbook.md). This runbook links to it instead of repeating them.
 
@@ -79,7 +79,7 @@ Use the staging database name and the staged app config. `scripts/prepare-cloudf
 npx wrangler d1 execute guardian-identity-staging --remote -c <stage>\web\wrangler.jsonc --command "UPDATE platform_control SET payments_paused=1, reason='<reason>', updated_at=$now WHERE singleton=1"
 ```
 
-Payments do not run on staging today (its relayer and signer keys are unfunded, `docs/phase2/rollout.md`), so the staging switch matters only for drills.
+Staging payments run only while the staging relayer holds test MEC (see [`deployment.md`](../deployment.md)), so the staging switch matters mainly for drills.
 
 ## 3. Shared tools for every incident
 
@@ -140,9 +140,9 @@ npx wrangler d1 execute guardian-identity --remote -c web/wrangler.jsonc --comma
 
 These queries return tenant metadata. Do not paste results into public channels.
 
-### Roles to name before the beta
+### Roles to name before real users
 
-**Not in the repo:** the people who fill these roles. **Recommendation:** write names and a second contact for each in the beta's private change log before the first participant joins.
+**Not in the repo:** the people who fill these roles. **Recommendation:** write names and a second contact for each in a private change log before the first outside user joins.
 
 | Role | Needed for |
 | --- | --- |
@@ -153,7 +153,7 @@ These queries return tenant metadata. Do not paste results into public channels.
 
 ## 4. Suspected compromise of the issuer key
 
-**What the key does.** It signs `ME_ID_PRESENT` claims. It lives only in the identity Worker as `GUARDIAN_ISSUER_PRIVATE_KEY` (`web/server/identity/claim-signer.mjs`, `web/cloudflare/identity-worker.mjs`). One exception applies while the rollout is incomplete: `docs/phase2/rollout.md` step 4 records that production still lets the app sign claims, so the production app also holds the key until that step is done. Staging holds it only on the identity Worker.
+**What the key does.** It signs `ME_ID_PRESENT` claims. It lives only in the identity Worker as `GUARDIAN_ISSUER_PRIVATE_KEY` (`web/server/identity/claim-signer.mjs`, `web/cloudflare/identity-worker.mjs`). The web app holds no issuer key (removed from the production app on 2026-12-17).
 
 **What an attacker can do with it.** Sign a claim for any wallet at the current epoch. A claim expires one hour after `checkedAt` (`claim.expiresAt - claim.checkedAt <= 3600` in the registry). A claim only matters at `AgentPassportRegistry.enroll`, and `enroll` can only be called by a vault's owner. So a forged claim lets someone enroll an agent on a vault they own without a real ME ID association. It does not move another tenant's funds. The issuer signer can also call `revokeClaim` for its current epoch, which does not affect existing mandates.
 
@@ -176,7 +176,7 @@ These queries return tenant metadata. Do not paste results into public channels.
    - There is no function to undo a quarantine.
    - Honest tenants must then enroll a new mandate (replacing the old one) with a claim from the new epoch. Owner recovery is not affected.
    - Quarantine only if forged mandates exist or cannot be ruled out. If you can list the forged mandates, ask their owners to revoke them. Revocation is the owner's action, and you cannot do it for them.
-3. Rotate on every registry set that shares this issuer ID. `docs/phase2/rollout.md` records that one issuer key serves set-1 and the legacy registries. `web/scripts/register-issuer.mjs` handles registry sets in the platform manifest. The legacy registries' admin is the live owner wallet, and no script in the repo rotates them. **Not in the repo:** a legacy rotation command.
+3. Rotate on every registry set that shares this issuer ID. One issuer key serves set-1 and the legacy registries. `web/scripts/register-issuer.mjs` handles registry sets in the platform manifest. The legacy registries' admin is the live owner wallet, and no script in the repo rotates them. **Not in the repo:** a legacy rotation command.
 4. Remove the old key from every place that held it. See the key-rotation runbook.
 
 **Verification**
@@ -190,7 +190,7 @@ These queries return tenant metadata. Do not paste results into public channels.
 
 ## 5. Registry admin key lost or compromised
 
-**Facts from the contract.** `IdentityAttestationRegistry.admin` is `immutable`. No function changes it. Only the admin can call `rotateIssuer` and `quarantineEpoch`. The admin has no power over vaults, mandates or funds. D6 records the single-key design and the accepted risk. The earlier 2-of-3 multisig is kept only as a record in `docs/phase0/05-admin-multisig.md`.
+**Facts from the contract.** `IdentityAttestationRegistry.admin` is `immutable`. No function changes it. Only the admin can call `rotateIssuer` and `quarantineEpoch`. The admin has no power over vaults, mandates or funds. D6 in [`design/decisions.md`](../design/decisions.md) records the single-key design and the accepted risk.
 
 ### 5a. Key lost (no attacker)
 
@@ -219,7 +219,7 @@ These queries return tenant metadata. Do not paste results into public channels.
 3. Register the issuer on the new set (`web/scripts/register-issuer.mjs --set set-2 ...`, dry run first, then `--send`).
 4. Check that `admin()` on the new identity registry equals the new admin address, and record the address in the platform manifest notes (D6).
 5. Add the set to the approved list: put the merged manifest in `GUARDIAN_PLATFORM_JSON` in the public config, then prepare and deploy a release (`scripts/prepare-cloudflare-release.mjs`). A vault must use an approved set, and the old set can stay approved for historical verification.
-6. Migrate each tenant. A vault embeds its passport registry as an immutable, so a tenant cannot move an existing vault to a new set. Each owner creates a new vault through the new factory, uses `recover` on the old vault to move funds, re-enrolls an agent with a claim from the new set, and re-approves payees. This is the same pattern as "Upgrade the testnet vault" in `docs/phase03-release-runbook.md`.
+6. Migrate each tenant. A vault embeds its passport registry as an immutable, so a tenant cannot move an existing vault to a new set. Each owner creates a new vault through the new factory, uses `recover` on the old vault to move funds, re-enrolls an agent with a claim from the new set, and re-approves payees. This is the same pattern as "Replacing a vault" in [`deployment.md`](../deployment.md).
 7. Take the old set out of the onboarding path. Keep it listed only for verification.
 
 **Verification:** each migrated tenant shows a new vault under the new `registry_set` in `GET /api/owner/vaults`, the verifier resolves its decisions, and the old vaults hold zero balance.
@@ -266,7 +266,7 @@ These queries return tenant metadata. Do not paste results into public channels.
 **What an attacker can do**
 
 - Spend the relayer's gas balance.
-- Send transactions from the relayer address and use its nonces. A different call on a nonce that Guardian reserved ends the operation as `replaced`, which blocks the shared lane until an operator reviews it (`docs/cloudflare-staging.md`).
+- Send transactions from the relayer address and use its nonces. A different call on a nonce that Guardian reserved ends the operation as `replaced`, which blocks the shared lane until an operator reviews it ([`deployment.md`](../deployment.md#payment-recovery)).
 - Submit a signed intent they can see. The vault would still apply every check, and only an unexpired intent signed by an active mandate can execute.
 - Not: sign an intent, change a policy or move vault funds.
 
@@ -347,7 +347,7 @@ The stop switch does not pause this cron.
 | `cancelling` | A cancellation is in the pool | Wait. The next cron run settles it. |
 | `replaced` | Another transaction used the nonce | Verify on chain which transaction mined and whether it was Guardian's. Do not clear state or reuse the nonce without that evidence. |
 
-**Recovery:** let the cancellation mine. Do not create a second operation for the same payment until the original nonce is reconciled; retry the original operation to rebroadcast the same signed transaction (`docs/cloudflare-staging.md`).
+**Recovery:** let the cancellation mine. Do not create a second operation for the same payment until the original nonce is reconciled; retry the original operation to rebroadcast the same signed transaction ([`deployment.md`](../deployment.md#payment-recovery)).
 
 **Verification**
 
@@ -374,7 +374,7 @@ The stop switch does not pause this cron.
 
 **Recovery**
 
-1. **Recover** the funds (`recover(recipient, amount)`, owner only, to an address the owner chooses). It works while frozen. `docs/phase03-release-runbook.md` and the Phase 05 record in `docs/cloudflare-staging.md` describe how a recovery was exercised and verified.
+1. **Recover** the funds (`recover(recipient, amount)`, owner only, to an address the owner chooses). It works while frozen. `evidence/arena-acceptance-live.json` records a recovery on the arena vault while it was frozen.
 2. Find the cause:
    - Agent key stolen or misused: replace the agent. Enrollment needs the vault unfrozen, so revoke the old mandate first and enroll a new signer after unfreezing (key-rotation runbook, section "Tenant agent keys").
    - Wrong payee approved by the owner: revoke the payee, then re-approve with the full address check.
@@ -424,11 +424,11 @@ The stop switch does not pause this cron.
 **Impact (from the code and docs)**
 
 - Owner routes, the signer and the relayer verify state on chain. They fail closed with errors.
-- The jobs Worker has no RPC, so invoice proposals keep working. The payment request that follows still needs the RPC (`docs/cloudflare-staging.md`).
+- The jobs Worker has no RPC, so invoice proposals keep working. The payment request that follows still needs the RPC ([`deployment.md`](../deployment.md#payment-recovery)).
 - A broadcast whose response is lost becomes `submission-unknown`. Without `txpool_*` on this RPC, `dropped` cannot be proven, so the row stays `submission-unknown` until chain data is available.
 - Vault discovery and mandate listing read logs and stop. The verifier cannot resolve decisions.
 - Intents expire in at most 600 seconds. During a long outage, in-flight payments will expire and then be cancelled or denied after recovery.
-- The RPC returned HTTP 403 during preflight on 2026-12-14 until the Workers sent a `User-Agent: Mozilla/5.0 GuardianVerifier/1.0` header (`docs/cloudflare-staging.md`). A header change on the provider side can look like an outage.
+- The RPC returned HTTP 403 during preflight on 2026-12-14 until the Workers sent a `User-Agent: Mozilla/5.0 GuardianVerifier/1.0` header ([`deployment.md`](../deployment.md#payment-recovery)). A header change on the provider side can look like an outage.
 
 **Detection signals:** 503 or "RPC" failures on owner routes, relayer error logs, a failed call from section 3 (`eth_blockNumber`), and `Worker RPC chain mismatch` errors if the endpoint returns the wrong chain ID (the Workers require chain 400).
 
@@ -464,7 +464,7 @@ The stop switch does not pause this cron.
    ```
 
    Keep the file offline. It holds tenant data, including private identity evidence. Delete it when the incident closes.
-4. If the scheduled Worker (`guardian-ops`) is running, pause its cron first. It deletes data on a schedule (rules in `docs/phase0/03-tenant-data-model.md`, code in `web/server/retention.mjs`), and you do not want it to run against a half-restored database. Remove the `triggers.crons` entry in `web/cloudflare/retention-wrangler.jsonc` and redeploy, or disable the trigger in the dashboard. Put the cron back when the incident closes.
+4. If the scheduled Worker (`guardian-ops`) is running, pause its cron first. It deletes data on a schedule (rules in [`data-model.md`](../data-model.md), code in `web/server/retention.mjs`), and you do not want it to run against a half-restored database. Remove the `triggers.crons` entry in `web/cloudflare/ops-wrangler.jsonc` and redeploy, or disable the trigger in the dashboard. Put the cron back when the incident closes.
 
 **Recovery: Time Travel**
 
@@ -474,7 +474,7 @@ npx wrangler d1 time-travel info guardian-identity -c web/wrangler.jsonc --times
 npx wrangler d1 time-travel restore guardian-identity -c web/wrangler.jsonc --timestamp=<ISO-8601 time just before the damage>
 ```
 
-`--bookmark=<id>` replaces `--timestamp`. Each restore prints the bookmark of the state it replaced. Save it: it is the undo. `docs/phase2/rollout.md` shows the practice of recording a bookmark before each production change. For the jobs database use `guardian-jobs` with `-c web/cloudflare/payment-jobs-wrangler.jsonc`. Cloudflare limits how far back Time Travel reaches (30 days on the paid plan, 7 on the free plan, as Cloudflare documents it; **confirm for this account**).
+`--bookmark=<id>` replaces `--timestamp`. Each restore prints the bookmark of the state it replaced. Save it: it is the undo. Record a bookmark before each production migration ([`deployment.md`](../deployment.md)). For the jobs database use `guardian-jobs` with `-c web/cloudflare/payment-jobs-wrangler.jsonc`. Cloudflare limits how far back Time Travel reaches (30 days on the paid plan, 7 on the free plan, as Cloudflare documents it; **confirm for this account**).
 
 A restore replaces the whole database and has these consequences:
 
@@ -501,7 +501,7 @@ If D1 as a whole is down at Cloudflare, nothing local fixes it. Wait, keep the s
 
 ## 12. Cloudflare token leak
 
-**Scope.** D1 tokens have only two permission groups, **D1 Read** and **D1 Edit**, and both cover the whole account (D8). Staging and production run in one account (the deviation recorded in D8 and `docs/phase2/rollout.md`). A leaked token therefore reaches both.
+**Scope.** D1 tokens have only two permission groups, **D1 Read** and **D1 Edit**, and both cover the whole account (D8). Staging and production run in one account (the deviation recorded in D8). A leaked token therefore reaches both.
 
 **What each leaked token allows**
 
@@ -541,7 +541,7 @@ If D1 as a whole is down at Cloudflare, nothing local fixes it. Wait, keep the s
 
 ## 13. ME ID lookup cost spike
 
-**Why it matters.** Each lookup can incur a fee (`docs/multi-user-platform-plan.md`). **Not in the repo:** the fee amount and how it is billed.
+**Why it matters.** Each lookup can incur a fee. **Not in the repo:** the fee amount and how it is billed.
 
 **Controls in code**
 
@@ -586,8 +586,8 @@ Many wallets, each below its own limit, is the pattern the per-wallet limit cann
 1. Write down: time of detection, signal, who acted, every command run, the stop switch's start and end, and the evidence kept.
 2. Revoke any short-lived D1 Edit token created for the response, and note the revocation (D8).
 3. Delete incident exports once the review is done.
-4. Add the lesson to the beta's stop criteria or to this runbook through a written change.
-5. If a tenant lost test funds, record the amount and the cause in the beta feedback log (`beta-plan.md`).
+4. Add the lesson to this runbook through a written change.
+5. If a tenant lost test funds, record the amount and the cause in your incident notes.
 
 ## 15. What this runbook could not determine from the repo
 

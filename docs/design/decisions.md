@@ -1,15 +1,13 @@
-# Phase 0 decision records
+# Decision records
 
-Status key: **Decided** means you approved it (recorded in
-`docs/multi-user-platform-plan.md`). All values that were Proposed here were
-approved on 2026-12-15.
+Design decisions for the multi-user platform (D1 to D9), with the measurements behind them. **Decided** means the project owner approved it. Values proposed here were approved on 2026-12-15. They are still the decisions in force unless a note says otherwise.
 
 ## D1. Vault creation: permissionless factory, caller is owner (Decided)
 
 `GuardianVaultFactory.createVault` sets `owner = msg.sender` and takes no
 owner parameter, so nobody can create or announce a vault for someone else.
 
-Measured with a probe factory on Anvil (`docs/phase0/probes/FactoryMeasure.t.sol`):
+Measured with a probe factory on Anvil (a throwaway probe that is no longer in the repository):
 
 | Measure | Value |
 | --- | --- |
@@ -30,8 +28,7 @@ At chain 400's current 7 wei gas price, creating a vault costs about 3.3e-11 MEC
 
 ## D2. Agent signing: user-managed external signers (Decided)
 
-Guardian holds no user agent keys. The existing hosted signer key stays for the
-legacy owner until the migration in `06-first-tenant-migration.md`.
+Guardian holds no user agent keys. The existing hosted signer key stays for the original demo vault, and the signer Worker refuses any other vault. A plan to move the original owner to a factory vault was written but not carried out. The original vault remains in the platform manifest as a legacy entry.
 
 ## D3. One active mandate per vault, enforced by the app (Decided)
 
@@ -96,8 +93,7 @@ The legacy vault keeps its exact `runtimeHash` check.
 
 The new `IdentityAttestationRegistry` takes one dedicated admin key as its
 immutable `admin`. The project owner accepted the risk on 2026-12-16 and dropped
-the multisig. The earlier 2-of-3 Safe design is kept in `05-admin-multisig.md`
-as a record and as the upgrade path.
+the multisig. The earlier 2-of-3 Safe design was dropped. It is in the git history.
 
 Accepted risk: whoever holds this key can rotate the issuer signer and forge
 identity claims, or quarantine an epoch and suspend every tenant mandate
@@ -143,7 +139,7 @@ Content was rephrased for compliance with licensing restrictions.
 
 > **Deviation (2026-12-16):** staging runs in the production account under separate
 > Worker and database names, because no second account exists. See
-> `docs/phase2/rollout.md`. Production and staging tokens are therefore not separated
+> [`../deployment.md`](../deployment.md). Production and staging tokens are therefore not separated
 > by account.
 
 ## D9. Workers observability (Decided)
@@ -158,3 +154,15 @@ Logs and traces are enabled on the app Worker and the seven deployable private W
 The local-only `operator-wrangler.jsonc` is excluded. All seven private Worker configs pass `wrangler deploy --dry-run`. The settings take effect on the next deploy.
 
 Workers must never log secrets, tokens or private evidence. The existing logging prints only phase names and fixed causes.
+
+## D10. Agent authentication: credential plus signature (Decided 2026-12-17)
+
+Every agent payment carries a bearer **agent credential** and the agent key's signatures. The signatures stay the authority. The credential adds identification, scopes (`payments`, `status`, `proposals`), fast revocation and per-credential limits. Rejected: signature only, because there would be no revoke or rotate without an on-chain transaction and no scopes.
+
+## D11. MCP: a local stdio server (Decided 2026-12-17)
+
+The MCP server (`packages/guardian-agent-mcp`) runs on the agent's machine with the agent's key, next to the HTTP API. Rejected: a hosted MCP server, which would have to hold agent keys (against D2) or hand signing to MCP clients that cannot sign typed data.
+
+## D12. Old agent routes need a credential too (Decided 2026-12-17)
+
+`/api/agent/payment-requests` and `/api/agent/payment-signatures` are aliases of the v1 routes and require a credential, so a revoked credential cannot fall back to them. Rejected: keeping them open beside v1.

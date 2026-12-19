@@ -1,7 +1,7 @@
 # guardian-agent-mcp
 
 A local MCP server and JavaScript client for agents that pay approved suppliers from a
-[Guardian](https://github.com/Abbas-Dev-786/ME-guardian/blob/main/docs/phase5/agent-api.md)
+[Guardian](https://github.com/Abbas-Dev-786/ME-guardian/blob/main/docs/agent-api.md)
 vault on the Meta Earth Hub testnet (chain 400, test MEC only).
 
 The server runs on your machine. Your agent key stays there: the server signs locally

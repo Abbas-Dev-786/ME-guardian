@@ -1,4 +1,6 @@
-# Phase 0 tenant data model
+# Data model
+
+How data is keyed per vault, which database holds it, and how long it is kept. The tables below were designed first and then built. The SQL shown is the design; the files in `web/migrations/` are the source of truth (`0013` to `0017` and `0019` to `0023` are the tenant, limits, platform control, alert and credential migrations).
 
 ## Tenant key
 
@@ -14,13 +16,9 @@ A tenant resource belongs to a **vault**, identified by `(chain_id, vault_addres
 
 Rule for every route and Worker: resolve `(chain_id, vault_address)` from
 trusted server state, never from the request body. Then confirm on chain that
-`owner()` equals the session wallet before any owner-only write. This check
-already exists for the single vault in `job-route-auth.mjs` and the owner
-routes; Phase 2 makes it per request.
+`owner()` equals the session wallet before any owner-only write. The check lives in `web/server/vaults/access.mjs` (`authorizeVaultAccess`) and runs on every owner route.
 
-## New tables (additive migrations, identity database)
-
-These are planned migrations. None exists yet; they are written in Phase 2.
+## Tenant tables (additive migrations, identity database)
 
 **`0013_tenant_vaults.sql`** holds vaults discovered from factory events, plus
 the legacy entry.
@@ -78,8 +76,8 @@ CREATE INDEX payment_operations_vault
 ```
 
 The columns are nullable, so the migration stays additive and old code keeps
-working, which is what the rollback rule needs. The legacy rows are backfilled
-once from the legacy manifest (see `06`). After that, new code writes all
+working, which is what the rollback rule needs. The legacy rows were backfilled
+once with the original vault. After that, new code writes all
 three columns on insert and refuses rows where they are missing.
 
 `(operation_id, owner_address)` stays the primary key. Operation IDs are
@@ -136,10 +134,12 @@ must join through the challenge.
 | `owner_challenges` | Low | Delete 1 day after `expires_at` |
 | `owner_sessions` | Bearer-token hash | Delete 7 days after `expires_at` |
 | `identity_requests` and `identity_lookup_budget` | Low | Delete windows older than 1 hour |
-| `identity_observations.private_evidence` | Private ME ID data | Keep while any mandate enrolled with that evidence digest is unexpired, plus 30 days; then delete the private column and keep the digest |
+| `identity_observations.private_evidence` | Private ME ID data | Private part cleared 61 days after the check; the digest is kept (`web/server/retention.mjs`) |
 | `vendor_registration_proofs` signatures | Supplier signatures | Keep while the payee version is active, plus 90 days |
 | `payment_jobs.proposal_json` | Business data; no invoice text (only `input_hash` is stored) | Delete 90 days after the job reaches a final state |
+| `agent_credentials` | Token hash, scopes | Deleted 90 days after revocation or expiry |
+| `agent_proposals` links | Agent-to-job link | Deleted 120 days after creation |
 | `payment_operations` and transactions | Audit trail of on-chain actions | Keep; they reference public chain data |
 
-Deletion runs as a scheduled Worker. Each rule is a single guarded `DELETE`
+Deletion runs from the `guardian-ops` scheduled Worker (daily, 03:00 to 03:05 UTC). Each rule is a single guarded `DELETE`
 with a time bound, so it is safe to retry.

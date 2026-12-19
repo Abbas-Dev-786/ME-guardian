@@ -1,12 +1,12 @@
 # Connecting an agent to Guardian
 
-Your agent keeps its own signing key. Guardian never holds it and cannot sign for it.
+Your agent keeps its own signing key. Guardian never holds it and cannot sign for it. This page covers the older two-step routes with the helper in this repository. New integrations should use the versioned API in [`agent-api.md`](agent-api.md) or the MCP server in [`packages/guardian-agent-mcp`](../packages/guardian-agent-mcp/README.md).
 Guardian checks the agent's signatures, prepares payments against your vault's rules, and
 relays them. Your vault's limits and approved suppliers decide whether a payment runs.
 
 ## Before the agent can pay
 
-The vault owner does these once, on the owner page:
+The vault owner does these once, in the owner console (see the [owner guide](owner-guide.md)):
 
 1. Create a vault and set its per-payment and daily limits.
 2. Approve the supplier (payee ID and payout address).
@@ -104,6 +104,6 @@ before it signs.
 
 ## If the agent key is lost or exposed
 
-Ask the owner to revoke the agent on the owner page (**Agent mandates → Revoke**), then
+Ask the owner to revoke the agent on the owner page (**Agent** tab, then Revoke), then
 enroll a new key. Revoking stops every unsent intent from that key; funds stay in the vault.
 If a payment you do not recognise happened, the owner should also freeze the vault.

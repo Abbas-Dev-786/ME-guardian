@@ -19,3 +19,9 @@ web/cloudflare/.open-next/
 # solidity-auditor skill scan output and temporary bundles
 .solidity-auditor/
 .audit-*/
+
+# Local AI-assistant skill folders (tooling, not part of the product)
+.kiro/skills/
+.agents/
+.claude/
+skills-lock.json

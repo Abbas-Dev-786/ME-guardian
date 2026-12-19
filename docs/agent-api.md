@@ -2,7 +2,7 @@
 
 This is everything an agent needs to pay approved suppliers from a Guardian vault. The
 machine-readable form is [`openapi.yaml`](openapi.yaml). If you use an AI assistant that
-speaks MCP, the [Guardian MCP server](../../packages/guardian-agent-mcp/README.md) does all
+speaks MCP, the [Guardian MCP server](../packages/guardian-agent-mcp/README.md) does all
 of this for you.
 
 Guardian runs on the Meta Earth Hub testnet (chain ID 400) with test MEC only.
@@ -267,9 +267,8 @@ suggests a payment. To pay, the agent still makes the two signed calls above.
   new routes can be added to v1. Removing or changing a field, or changing what a field
   means, needs `/api/v2`.
 - Both versions would run side by side for at least 90 days, announced in the
-  deployment's changelog (`docs/phase5/README.md`).
-- The unversioned `/api/agent/payment-requests` and `/api/agent/payment-signatures` from
-  Phase 4 are aliases of the v1 routes and need a credential too.
+  release history in [`deployment.md`](deployment.md#release-history).
+- The unversioned `/api/agent/payment-requests` and `/api/agent/payment-signatures` are aliases of the v1 routes and need a credential too.
 
 ## If something is exposed
 

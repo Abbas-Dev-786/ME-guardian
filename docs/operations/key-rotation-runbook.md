@@ -1,8 +1,8 @@
-# Phase 4 key and secret rotation runbook
+# Key and secret rotation runbook
 
 Scope: every key and secret in the multi-user release on chain 400. The runbook names where each one lives, how to replace it, in what order, and how to check the result. It is explicit about the two keys that cannot be rotated.
 
-Sources: `docs/phase0/01-decisions.md` (D2, D4, D6, D8, D9), `docs/phase0/04-threat-model.md`, `docs/phase2/rollout.md`, `docs/phase3/README.md`, `docs/cloudflare-staging.md`, `docs/phase03-release-runbook.md`, and the code named in each section. **Recommendation** marks advice that no decision record or code requires. **Not in the repo** marks something the repository does not settle.
+Sources: [`design/decisions.md`](../design/decisions.md) (D2, D4, D6, D8, D9), [`threat-model.md`](../threat-model.md), [`deployment.md`](../deployment.md), and the code named in each section. **Recommendation** marks advice that no decision record or code requires. **Not in the repo** marks something the repository does not settle.
 
 Incident procedures that call for a rotation are in [`incident-runbook.md`](incident-runbook.md). That runbook also describes the platform stop switch used below.
 
@@ -23,9 +23,9 @@ Incident procedures that call for a rotation are in [`incident-runbook.md`](inci
 | 11 | Arena secrets | App and arena Workers | See section 14 | Yes | 14 |
 | 12 | Local role tokens | `.guardian/*.env` on the operator machine | `GUARDIAN_D1_*_TOKEN`, `GUARDIAN_*_AUTH_TOKEN` | Yes | 15 |
 
-The web app holds no issuer key in a release where `GUARDIAN_PLATFORM_JSON` is set and `docs/phase2/rollout.md` step 4 is done. Until step 4 is done on production, the production app still holds `GUARDIAN_ISSUER_PRIVATE_KEY` as well, and a rotation must replace it there too. Staging already holds it only on the identity Worker.
+The web app holds no issuer key in a release where `GUARDIAN_PLATFORM_JSON` is set. The key was moved off the production app on 2026-12-17 and lives only on the identity Worker.
 
-The scheduled Worker `guardian-ops` (`web/cloudflare/ops-wrangler.jsonc`; retention runs in the daily 03:00–03:05 UTC window of its 5-minute cron) binds `guardian-identity` and has one public variable, `EVM_RPC_URL`. Its config names no secret, so it has no row here. If a secret is added later, add a row.
+The scheduled Worker `guardian-ops` (`web/cloudflare/ops-wrangler.jsonc`; retention runs in the daily 03:00–03:05 UTC window of its 5-minute cron) binds `guardian-identity` and has one public variable, `EVM_RPC_URL`. Its config names no secret. It holds `GUARDIAN_RELAYER_SERVICE_TOKEN` and `GUARDIAN_JOBS_SERVICE_TOKEN` (the same values as the app, see section 10) and optionally `GUARDIAN_ALERT_WEBHOOK_URL`.
 
 ### Where each Worker is configured
 
@@ -41,7 +41,7 @@ For staging, the renamed configs exist only in the temporary stage directory tha
 
 ## 2. Rules for every rotation
 
-1. **Never put a secret in a Wrangler `vars` block, a build file, a document, a ticket, or a shell history line.** Cloudflare secrets only (`docs/cloudflare-staging.md`).
+1. **Never put a secret in a Wrangler `vars` block, a build file, a document, a ticket, or a shell history line.** Cloudflare secrets only ([`deployment.md`](../deployment.md#secrets)).
 2. **Generate on the operator machine, use once, and clear.** Use `$env:` variables for the shortest time possible and remove them (`Remove-Item Env:NAME`).
 3. **Write down what changed**, with time, who did it, and the verification result. Do not write values.
 4. **Use the stop switch when payments depend on the key.** Set and clear it as in `incident-runbook.md`, section 2.
@@ -83,7 +83,7 @@ npx wrangler secret put <NAME> -c <config>   # paste at the prompt
 Set-Clipboard -Value " "                  # clear the clipboard
 ```
 
-`docs/phase2/rollout.md` records that the staging provisioning script sends values to Wrangler over stdin. That route also works, but a service token with a trailing line break fails the exact-match check. After any `secret put` of a token, confirm with a real call (see each section's Verify step), not just `secret list`.
+Sending values to Wrangler over stdin also works, but a service token with a trailing line break fails the exact-match check. After any `secret put` of a token, confirm with a real call (see each section's Verify step), not just `secret list`.
 
 When finished:
 
@@ -133,7 +133,7 @@ Use this order after a Cloudflare token leak or any event that exposes every Wor
 - **Recommendation:** keep at least one encrypted offline backup in a second place. D6 says nothing about backups, and a lost key costs a full migration.
 - **Recommendation:** before every registry set is approved, check that `admin()` on chain equals the recorded admin address (D6 requires this check).
 
-`docs/phase0/05-admin-multisig.md` holds the dropped 2-of-3 Safe design, which would have allowed the signers to change. It is a record only, not the current design.
+A 2-of-3 Safe design was considered and dropped (D6 in [`design/decisions.md`](../design/decisions.md)). The current design is one admin key.
 
 ## 5. Issuer key
 
@@ -145,7 +145,7 @@ Use this order after a Cloudflare token leak or any event that exposes every Wor
 - Existing mandates keep working. Each mandate stores the epoch it was enrolled under, and the vault checks only that epoch's quarantine flag.
 - You do not need `quarantineEpoch` for a planned rotation. Use it only after a compromise (`incident-runbook.md`, section 4). A quarantine is global for that epoch and cannot be undone.
 
-**Constraint: every registry set that uses this issuer ID needs its own `rotateIssuer`.** `docs/phase2/rollout.md` records that one issuer key serves registry set-1 and the legacy registries. The identity Worker signs against whichever registry the tenant's vault uses, so a set you do not rotate will refuse claims.
+**Constraint: every registry set that uses this issuer ID needs its own `rotateIssuer`.** One issuer key serves registry set-1 and the legacy registries. The identity Worker signs against whichever registry the tenant's vault uses, so a set you do not rotate will refuse claims.
 
 - `web/scripts/register-issuer.mjs` rotates sets listed in the platform manifest, with the admin key.
 - The legacy registries are administered by the live owner wallet. **Not in the repo:** a script for that. Rotate them from that wallet by a direct `rotateIssuer` call and record the transaction.
@@ -226,11 +226,11 @@ Use this order after a Cloudflare token leak or any event that exposes every Wor
 - `npx wrangler secret list -c web/cloudflare/payment-relayer-wrangler.jsonc` shows the name.
 - On the legacy vault, run one test-amount payment. The operation reaches `confirmed-executed` and its `relayer_address` equals the new address.
 - On production, the cron still runs (relayer logs show no `Stuck relay check failed`).
-- Staging has its own relayer key (`0x6Fe03ad3Bc367c44B67514E137054798b1161a91` per `docs/phase2/rollout.md`) and does not run payments today. Rotating it needs no stop switch.
+- Staging has its own relayer key (`0x6Fe03ad3Bc367c44B67514E137054798b1161a91`). Rotating it needs no stop switch.
 
 ## 7. Hosted legacy agent key
 
-**Where:** `GUARDIAN_AGENT_PRIVATE_KEY` on the signer Worker. It signs for the legacy vault only. The Worker refuses any other vault ("The hosted signer serves only the legacy vault", `web/server/payments/cloudflare-signer.mjs`), so tenants are not affected by this key. D2 keeps it until the first-tenant migration in `docs/phase0/06-first-tenant-migration.md`.
+**Where:** `GUARDIAN_AGENT_PRIVATE_KEY` on the signer Worker. It signs for the legacy vault only. The Worker refuses any other vault ("The hosted signer serves only the legacy vault", `web/server/payments/cloudflare-signer.mjs`), so tenants are not affected by this key. The original demo vault still uses it.
 
 **Why a mandate change is part of it.** The signer signs only when its key's address equals the on-chain mandate signer for the selected agent. A new key without a new mandate cannot sign, and a new mandate without the new key has no signer. The owner wallet enrolls the new mandate. `enroll` with `replacesAgentId` revokes the old mandate in the same transaction. Enrollment needs the vault to be unfrozen (`AgentPassportRegistry.enroll` rejects a frozen vault).
 
@@ -246,7 +246,7 @@ Use this order after a Cloudflare token leak or any event that exposes every Wor
 
    The signer now cannot sign until the mandate matches.
 4. In the owner console, signed in as the legacy owner, enroll the new signer address as a replacement for the active agent, then activate it. This uses `/api/owner/claims`, `/api/owner/enrollments` and `/api/owner/enrollments/activate`. The claim comes from the identity Worker.
-5. Keep the public config in line. `GUARDIAN_AGENT_SIGNER_ADDRESS` and `GUARDIAN_AGENT_ID` are public config values that the release script copies (`scripts/prepare-cloudflare-release.mjs`). The signer reads the selected agent from `guardian_owner_settings` first and falls back to `GUARDIAN_AGENT_ID`. `docs/phase3/README.md` records an earlier drift of exactly this value (the config said 2, agent 3 was active). Update them and redeploy on the next release.
+5. Keep the public config in line. `GUARDIAN_AGENT_SIGNER_ADDRESS` and `GUARDIAN_AGENT_ID` are public config values that the release script copies (`scripts/prepare-cloudflare-release.mjs`). The signer reads the selected agent from `guardian_owner_settings` first and falls back to `GUARDIAN_AGENT_ID`. These two have drifted once before (the config said agent 2 while agent 3 was active). Update them and redeploy on the next release.
 6. Destroy the old key.
 
 **Compromised key.** Freeze the vault first (owner wallet), then revoke the mandate (revoke works while frozen), then put the new key, unfreeze, and enroll the new mandate. Steps 3 to 5 as above. See `incident-runbook.md`, section 8.
@@ -276,7 +276,7 @@ Guardian holds no tenant agent key (D2). The key is the tenant's. A tenant rotat
 
 Order matters: enrollment is rejected while frozen, and a replacement transaction can be front-run by a payment signed with the stolen key. Freezing first stops that.
 
-**Expiry as rotation.** Every mandate has an expiry (`mandateExpiry`). **Recommendation:** ask beta participants to enroll with short expiries so the key is replaced on a schedule.
+**Expiry as rotation.** Every mandate has an expiry (`mandateExpiry`). **Recommendation:** ask users to enroll with short expiries so the key is replaced on a schedule.
 
 **Verify:** `GET /api/verify/vaults/{vault}/mandates` shows exactly one active mandate with the new signer, and the old one revoked. A test intent from the old key is denied.
 
@@ -298,7 +298,7 @@ Order matters: enrollment is rejected while frozen, and a replacement transactio
 2. From the old wallet, `recover` the funds to the new wallet. This works while the old vault is frozen.
 3. Re-enroll an agent on the new vault, set caps, re-approve payees, fund it.
 
-For the legacy vault, the same pattern is the "Upgrade the testnet vault" procedure in `docs/phase03-release-runbook.md`. The platform's vault list is built from `VaultCreated` events, so the new vault appears under the new wallet on its own.
+For the legacy vault, the same pattern applies ("Replacing a vault" in [`deployment.md`](../deployment.md)). The platform's vault list is built from `VaultCreated` events, so the new vault appears under the new wallet on its own.
 
 ## 10. Service tokens
 
@@ -311,7 +311,7 @@ Each private Worker accepts calls only from a caller that sends `Authorization: 
 | App to relayer | `GUARDIAN_RELAYER_SERVICE_TOKEN` on `guardian-payment-relayer` | `GUARDIAN_RELAYER_SERVICE_TOKEN` |
 | App to jobs | `GUARDIAN_JOBS_SERVICE_TOKEN` on `guardian-payment-jobs` | `GUARDIAN_JOBS_SERVICE_TOKEN` |
 
-The app is `guardian-verifier` (`web/wrangler.jsonc`). The arena uses its own pairs (section 14). Each pair needs its own independent value. Do not reuse one token for two pairs.
+The app is `guardian-verifier` (`web/wrangler.jsonc`). `guardian-ops` also holds the relayer and jobs tokens (see [`alerting.md`](alerting.md)); update it with the same values when you rotate those pairs, using `web/cloudflare/ops-wrangler.jsonc`. The arena uses its own pairs (section 14). Each pair needs its own independent value. Do not reuse one token for two pairs.
 
 **Downtime.** The two sides cannot change at the same instant, so there is a short window between the two `secret put` commands in which the app gets 401 from that Worker. Keep it to seconds by preparing both commands first.
 
@@ -347,9 +347,9 @@ The app is `guardian-verifier` (`web/wrangler.jsonc`). The arena uses its own pa
 
 ## 11. Groq key
 
-**Where:** `GROQ_API_KEY` on the jobs Worker only (`docs/cloudflare-staging.md`, Hosted model jobs; `web/cloudflare/payment-jobs-worker.mjs`). Staging's jobs Worker has no Groq key.
+**Where:** `GROQ_API_KEY` on the jobs Worker only (`web/cloudflare/payment-jobs-worker.mjs`). Staging's jobs Worker has no Groq key.
 
-Invoice text goes to Groq. The jobs store keeps only `input_hash`, not the text (`docs/phase0/03-tenant-data-model.md`).
+Invoice text goes to Groq. The jobs store keeps only `input_hash`, not the text ([`data-model.md`](../data-model.md)).
 
 **Steps**
 
@@ -364,7 +364,7 @@ No stop switch is needed. A failed proposal costs only a retry, and the payment 
 
 ## 12. Cloudflare API and D1 tokens
 
-**Where:** the operator's environment (`CLOUDFLARE_API_TOKEN`, or a Wrangler login). Never in the repository (decision 8 in the plan). D1 has two permission groups, **D1 Read** and **D1 Edit**, and both cover the whole account (D8). Staging and production share one account today (deviation in D8 and `docs/phase2/rollout.md`), so a token for one is a token for both.
+**Where:** the operator's environment (`CLOUDFLARE_API_TOKEN`, or a Wrangler login). Never in the repository. D1 has two permission groups, **D1 Read** and **D1 Edit**, and both cover the whole account (D8). Staging and production share one account today (deviation in D8), so a token for one is a token for both.
 
 **Steps**
 
@@ -387,7 +387,7 @@ No stop switch is needed. A failed proposal costs only a retry, and the payment 
 
 **Where:** `TURNSTILE_SECRET` on the app (`web/server/arena/cloudflare.mjs`). Only the arena sign-up path uses it. The tenant owner console does not. The public site key `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `GUARDIAN_ARENA_TURNSTILE_HOSTNAMES` are public variables in `web/wrangler.jsonc`.
 
-**Naming mismatch.** `docs/cloudflare-staging.md` calls the secret `TURNSTILE_SECRET`, but the code reads `TURNSTILE_SECRET`. Run `npx wrangler secret list -c web/wrangler.jsonc` and rotate whichever name exists. If both exist, the code uses `TURNSTILE_SECRET`.
+**Naming.** Older deployment notes called this secret `GUARDIAN_ARENA_TURNSTILE_SECRET`. The code reads `TURNSTILE_SECRET` (`web/server/arena/cloudflare.mjs`). Run `npx wrangler secret list -c web/wrangler.jsonc` and rotate whichever name exists. Only `TURNSTILE_SECRET` is read.
 
 **Steps**
 
@@ -399,7 +399,7 @@ Rotating the secret does not change the site key, so no rebuild is needed.
 
 ## 14. Arena secrets (separate deployment)
 
-The Phase 05 arena stays isolated from tenant deployments (T14). Its secrets rotate independently, and none may be shared with an owner or tenant path.
+The arena stays isolated from tenant deployments (T14). Its secrets rotate independently, and none may be shared with an owner or tenant path.
 
 | Secret | Where | Notes |
 | --- | --- | --- |
@@ -408,7 +408,8 @@ The Phase 05 arena stays isolated from tenant deployments (T14). Its secrets rot
 | `GUARDIAN_ARENA_RELAYER_SERVICE_TOKEN` | App | The arena relayer Worker stores the matching value as `GUARDIAN_RELAYER_SERVICE_TOKEN` |
 | `GUARDIAN_AGENT_PRIVATE_KEY` | `guardian-arena-payment-signer` | Arena-only key. Not the owner payment key. |
 | `GUARDIAN_RELAYER_PRIVATE_KEY` | `guardian-arena-payment-relayer` | Arena-only key |
-| `GUARDIAN_ARENA_ISSUER_PRIVATE_KEY` | App (per `web/server/arena`) | Rotating needs an `rotateIssuer` on the arena's identity registry by its admin |
+| `GUARDIAN_ARENA_ISSUER_PRIVATE_KEY` | `guardian-arena-identity` (not the app) | Rotating needs a `rotateIssuer` on the arena's identity registry by its admin |
+| `GUARDIAN_ARENA_IDENTITY_SERVICE_TOKEN` | App and `guardian-arena-identity` | Pair, as in section 10 |
 | `GUARDIAN_ARENA_OPERATOR_TOKEN` | App | Authenticates the arena operator endpoints |
 | `GUARDIAN_ARENA_OWNER_RELEASE_TOKEN` | App | Owner approval for live release |
 | `GUARDIAN_ARENA_IP_HASH_SALT` | App | Rotating it resets per-IP quotas, because stored hashes no longer match |
@@ -417,7 +418,7 @@ Arena Worker configs are `web/cloudflare/arena-payment-signer-wrangler.jsonc`, `
 
 ## 15. Local role tokens (operator machine)
 
-These cover local runs, not the hosted deployment (`docs/phase03-release-runbook.md`). They matter if an operator machine is exposed.
+These cover local runs, not the hosted deployment ([`development.md`](../development.md)). They matter if an operator machine is exposed.
 
 | Value | File | Notes |
 | --- | --- | --- |
@@ -433,7 +434,7 @@ Each role rotates on its own: change the value in both files, then restart that 
 2. Confirm no secret appears in the repository, the change log or the shell history (`Get-History | Select-String <fragment>` is a quick check; clear the session history if needed).
 3. Record: what, when, who, the verification result, and the new public address where one exists.
 4. Update the public config when an address or an ID changed (relayer address, agent signer address, agent ID), and keep `evidence/` records consistent with it.
-5. Add the new address to the beta's key table so reviewers can match it with on-chain data.
+5. Add the new address to your key table so reviewers can match it with on-chain data.
 
 ## 17. What this runbook could not determine from the repo
 

@@ -28,7 +28,7 @@ import { callJobsBinding } from "../payments/jobs-binding.mjs"
 import { proposalInputProblem } from "../payments/proposal-input.mjs"
 import { CredentialError, authenticateAgent } from "./credentials.mjs"
 
-// Guardian agent API, version 1 (docs/phase5/agent-api.md, openapi.yaml).
+// Guardian agent API, version 1 (docs/agent-api.md, openapi.yaml).
 // Every route needs an agent credential with the route's scope, and the
 // credential's agent must still be the vault's selected and only active
 // mandate on chain. Payments also need the agent key's own signatures. The

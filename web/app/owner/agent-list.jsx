@@ -240,7 +240,7 @@ export function AgentList({ wallet, address }) {
               Your vault&apos;s limits and approved suppliers decide whether a
               payment runs. If the agent key or a credential is lost or exposed,
               revoke it here; your funds stay in the vault. Full instructions:{" "}
-              <code>docs/phase5/agent-api.md</code>.
+              <code>docs/agent-api.md</code>.
             </p>
           </details>
         )}

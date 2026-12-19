@@ -1,6 +1,6 @@
 # Dependency audit
 
-`npm audit --omit=dev` reports 20 advisories (5 low, 4 moderate, 11 high), checked on 2026-12-17. None is critical. This note records where they come from, whether Guardian can reach them, and what CI enforces.
+`npm audit --omit=dev` reports 20 advisories (5 low, 4 moderate, 11 high), checked on 2026-12-17 and again on 2026-12-19 with the same counts. None is critical, and `npm audit --omit=dev --audit-level=critical` exits 0. This note records where they come from, whether Guardian can reach them, and what CI enforces.
 
 ## Source of the high advisories
 
@@ -29,4 +29,4 @@ Forcing patched `axios` (1.22.0) and `protobufjs` (7.6.6) with npm `overrides` d
 
 ## What CI enforces
 
-CI runs `npm audit --omit=dev --audit-level=critical`, so a new critical advisory in any production dependency fails the build. The high advisories above are accepted because of the reachability analysis in this file. Revisit this note when the SDK is upgraded or when Guardian starts using any SDK write or signing method.
+CI runs `npm audit --omit=dev --audit-level=critical`, so a new critical advisory in any production dependency fails the build. The high advisories above are accepted because of the reachability analysis in this file. See also [`security.md`](security.md). Revisit this note when the SDK is upgraded or when Guardian starts using any SDK write or signing method.

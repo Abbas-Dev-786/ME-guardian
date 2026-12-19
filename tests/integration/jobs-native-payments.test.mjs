@@ -1150,10 +1150,7 @@ test(
           },
           signaturePersisted: Boolean(operation.signature),
         },
-        artifactRefs: [
-          "tests/integration/jobs-native-payments.test.mjs",
-          "evidence/phases/04.json",
-        ],
+        artifactRefs: ["tests/integration/jobs-native-payments.test.mjs"],
         liveMeTransactionsSubmitted: [],
       };
       // Committed evidence is rewritten only when asked for, so ordinary test

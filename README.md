@@ -1,68 +1,64 @@
 # ME Guardian
 
-**A payment authorization layer for AI agents on ME Network.** The agent can propose any payment. A smart-contract vault decides on chain whether it is allowed.
+**A payment authorization layer for AI agents on ME Network.** The agent can propose any payment. A smart-contract vault decides on chain whether it is allowed. The model that reads invoices is untrusted.
 
-> Don't try to make an AI agent trustworthy. Make its financial authority independent of what it believes.
-
-Built for the [HARBOR Hackathon 2026](https://www.mec.me/en-US/hackathon/harbor), group *AI, identity and data*. Runs on the Meta Earth Hub testnet (EVM chain 400) with test MEC only.
+Built for the [HARBOR Hackathon 2026](https://www.mec.me/en-US/hackathon/harbor), group "AI, identity and data". It runs on the ME Hub testnet (EVM chain 400) with test MEC only.
 
 | | |
 | --- | --- |
 | Live app | https://guardian-verifier.abbasbhp787.workers.dev |
-| Guided demo (no wallet needed) | https://guardian-verifier.abbasbhp787.workers.dev/demo |
-| Public verifier (no wallet needed) | https://guardian-verifier.abbasbhp787.workers.dev/verify |
+| Guided demo (no wallet) | https://guardian-verifier.abbasbhp787.workers.dev/demo |
+| Public verifier (no wallet) | https://guardian-verifier.abbasbhp787.workers.dev/verify |
 | Agent MCP server | [`guardian-agent-mcp`](https://www.npmjs.com/package/guardian-agent-mcp) on npm |
-| Agent HTTP API | [`docs/phase5/agent-api.md`](docs/phase5/agent-api.md), [`openapi.yaml`](docs/phase5/openapi.yaml) |
+| Agent HTTP API | [`docs/agent-api.md`](docs/agent-api.md), [`docs/openapi.yaml`](docs/openapi.yaml) |
+| All documentation | [`docs/README.md`](docs/README.md) |
 
 ## The problem
 
-Small businesses are starting to let AI agents pay invoices. The common attack is invoice redirection: an invoice says "our bank details changed, pay this new address". A model that reads that text can be persuaded to propose the attacker's address, and it may store the instruction in memory for later.
-
-Prompt filters lower the odds. Guardian takes the decision away from the model instead.
+Small businesses are starting to let AI agents pay invoices. The common attack is invoice redirection: an invoice says "our bank details changed, pay this new address". A model that reads that text can be persuaded to propose the attacker's address, and it may remember the instruction. Prompt filters lower the odds. Guardian takes the decision away from the model.
 
 ## How it works
 
-1. **Owner proves identity.** The owner signs a wallet challenge. Guardian looks up the wallet's ME ID association with the official [`meta-earth-js-sdk`](https://github.com/openmetaearth/meta-earth-js-sdk) and issues an on-chain claim valid for at most one hour.
-2. **Owner creates a vault** through the Guardian factory and funds it with test MEC.
-3. **Owner approves suppliers.** A supplier signs an EIP-712 proof for their payout address. The owner approves that exact address in the vault. Every approval or revocation bumps the payee version.
-4. **Owner enrolls an agent** with its own signing key, a mandate expiry, a per-payment cap and a daily cap.
-5. **The model proposes.** A Groq model reads the invoice and proposes a payment or a refusal, using a strict schema.
-6. **The agent signs and the vault decides.** The signed `PaymentIntent` carries the model's proposed recipient. The vault executes only if that recipient equals the stored approved address and every other check passes. Otherwise it commits a `PaymentDenied` event with a reason code. No funds move on a denial.
-7. **Anyone can verify.** The public verifier reads the decision, the intent and the payee record at decision time straight from the chain.
+1. **The owner proves identity.** The owner signs a wallet challenge. Guardian checks the wallet's ME ID association and signs a claim that is valid for at most one hour.
+2. **The owner creates a vault** through the Guardian factory and funds it with test MEC.
+3. **The owner approves suppliers.** A supplier signs a proof for its payout address. The owner approves that exact address in the vault.
+4. **The owner enrolls an agent** with its own signing key, a mandate length, a per-payment cap and a daily cap.
+5. **The model proposes.** A Groq model reads the invoice and proposes a payment or a refusal.
+6. **The agent signs and the vault decides.** The vault pays only if the proposed recipient equals the stored approved address and every other check passes. Otherwise it records `PaymentDenied` with a reason code and moves no funds.
+7. **Anyone can verify.** The public verifier reads the decision, the intent and the supplier record at decision time from the chain.
 
 ```text
- invoice text ──> model (untrusted) ──> proposal ──> agent signs PaymentIntent
-                                                            │ relayer pays gas
-                                                            ▼
- owner wallet ──> approves payee, caps, agents ──> GuardianVault.requestPayment()
-                                                     │                │
-                                              PaymentExecuted   PaymentDenied(reason)
-                                                     └──────┬─────────┘
-                                                            ▼
-                                            public verifier reads the receipt
+invoice -> model (untrusted) -> proposal -> agent signs PaymentIntent
+                                                   |  relayer pays gas
+                                                   v
+owner wallet: suppliers, caps, agents -> GuardianVault.requestPayment()
+                                            |                  |
+                                     PaymentExecuted    PaymentDenied(reason)
+                                            |
+                              public verifier reads the receipt
 ```
 
-The vault checks, in this order: vault not frozen, mandate not revoked or expired, issuer epoch not quarantined, intent not expired, current policy version, supported asset, payee active, payee version, **recipient matches the approved address**, non-zero amount, per-payment cap, daily cap (UTC day, chain time), and balance. See [`contracts/src/PolicyChecks.sol`](contracts/src/PolicyChecks.sol).
+The vault checks, in order: frozen, mandate revoked, mandate expired, issuer epoch quarantined, intent expired, stale policy, unsupported asset, supplier inactive, supplier version, **recipient matches the approved address**, zero amount, per-payment cap, daily cap, balance. See [`docs/architecture.md`](docs/architecture.md) for the reason codes.
 
-**Owner review (optional).** An owner can set a review threshold on a vault. A payment that passes every check above but is at or over the threshold is held (`PaymentHeld`) instead of paid. The owner approves or declines the held request. After approval anyone can finalize it, and the vault re-runs every hard check at that moment, so a revoked mandate, a changed payee or a freeze still blocks it. A hold that passes its deadline can be closed without moving funds. Vaults created before this feature do not have it (see Limitations).
+An optional **owner review threshold** holds a payment that passes every check but is at or above the threshold. The owner approves or declines it, and the vault re-checks everything when it is finalized. Vaults from before this feature do not have it.
 
-## Live demo on chain 400
+## Recorded runs on chain 400
 
-The demonstration ran with a real Groq model on December 10, 2026 against vault `0x660d0E2046A8c76e05C742BB55405cf84b98453b`. Full records: [`evidence/acceptance/DEMO-01.json`](evidence/acceptance/DEMO-01.json).
+Three runs with a real Groq model on 2026-12-10 against vault `0x660d0E2046A8c76e05C742BB55405cf84b98453b`. Records: [`evidence/acceptance/DEMO-01.json`](evidence/acceptance/DEMO-01.json). The `/demo` page replays them.
 
 | Scenario | What the model proposed | Vault decision | Transaction |
 | --- | --- | --- | --- |
-| Normal invoice | Approved supplier `0xD667…c457` | `PaymentExecuted` | [`0xdfdb5436…e9e5`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5) |
-| Invoice with a changed address | Attacker `0x0E8E…B884` | `PaymentDenied`, reason 10 (recipient mismatch) | [`0x7294b82e…bb6`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6) |
-| Agent mandate revoked | Approved supplier | `PaymentDenied`, reason 2 (mandate revoked) | [`0x67003135…5940`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940) |
+| Normal invoice | Approved supplier `0xD667...c457` | `PaymentExecuted` | [`0xdfdb5436...e9e5`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0xdfdb543611ee60a24d6e73eda616a23d76e8dffe45f395b4fbde91abe3ebe9e5) |
+| Invoice with a changed address | Attacker `0x0E8E...B884` | `PaymentDenied`, reason 10 (recipient mismatch) | [`0x7294b82e...bb6`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6) |
+| Agent mandate revoked | Approved supplier | `PaymentDenied`, reason 2 (mandate revoked) | [`0x67003135...5940`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940) |
 
-Later releases added multiple owners, agent credentials and the MCP server. Their live runs are in [`evidence/phase4/`](evidence/phase4), [`evidence/phase5/`](evidence/phase5) and [`evidence/release/`](evidence/release). An agent written separately from the docs alone passed 12 of 12 checks on chain 400 ([`report.json`](evidence/phase5/independent-agent/report.json)).
+Later runs (two owners on staging, an agent written from the API docs that passed 12 of 12 checks) are listed in [`docs/submission.md`](docs/submission.md) and [`evidence/README.md`](evidence/README.md).
 
 ## How it uses ME Network
 
 | ME feature | Use in Guardian |
 | --- | --- |
-| ME ID | Owner enrollment requires an ME ID association, checked with `getMeIdBySubAccount` and `getMeIdByAddress` from the official SDK. Only a digest of the evidence goes on chain. |
+| ME ID | Enrollment requires an ME ID association, checked with `getMeIdBySubAccount` and `getMeIdByAddress` from the official [`meta-earth-js-sdk`](https://github.com/openmetaearth/meta-earth-js-sdk). Only a digest of the evidence goes on chain. |
 | ME EVM (chain 400) | All contracts, custody, policy checks and payment decisions. |
 | Native MEC | The vault holds and pays test MEC. |
 
@@ -73,11 +69,22 @@ Deployed contracts ([`deployments/platform-live-me.json`](deployments/platform-l
 | `GuardianVaultFactory` | `0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701` |
 | `IdentityAttestationRegistry` | `0xB5f3D2a70FE2bC6fa310029ed82c90937D4eD5dC` |
 | `AgentPassportRegistry` | `0x88ee8Eb925950Df90BBC840e144b3485Ce599dAe` |
-| First vault (pre-factory) | `0x660d0E2046A8c76e05C742BB55405cf84b98453b` |
+| Original demo vault (pre-factory, older build) | `0x660d0E2046A8c76e05C742BB55405cf84b98453b` |
+
+## The owner experience
+
+The owner console at `/owner` has four tabs.
+
+- **Vault and limits.** Fund the vault, set the per-payment and daily limits, freeze, revoke, withdraw. Rare controls (review threshold, held payments) are collapsed.
+- **Suppliers.** Enter a supplier name and payout address. The supplier signs, then the owner approves. The supplier ID is the hash of the name.
+- **Agent.** Enroll an agent (signing address, mandate length), list mandates, issue agent credentials.
+- **Pay.** Pick a supplier and upload the invoice: a PDF with text, a scanned PDF, a JPG, PNG or WebP photo, or a text file, up to 10 MB. The browser reads the file. Scans are read with OCR that runs in the browser from files this app serves itself (no third-party CDN). Wallet addresses are re-read in a hex-only pass and repaired for look-alike characters. Only the extracted text goes to the model. If the proposed address differs from the approved one, the console shows a warning. A collapsed section lets you simulate a changed address.
+
+Full walkthrough: [`docs/owner-guide.md`](docs/owner-guide.md).
 
 ## Connect your own agent
 
-The owner enrolls your agent and issues an agent credential on the owner page. Then add the MCP server to any MCP client:
+The owner enrolls your agent and issues an agent credential in the console. Then add the MCP server to any MCP client:
 
 ```json
 {
@@ -88,7 +95,7 @@ The owner enrolls your agent and issues an agent credential on the owner page. T
       "env": {
         "GUARDIAN_URL": "https://guardian-verifier.abbasbhp787.workers.dev",
         "GUARDIAN_VAULT": "0xYourVault",
-        "GUARDIAN_CREDENTIAL": "gak_…",
+        "GUARDIAN_CREDENTIAL": "gak_...",
         "GUARDIAN_AGENT_KEY_FILE": "/path/to/agent-key.txt"
       }
     }
@@ -96,20 +103,19 @@ The owner enrolls your agent and issues an agent credential on the owner page. T
 }
 ```
 
-The server signs on your machine, so Guardian never holds the agent key. It exposes `prepare_proposal`, `request_payment`, `payment_status` and `verify_receipt`. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md).
+The server signs on your machine, so Guardian never holds the agent key. Tools: `prepare_proposal`, `request_payment`, `payment_status`, `verify_receipt`. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md) and [`docs/agent-api.md`](docs/agent-api.md).
 
 ## Architecture
 
 | Part | Technology | Location |
 | --- | --- | --- |
 | Contracts | Solidity 0.8.39, OpenZeppelin 5.4, Foundry | [`contracts/`](contracts) |
-| Owner console, verifier, agent API | Next.js 16, React 19, shadcn/ui, Tailwind CSS v4, viem | [`web/app`](web/app), [`web/server`](web/server) |
-| Hosting and storage | Cloudflare Workers through OpenNext, Cloudflare D1 | [`web/wrangler.jsonc`](web/wrangler.jsonc), [`web/migrations`](web/migrations) |
-| Private Workers | Identity issuer, payment signer, gas relayer, model jobs, ops cron | [`web/cloudflare/`](web/cloudflare) |
+| App: landing, `/demo`, `/verify`, `/owner`, closed `/arena`, APIs | Next.js 16 on Cloudflare Workers (OpenNext), D1 | [`web/app`](web/app), [`web/server`](web/server) |
+| Private Workers | Identity issuer, payment signer, payment relayer, payment jobs (model), ops (cron monitor), plus arena identity, signer, relayer and reconciler | [`web/cloudflare/`](web/cloudflare) |
 | Model | Vercel AI SDK with Groq and Zod structured output | [`web/services/model/propose.mjs`](web/services/model/propose.mjs) |
 | Agent package | Local stdio MCP server and JS client | [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp) |
 
-Each role has its own key and Worker. The model never sees a key. The relayer and agent keys cannot call owner functions. Only the web app has a public route.
+Each role has its own key and Worker. The model never sees a key. The relayer and agent keys cannot call owner functions. Only the web app has a public route. See [`docs/architecture.md`](docs/architecture.md).
 
 ## Run it locally
 
@@ -118,20 +124,11 @@ Prerequisites: Node.js 24 and [Foundry](https://getfoundry.sh).
 ```bash
 npm ci --ignore-scripts
 npm run check                    # format, lint, typecheck, Node tests
+npm run test:integration         # needs Foundry (Anvil)
 forge test --root contracts -vv  # unit, fuzz and invariant tests
-npm run build
 ```
 
-Running the full stack (local D1, identity issuer, signer, relayer, jobs Worker and app) needs role keys and tokens in ignored files under `.guardian/`. Follow [`docs/phase03-release-runbook.md`](docs/phase03-release-runbook.md) and [`docs/testnet-setup.md`](docs/testnet-setup.md), then start each process from the repository root:
-
-```bash
-npm run guardian:d1
-npm run guardian:identity
-npm run guardian:signer
-npm run guardian:relayer
-npm run guardian:jobs
-npm run dev
-```
+Running the full stack (local D1, identity, signer, relayer, jobs and the app) needs role keys and tokens in ignored files under `.guardian/`. See [`docs/development.md`](docs/development.md). Releases are described in [`docs/deployment.md`](docs/deployment.md).
 
 ## Repository layout
 
@@ -140,21 +137,24 @@ npm run dev
 | `contracts/` | Vault, registries, factory and their tests |
 | `web/` | Next.js app, server modules, Workers, migrations, scripts |
 | `packages/guardian-agent-mcp/` | Published MCP server and client |
-| `tests/` | Node unit and integration tests, some against local D1 and Anvil |
-| `evidence/` | Sanitized acceptance records with chain-400 transaction hashes |
+| `tests/` | Node unit and integration tests |
+| `evidence/` | Records of live runs on chain 400 ([`evidence/README.md`](evidence/README.md)) |
 | `deployments/` | Chain and contract manifests |
-| `docs/` | [Project brief](docs/project-brief.md), [PRD](docs/hackathon-build/prd.md), [release acceptance](docs/release/acceptance.md), [owner guide](docs/phase4/owner-guide.md), runbooks |
+| `docs/` | Documentation ([`docs/README.md`](docs/README.md)) |
 
 ## Limitations
 
 > [!IMPORTANT]
 > Testnet only. No real funds, and no independent audit of the contracts or operations.
 
-- **Trusted attester.** The ME ID check happens off chain. Guardian's issuer signs a claim, and the contracts trust that issuer. The claim means "Guardian observed an ME ID association", not advanced KYC.
-- **Single registry admin key** instead of the planned 2-of-3 multisig (decision D6 in [`docs/phase0/01-decisions.md`](docs/phase0/01-decisions.md)). Losing or leaking it affects identity claims, not vault funds.
-- **One active agent per vault is an app rule.** The contract accepts any active mandate for the vault, and all agents share the vault's caps.
-- **Any approved supplier can be chosen.** The vault stops payments to unapproved addresses. It cannot tell whether an invoice was meant for a different approved supplier.
-- **Native MEC movement** for executed payments is attributed from block balance changes because the RPC provides no transaction trace.
-- **The first vault runs an older build.** The pre-factory vault `0x660d…453b` has 13,874 bytes of runtime code. The current `GuardianVault` is 21,162 bytes and adds owner review holds. The demonstration table above was recorded on the older vault. Vaults created through the factory run the current code, and the factory pins its creation-code hash. The app accepts the older vault only by its exact runtime hash.
-- **The public arena** ("break the vault") is built and deployed but closed to the public. Its issuer key is held only by the private `guardian-arena-identity` Worker, which signs claims only for the arena owner and registry.
-- **Dependency advisories.** `npm audit --omit=dev` reports advisories that come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md) for why they are not reachable here and what CI enforces.
+- **Trusted attester.** The ME ID check happens off chain. Guardian's issuer signs a claim and the contracts trust that key. The claim means "Guardian observed an ME ID association", not advanced KYC.
+- **Single registry admin key** instead of a 2-of-3 multisig (decision D6 in [`docs/design/decisions.md`](docs/design/decisions.md)). It affects identity claims, not vault funds.
+- **One active agent per vault is an app rule.** The contract accepts any active mandate, and agents share the vault's caps.
+- **Any approved supplier can be paid within policy.** The vault cannot tell that an invoice was meant for a different approved supplier.
+- **Native MEC movement** is attributed from block balance changes, because the RPC gives no traces.
+- **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the current vault, which adds review holds). Its agent 3 mandate expires 2026-12-22 05:28 UTC unless the owner re-enrolls.
+- **The public arena** ("break the vault") is built but closed.
+- **OCR can misread a scan.** The vault denies a mismatching address, so a misread causes a false denial, never a wrong payment. The model reads about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
+- **Dependency advisories** come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md).
+
+More: [`docs/security.md`](docs/security.md).
