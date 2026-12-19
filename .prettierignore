@@ -10,3 +10,4 @@ contracts/lib/
 contracts/out/
 contracts/cache/
 .guardian/
+web/public/ocr/

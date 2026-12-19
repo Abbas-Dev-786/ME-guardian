@@ -15,6 +15,8 @@ export default defineConfig([
     "web/cloudflare/.wrangler/**",
     "web/cloudflare/.open-next/**",
     "web/next-env.d.ts",
+    // Third-party OCR worker and WebAssembly core, copied from npm unmodified.
+    "web/public/ocr/**",
     "contracts/lib/**",
     "contracts/out/**",
     "contracts/cache/**",

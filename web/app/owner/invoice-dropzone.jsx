@@ -22,6 +22,8 @@ export function InvoiceDropzone({
   proposalReady,
   error,
   message,
+  status,
+  scanned,
   onFile,
   onClear,
   onRead,
@@ -60,6 +62,7 @@ export function InvoiceDropzone({
             <p className="text-xs text-[#46605a]">
               {file ? `${size(file.size)} · ` : ""}
               {characters.toLocaleString("en-US")} characters read
+              {scanned ? " from a scan" : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -113,7 +116,8 @@ export function InvoiceDropzone({
             Choose an invoice or drop it here
           </span>
           <span className="text-xs text-[#46605a]">
-            PDF with selectable text, or a .txt file. Up to 5 MB.
+            PDF, photo (JPG, PNG, WebP) or .txt file. Scans are read for you. Up
+            to 10 MB.
           </span>
           <input
             id={inputId}
@@ -132,6 +136,18 @@ export function InvoiceDropzone({
       <p className="text-xs text-[#46605a]">
         The file is read in your browser. Only its text is sent to the AI model.
       </p>
+      {status && (
+        <p role="status" className="text-sm text-[#2f5d41]">
+          {status}
+        </p>
+      )}
+      {scanned && !busy && (
+        <p className="text-sm text-[#6f4223]">
+          Scans can contain mistakes. Check the payout address and the amount,
+          and open &ldquo;View or edit the text we read&rdquo; to correct
+          anything the scan got wrong.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-[#9b3d2a]">
           {error}

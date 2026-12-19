@@ -4,7 +4,7 @@ import { ownerFetch } from "./selected-vault.mjs"
 import { useEffect, useMemo, useState } from "react"
 import { toPayeeId } from "./payee-id.mjs"
 import { InvoiceDropzone } from "./invoice-dropzone"
-import { readInvoiceFile } from "./invoice-file.mjs"
+import { readInvoice } from "./invoice-file.mjs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { exactBaseUnits } from "@/shared/asset-amount.mjs"
@@ -85,6 +85,9 @@ export function PaymentConsole({ address }) {
   const [modelBusy, setModelBusy] = useState(false)
   const [invoiceFile, setInvoiceFile] = useState(null)
   const [fileError, setFileError] = useState("")
+  const [readStatus, setReadStatus] = useState("")
+  const [readingFile, setReadingFile] = useState(false)
+  const [invoiceScanned, setInvoiceScanned] = useState(false)
   const [modelMessage, setModelMessage] = useState("")
   const [modelJob, setModelJob] = useState(null)
   const storageKey = chainConfig
@@ -103,10 +106,16 @@ export function PaymentConsole({ address }) {
   async function attachInvoice(file) {
     setFileError("")
     setModelMessage("")
+    setReadingFile(true)
+    setReadStatus("Reading the file…")
     try {
-      const text = await readInvoiceFile(file)
+      const { text, method } = await readInvoice(file, {
+        onStatus: setReadStatus,
+      })
+      setReadStatus("")
       setInvoiceText(text)
       setInvoiceFile({ name: file.name, size: file.size })
+      setInvoiceScanned(method === "scan")
       if (resolvedPayeeId && chainConfig && draftLoaded)
         await extractInvoiceProposal(text)
       else
@@ -115,14 +124,19 @@ export function PaymentConsole({ address }) {
         )
     } catch (cause) {
       setInvoiceFile(null)
+      setInvoiceScanned(false)
       setFileError(
         cause instanceof Error ? cause.message : "This file could not be read."
       )
+    } finally {
+      setReadStatus("")
+      setReadingFile(false)
     }
   }
 
   function clearInvoice() {
     setInvoiceFile(null)
+    setInvoiceScanned(false)
     setInvoiceText("")
     setFileError("")
     setModelMessage("")
@@ -751,8 +765,10 @@ export function PaymentConsole({ address }) {
           <InvoiceDropzone
             file={invoiceFile}
             characters={invoiceText.trim().length}
-            disabled={lockedForRecovery}
+            disabled={lockedForRecovery || readingFile}
             busy={modelBusy}
+            status={readStatus}
+            scanned={invoiceScanned}
             proposalReady={modelJob?.status === "proposal-ready"}
             error={fileError}
             message={modelMessage}
@@ -762,7 +778,9 @@ export function PaymentConsole({ address }) {
             pasteArea={
               <details className="rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
                 <summary className="cursor-pointer font-medium text-[#2a4234]">
-                  Paste invoice text instead
+                  {invoiceText.trim()
+                    ? "View or edit the text we read"
+                    : "Paste invoice text instead"}
                 </summary>
                 <label className="mt-3 block space-y-2 font-medium text-[#2a4234]">
                   Invoice text
@@ -771,6 +789,7 @@ export function PaymentConsole({ address }) {
                     onChange={(event) => {
                       setInvoiceText(event.target.value)
                       setInvoiceFile(null)
+                      setInvoiceScanned(false)
                     }}
                     disabled={lockedForRecovery || modelBusy}
                     maxLength={MAX_INVOICE_DOCUMENT_CHARACTERS}

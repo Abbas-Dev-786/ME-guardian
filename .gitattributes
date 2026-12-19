@@ -6,3 +6,6 @@
 *.tgz binary
 *.sqlite binary
 *.wasm binary
+
+# Third-party OCR files are copied from npm byte for byte.
+web/public/ocr/* binary
