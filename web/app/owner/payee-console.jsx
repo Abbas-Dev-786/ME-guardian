@@ -397,7 +397,7 @@ export function PayeeConsole({ wallet, address }) {
         </label>
         {separateSigner && (
           <label className="block space-y-2 text-sm font-medium text-[#34483a]">
-            Supplier signing address
+            Supplier&apos;s signing wallet address
             <Input
               value={vendorKey}
               onChange={(event) => setVendorKey(event.target.value)}
@@ -449,15 +449,22 @@ export function PayeeConsole({ wallet, address }) {
               Copy signing request
             </Button>
           </div>
-          <pre className="max-h-40 overflow-auto rounded-lg border border-[#dce7da] bg-white p-4 text-[11px] leading-5 break-all whitespace-pre-wrap text-[#445a49]">
-            {JSON.stringify(challenge.typedData, null, 2)}
-          </pre>
-          <p className="text-xs leading-5 text-[#647869]">
-            Send this request to your supplier. If their signing and payout
-            addresses differ, both wallets must sign the same request.
+          <p className="text-sm leading-6 text-[#4d6352]">
+            This proves the payout address really belongs to your supplier.
+            Copy the request, send it to them, and ask them to sign it in their
+            wallet. Paste the signature they send back below. If they use two
+            different wallets, both must sign.
           </p>
+          <details className="text-xs leading-5 text-[#647869]">
+            <summary className="cursor-pointer font-medium text-[#445a49]">
+              Show the request contents
+            </summary>
+            <pre className="mt-2 max-h-40 overflow-auto rounded-lg border border-[#dce7da] bg-white p-4 text-[11px] leading-5 break-all whitespace-pre-wrap text-[#445a49]">
+              {JSON.stringify(challenge.typedData, null, 2)}
+            </pre>
+          </details>
           <label className="block space-y-2 text-sm font-medium text-[#34483a]">
-            Supplier signature
+            Supplier&apos;s signature (from their wallet)
             <Input
               value={vendorSignature}
               onChange={(event) => setVendorSignature(event.target.value)}

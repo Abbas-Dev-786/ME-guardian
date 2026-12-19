@@ -6,7 +6,7 @@ export const metadata = { title: "Owner console" }
 const steps = [
   {
     title: "Connect your wallet",
-    text: "Use the account that owns your vault. Guardian checks it has an ME ID.",
+    text: "Use the account that owns your vault. Guardian checks that it is linked to an ME ID, the identity that vouches for you.",
   },
   {
     title: "Set up your vault",

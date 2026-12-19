@@ -972,19 +972,31 @@ export function PaymentConsole({ address }) {
               ["awaiting-agent-signature", "signing-requested"].includes(
                 operation.status
               ) && (
-                <div className="space-y-2 rounded-xl border border-[#dce5de] bg-[#f7faf6] p-3 text-xs leading-5">
-                  <p className="text-sm text-[#36513f]">
-                    Your agent signs this exact EIP-712 intent with its own key
-                    (agent {operation.agentId}), then sends{" "}
-                    <code>{`{ "requestHash", "signature" }`}</code> to{" "}
-                    <code>POST /api/agent/payment-signatures</code>. Guardian
-                    checks the signature against the vault&apos;s only active
-                    mandate and relays it. The intent expires 10 minutes after
-                    it was prepared.
+                <div className="space-y-2 rounded-xl border border-[#dce5de] bg-[#f7faf6] p-3 text-sm leading-6">
+                  <p className="font-medium text-[#36513f]">
+                    Waiting for your agent to confirm this payment.
                   </p>
-                  <pre className="max-h-64 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
-                    {JSON.stringify(operation.typedData, null, 2)}
-                  </pre>
+                  <p className="text-[#46605a]">
+                    Nothing else is needed from you. Your agent has 10 minutes
+                    to confirm. If it does not, the request expires and no
+                    money moves.
+                  </p>
+                  <details className="text-xs leading-5 text-[#46605a]">
+                    <summary className="cursor-pointer font-medium text-[#36513f]">
+                      For your agent&apos;s developer
+                    </summary>
+                    <p className="mt-2">
+                      The agent signs this EIP-712 intent with its own key
+                      (agent {operation.agentId}), then sends{" "}
+                      <code>{`{ "requestHash", "signature" }`}</code> to{" "}
+                      <code>POST /api/agent/payment-signatures</code>. Guardian
+                      checks the signature against the vault&apos;s only active
+                      mandate and relays it.
+                    </p>
+                    <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+                      {JSON.stringify(operation.typedData, null, 2)}
+                    </pre>
+                  </details>
                 </div>
               )}
             {operation.statusDetail && (

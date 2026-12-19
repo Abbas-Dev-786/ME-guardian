@@ -246,7 +246,7 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             </select>
           </label>
           <label className="mt-5 block space-y-2 text-sm font-medium text-[#263c2c]">
-            <span>Agent signing address</span>
+            <span>Your agent&apos;s wallet address</span>
             <Input
               value={agentSigner}
               onChange={(event) => setAgentSigner(event.target.value)}
@@ -255,8 +255,8 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             />
           </label>
           <p className="mt-2 text-xs leading-5 text-[#718074]">
-            Your agent keeps this key. Guardian never holds it; it only checks
-            the agent&apos;s signature on each payment.
+            This is the wallet your agent uses to approve each payment. Your
+            agent keeps its key. Guardian never holds it.
           </p>
           <details className="mt-5 rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
             <summary className="cursor-pointer font-medium text-[#263c2c]">
