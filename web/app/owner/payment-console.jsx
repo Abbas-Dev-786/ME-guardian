@@ -3,6 +3,8 @@
 import { ownerFetch } from "./selected-vault.mjs"
 import { useEffect, useMemo, useState } from "react"
 import { toPayeeId } from "./payee-id.mjs"
+import { InvoiceDropzone } from "./invoice-dropzone"
+import { readInvoiceFile } from "./invoice-file.mjs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { exactBaseUnits } from "@/shared/asset-amount.mjs"
@@ -81,6 +83,8 @@ export function PaymentConsole({ address }) {
   const [draftLoaded, setDraftLoaded] = useState(false)
   const [invoiceText, setInvoiceText] = useState("")
   const [modelBusy, setModelBusy] = useState(false)
+  const [invoiceFile, setInvoiceFile] = useState(null)
+  const [fileError, setFileError] = useState("")
   const [modelMessage, setModelMessage] = useState("")
   const [modelJob, setModelJob] = useState(null)
   const storageKey = chainConfig
@@ -96,7 +100,35 @@ export function PaymentConsole({ address }) {
   const lockedForRecovery = Boolean(operation)
   const operationFinal = operation && finalStates.has(operation.status)
 
-  async function extractInvoiceProposal() {
+  async function attachInvoice(file) {
+    setFileError("")
+    setModelMessage("")
+    try {
+      const text = await readInvoiceFile(file)
+      setInvoiceText(text)
+      setInvoiceFile({ name: file.name, size: file.size })
+      if (resolvedPayeeId && chainConfig && draftLoaded)
+        await extractInvoiceProposal(text)
+      else
+        setModelMessage(
+          "Invoice read. Enter the supplier, then select Read invoice."
+        )
+    } catch (cause) {
+      setInvoiceFile(null)
+      setFileError(
+        cause instanceof Error ? cause.message : "This file could not be read."
+      )
+    }
+  }
+
+  function clearInvoice() {
+    setInvoiceFile(null)
+    setInvoiceText("")
+    setFileError("")
+    setModelMessage("")
+  }
+
+  async function extractInvoiceProposal(text = invoiceText) {
     setModelBusy(true)
     setModelMessage("")
     setError("")
@@ -104,18 +136,18 @@ export function PaymentConsole({ address }) {
       if (!storageKey || !chainConfig || !draftLoaded)
         throw new Error("Payment configuration is unavailable.")
       if (!resolvedPayeeId) throw new Error("Enter the supplier first.")
-      if (!invoiceText.trim()) throw new Error("Enter invoice text first.")
-      if (!fitsInvoiceDocumentBudget(invoiceText))
+      if (!text.trim()) throw new Error("Upload an invoice first.")
+      if (!fitsInvoiceDocumentBudget(text))
         throw new Error(
           `Shorten invoice text to fit the ${MAX_INVOICE_DOCUMENT_JSON_BYTES.toLocaleString()}-byte model request budget.`
         )
       const savedKey = `${storageKey}.model-job`
       const prior = JSON.parse(localStorage.getItem(savedKey) || "null")
-      const sameInput = prior?.documentText === invoiceText
+      const sameInput = prior?.documentText === text
       const jobOperationId = sameInput ? prior.operationId : crypto.randomUUID()
       const jobDraft = {
         operationId: jobOperationId,
-        documentText: invoiceText,
+        documentText: text,
       }
       localStorage.setItem(savedKey, JSON.stringify(jobDraft))
       const response = await ownerFetch("/api/owner/payment-jobs", {
@@ -124,7 +156,7 @@ export function PaymentConsole({ address }) {
         body: JSON.stringify({
           operationId: jobOperationId,
           proposalInput: {
-            documentText: invoiceText,
+            documentText: text,
             supplierDisplayId: resolvedPayeeId,
             currencyLabel: chainConfig.assetSymbol || "configured test asset",
             decimals: Number(chainConfig.decimals),
@@ -139,7 +171,13 @@ export function PaymentConsole({ address }) {
       )
       setModelJob(result)
       if (result.status === "proposal-ready" && result.proposal) {
-        setPayeeId(result.proposal.payeeId)
+        // Keep the supplier name the person typed when the model returns the
+        // same supplier; only replace it if the proposal names a different one.
+        if (
+          result.proposal.payeeId.toLowerCase() !==
+          resolvedPayeeId.toLowerCase()
+        )
+          setPayeeId(result.proposal.payeeId)
         setProposedRecipient(result.proposal.proposedRecipient)
         setAmount(result.proposal.amount)
         setPurpose(result.proposal.purpose)
@@ -641,69 +679,22 @@ export function PaymentConsole({ address }) {
           }}
           className="space-y-5"
         >
-          <div className="space-y-3 rounded-xl border border-[#dce7dc] bg-[#f8fbf6] p-4">
-            <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
-              Optional: paste an invoice and let the model fill in the form
-              <textarea
-                value={invoiceText}
-                onChange={(event) => setInvoiceText(event.target.value)}
-                disabled={lockedForRecovery || modelBusy}
-                maxLength={MAX_INVOICE_DOCUMENT_CHARACTERS}
-                rows={5}
-                className="w-full rounded-lg border border-[#d9e3d9] bg-white p-3 text-sm leading-6 text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-2 focus-visible:ring-[#88ad91]/40 focus-visible:outline-none"
-                placeholder="Paste the saved invoice text. The model proposes fields; the vault remains the authority."
-              />
-            </label>
-            <Button
-              type="button"
-              onClick={() => void extractInvoiceProposal()}
-              disabled={modelBusy || lockedForRecovery || !draftLoaded}
-              className="h-10 rounded-lg border border-[#b9cfbf] bg-white px-4 text-sm text-[#294b38] hover:bg-[#eef5ee]"
-            >
-              {modelBusy ? "Reading invoice…" : "Extract proposal"}
-            </Button>
-            {modelMessage && (
-              <p role="status" className="text-sm text-[#386449]">
-                {modelMessage}
-              </p>
-            )}
-            {modelJob?.jobId && (
-              <p className="text-xs text-[#66737D]">
-                Invoice job: {modelJob.status} · {modelJob.jobId}
-              </p>
-            )}
-          </div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Supplier
-              <Input
-                value={payeeId}
-                onChange={(event) => setPayeeId(event.target.value)}
-                disabled={lockedForRecovery}
-                placeholder="e.g. northwind_tools"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-                required={!lockedForRecovery}
-              />
-              <span className="block text-xs leading-5 font-normal text-[#46605a]">
-                The name you gave when you approved this supplier.
-              </span>
-            </label>
-            <label className="space-y-2 text-sm font-medium text-[#2a4234]">
-              Amount ({chainConfig?.assetSymbol || chainConfig?.symbol || "MEC"}
-              )
-              <Input
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                disabled={lockedForRecovery}
-                inputMode="decimal"
-                placeholder="0.001"
-                className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
-                required
-              />
-            </label>
-          </div>
+          <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
+            Supplier
+            <Input
+              value={payeeId}
+              onChange={(event) => setPayeeId(event.target.value)}
+              disabled={lockedForRecovery}
+              placeholder="e.g. northwind_tools"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+              required={!lockedForRecovery}
+            />
+            <span className="block text-xs leading-5 font-normal text-[#46605a]">
+              The name you gave when you approved this supplier.
+            </span>
+          </label>
           <div className="rounded-lg bg-[#f1f6ef] px-4 py-3 text-sm">
             <p className="font-medium text-[#2a4234]">Pays to</p>
             {approvedRecipient ? (
@@ -736,6 +727,72 @@ export function PaymentConsole({ address }) {
                 : `This payee is inactive on-chain · recorded version ${payeeRecord.version}`}
             </p>
           )}
+          {recipientChanged && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg bg-[#f8e5d7] px-4 py-3 text-sm text-[#6f4223]"
+            >
+              <CircleAlert
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <p>
+                <strong className="font-semibold">
+                  The agent proposes a different address.
+                </strong>{" "}
+                <span className="font-mono text-xs break-all">
+                  {proposedRecipient}
+                </span>{" "}
+                is not the approved address. The vault is expected to deny this
+                payment.
+              </p>
+            </div>
+          )}
+          <InvoiceDropzone
+            file={invoiceFile}
+            characters={invoiceText.trim().length}
+            disabled={lockedForRecovery}
+            busy={modelBusy}
+            proposalReady={modelJob?.status === "proposal-ready"}
+            error={fileError}
+            message={modelMessage}
+            onFile={(file) => void attachInvoice(file)}
+            onClear={clearInvoice}
+            onRead={() => void extractInvoiceProposal()}
+            pasteArea={
+              <details className="rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
+                <summary className="cursor-pointer font-medium text-[#2a4234]">
+                  Paste invoice text instead
+                </summary>
+                <label className="mt-3 block space-y-2 font-medium text-[#2a4234]">
+                  Invoice text
+                  <textarea
+                    value={invoiceText}
+                    onChange={(event) => {
+                      setInvoiceText(event.target.value)
+                      setInvoiceFile(null)
+                    }}
+                    disabled={lockedForRecovery || modelBusy}
+                    maxLength={MAX_INVOICE_DOCUMENT_CHARACTERS}
+                    rows={5}
+                    className="w-full rounded-lg border border-[#b9c8bf] bg-white p-3 text-sm leading-6 font-normal text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-2 focus-visible:ring-[#88ad91]/40 focus-visible:outline-none"
+                  />
+                </label>
+              </details>
+            }
+          />
+          <label className="block max-w-xs space-y-2 text-sm font-medium text-[#2a4234]">
+            Amount ({chainConfig?.assetSymbol || chainConfig?.symbol || "MEC"})
+            <Input
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              disabled={lockedForRecovery}
+              inputMode="decimal"
+              placeholder="0.001"
+              className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 font-mono text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+              required
+            />
+          </label>{" "}
           <label className="block space-y-2 text-sm font-medium text-[#2a4234]">
             What is this payment for?
             <Input
