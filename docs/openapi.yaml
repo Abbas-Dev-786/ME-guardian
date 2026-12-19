@@ -79,6 +79,41 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /pending-signatures:
+    get:
+      summary: Payments prepared for this agent that wait for its signature
+      description: Scope `payments`. Most often payments the owner prepared in the owner console. Only unexpired intents for the credential's vault and agent. Sign one as in POST /payment-signatures.
+      responses:
+        "200":
+          description: Waiting payments (at most 20).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      required: [operationId, requestHash, payment, typedData, expiresAt]
+                      properties:
+                        operationId: { $ref: "#/components/schemas/Uuid" }
+                        status: { type: string, examples: [awaiting-agent-signature] }
+                        requestHash: { $ref: "#/components/schemas/Hash32" }
+                        payment:
+                          type: object
+                          properties:
+                            payeeId: { $ref: "#/components/schemas/Hash32" }
+                            proposedRecipient: { type: string }
+                            amount: { type: string, examples: ["0.0001"] }
+                            purpose: { type: string }
+                        typedData: { type: object }
+                        expiresAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /payments/{operationId}:
     get:
       summary: Status of one of this agent's payments, reconciled with the chain

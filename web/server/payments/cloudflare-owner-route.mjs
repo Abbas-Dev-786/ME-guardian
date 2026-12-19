@@ -155,7 +155,7 @@ export async function mandatesForAccess(db, config, access) {
 
 // What a user-managed agent signs: the exact EIP-712 intent the app prepared.
 // The agent returns the signature to POST /api/agent/payment-signatures.
-function awaitingAgentSignature(row, chainId, vault) {
+export function awaitingAgentSignature(row, chainId, vault) {
   const intent = JSON.parse(row.intent_json)
   return {
     ...view(row),

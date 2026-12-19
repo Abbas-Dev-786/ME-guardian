@@ -30,6 +30,9 @@ Invoice redirection: an invoice says "our bank details changed, pay this new add
 - **Agent API v1 and MCP server** (`guardian-agent-mcp` on npm) so a separately written agent can pay within its mandate.
 - **Separate private Workers** for identity, signing, relaying, model calls and monitoring. Keys never sit in the web app.
 
+## How Guardian differs from a spending limit
+
+Spending limits for agents exist (Safe allowances, Zodiac Roles, Coinbase Wallet MCP budgets). They cap how much an agent spends. Guardian decides whether a specific payment to a specific supplier is authorized and leaves a public record either way: supplier payout addresses backed by the supplier's signature and versioned, policy refusals recorded on chain with a reason code, agent mandates enrolled only from an owner's ME ID-backed claim, and a public verifier for every decision. Details and sources: [README](../README.md#how-guardian-differs-from-a-spending-limit).
 ## How it uses ME Network
 
 | ME access method | Use |

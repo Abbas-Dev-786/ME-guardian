@@ -55,6 +55,8 @@ in the repository root.
 | --- | --- | --- |
 | `prepare_proposal` | Reads invoice text with Guardian's model and suggests a payment. Pass `jobId` to check an earlier one. Invoice text goes to Guardian's model provider. | No |
 | `request_payment` | Asks Guardian for a payment to an approved supplier, checks the returned intent, signs it, submits it and waits for the vault's decision. `operationId` is required: use one UUID per intended payment and reuse it on every retry. | Yes, within the vault's on-chain limits |
+| `list_pending_payments` | Payments the owner prepared in the owner console that wait for your signature: supplier, recipient, amount, purpose and expiry. | No |
+| `confirm_pending_payment` | Checks one waiting payment against the intent Guardian returns, signs it and submits it. Confirming again returns its status. | Yes, within the vault's on-chain limits |
 | `payment_status` | Status of one of your payments, checked against the chain. | No |
 | `verify_receipt` | The verifier's evidence for a payment transaction from your vault. | No |
 
@@ -101,7 +103,7 @@ const final = await agent.waitForPayment(submitted.operationId)
 console.log(final.status, final.transactionHash)
 ```
 
-Other methods: `paymentStatus(operationId)`, `receipt(txHash)`,
+Other methods: `pendingSignatures()`, `confirmPendingSignature(operationId)`, `paymentStatus(operationId)`, `receipt(txHash)`,
 `prepareProposal({ documentText, supplierDisplayId })`, `getProposal(jobId)`,
 `waitForProposal(jobId)`. API errors throw `GuardianApiError` with `status` and `code`.
 

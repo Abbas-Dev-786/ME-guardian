@@ -13,6 +13,7 @@ import {
   verifyTenantVault,
 } from "../vaults/platform.mjs"
 import {
+  awaitingAgentSignature,
   getCloudflarePayment,
   mandatesForAccess,
 } from "../payments/cloudflare-owner-route.mjs"
@@ -225,6 +226,51 @@ export function paymentSignature(context) {
       client: clientFor(context.config, context.client),
     })
     return respond(result)
+  })
+}
+
+// GET /api/v1/agent/pending-signatures (scope: payments). Payments prepared
+// for this agent that wait for its signature, most often ones the owner
+// prepared in the owner console. Each carries the payment as entered and the
+// exact intent to sign, so the agent can check one against the other. Only the
+// credential's own vault and agent are listed, and only unexpired intents.
+const PENDING_LIMIT = 20
+export function pendingSignatures(context) {
+  return run(context, "payments", async (credential) => {
+    const access = await credentialAccess({
+      env: context.env,
+      config: context.config,
+      credential,
+      client: clientFor(context.config, context.client),
+    })
+    const { results } = await context.env.GUARDIAN_IDENTITY_DB.prepare(
+      "SELECT * FROM payment_operations WHERE vault_address=? AND chain_id=? AND agent_id=? AND status='signing-requested' AND signature IS NULL AND intent_json IS NOT NULL ORDER BY created_at LIMIT ?"
+    )
+      .bind(
+        access.vault.toLowerCase(),
+        context.config.chainId,
+        credential.agentId,
+        PENDING_LIMIT
+      )
+      .all()
+    const now = BigInt(Math.floor(Date.now() / 1000))
+    const requests = []
+    for (const row of results) {
+      const deadline = BigInt(JSON.parse(row.intent_json).deadline)
+      if (deadline <= now) continue
+      const payload = JSON.parse(row.payload_json || "{}")
+      requests.push({
+        ...awaitingAgentSignature(row, context.config.chainId, access.vault),
+        payment: {
+          payeeId: payload.payeeId,
+          proposedRecipient: payload.proposedRecipient,
+          amount: payload.amount,
+          purpose: payload.purpose,
+        },
+        expiresAt: new Date(Number(deadline) * 1000).toISOString(),
+      })
+    }
+    return respond({ requests })
   })
 }
 

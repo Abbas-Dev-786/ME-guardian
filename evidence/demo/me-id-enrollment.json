@@ -1,0 +1,44 @@
+{
+  "id": "DEMO-ME-ID",
+  "recordedAtUtc": "2026-12-19T11:27:09.298Z",
+  "description": "ME ID association lookups run with the identity Worker's lookup code (web/server/identity/lookup-worker.mjs, official meta-earth-js-sdk, testnet hub), and the on-chain records of the demo vault's current enrollment and an earlier revocation. Private lookup evidence is not recorded; only its digest.",
+  "command": "node web/server/identity/lookup-worker.mjs <address> testnet hub",
+  "refusedLookup": {
+    "address": "0xaD0f1c22DF42449c0e499B1cE58d6d79826a9726",
+    "status": "missing",
+    "method": "getMeIdBySubAccount",
+    "checkedAt": "2026-12-19T11:27:07.965Z",
+    "note": "A fresh address with no ME ID. Guardian's issuer signs no claim for it, so it cannot enroll an agent."
+  },
+  "associatedLookup": {
+    "address": "0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554",
+    "status": "associated",
+    "method": "getMeIdByAddress",
+    "checkedAt": "2026-12-19T11:27:09.298Z",
+    "evidenceDigest": "d8f4670c1663aa24d129b55c152a4953556edea70a0a5f5e0ad85e975c295601",
+    "note": "The demo vault owner. Guardian's issuer signs a one-hour claim after this check."
+  },
+  "onChainRefusal": {
+    "method": "eth_call AgentPassportRegistry.enroll from the vault owner with a claim signed by a key that is not the registered issuer",
+    "result": "reverted InvalidClaim() (0xed3c247c)",
+    "checkedAt": "2026-12-19T11:20:00Z",
+    "note": "Anyone can repeat this on /demo; nothing is sent."
+  },
+  "enrolled": {
+    "agentId": "3",
+    "transactionHash": "0x23a7718712a3ca4d3bea6fcf589c6fc8a90a32531bff93abd43e31ddba034195",
+    "blockNumber": 5855794
+  },
+  "revoked": {
+    "agentId": "2",
+    "transactionHash": "0xa34027acf2d68a47d09047b9ee8afa0679f3fda4c8d4561f84a8f2f52f0476df",
+    "blockNumber": 5769564,
+    "deniedPayment": "0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940"
+  },
+  "registries": {
+    "passportRegistry": "0x091966940a4c8e4B726a573305D0A5F68bfbbF3C",
+    "identityRegistry": "0x0c57dc73Be774B65F51aA895d64248c523Eefad1",
+    "issuerId": "0xce536360da3379ad32c88a97354ee8b444f27b97a856a6fb38118963bae22657",
+    "issuerSigner": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0"
+  }
+}

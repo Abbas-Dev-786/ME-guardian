@@ -42,6 +42,20 @@ The vault checks, in order: frozen, mandate revoked, mandate expired, issuer epo
 
 An optional **owner review threshold** holds a payment that passes every check but is at or above the threshold. The owner approves or declines it, and the vault re-checks everything when it is finalized. Vaults from before this feature do not have it.
 
+## How Guardian differs from a spending limit
+
+Agent spending limits already exist. A [Safe allowance](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit) lets a spender use a capped, optionally resetting amount of one token. [Zodiac Roles](https://github.com/zodiaceco/zodiac-modifier-roles) can restrict a module to approved addresses, functions and parameters. [Coinbase Wallet MCP](https://docs.cdp.coinbase.com/ai-agents/coinbase-for-agents/wallet-mcp) gives an agent its own wallet with a spending budget. These tools answer "how much may the agent spend". Guardian is built around a different question: was this payment to this supplier authorized, and can anyone check that afterwards?
+
+| | What Guardian does |
+| --- | --- |
+| Who can be paid | Only a supplier whose payout address the supplier signed for (proof of control of that address, not of legal identity), approved by the owner. |
+| Changed bank details | A new payout address is a new supplier version. An intent signed for the old version is denied. |
+| Refusals | A policy refusal is a mined `PaymentDenied` event with a reason code, so a blocked redirection is a public record. Malformed or wrongly signed requests revert before the vault decides. |
+| Who gave the agent authority | An agent is enrolled only with a claim from Guardian's issuer, signed after an ME ID association check of the owner. The mandate is on chain and can be revoked. |
+| Checking a decision | The public verifier shows the vault's decision, the signed intent, the supplier record at decision time and the agent's authority now, from the chain, without a wallet. |
+| The agent | Any agent with its own key, through MCP or HTTP. Guardian never holds the key. |
+
+The vault logic would run on any EVM chain. What is specific to ME Network is the enrollment: agent authority starts from an owner's ME ID. That check is made by Guardian as a trusted attester, not by the chain; the chain enforces that the claim comes from Guardian's registered issuer.
 ## Recorded runs on chain 400
 
 Three runs with a real Groq model on 2026-12-10 against vault `0x660d0E2046A8c76e05C742BB55405cf84b98453b`. Records: [`evidence/acceptance/DEMO-01.json`](evidence/acceptance/DEMO-01.json). The `/demo` page replays them.

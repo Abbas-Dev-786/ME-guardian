@@ -20,6 +20,8 @@ import {
   rotateCredential,
 } from "../../web/server/agents/credentials.mjs";
 import * as v1 from "../../web/server/agents/v1.mjs";
+import { postCloudflarePayment } from "../../web/server/payments/cloudflare-owner-route.mjs";
+import { d1OwnerDatabase } from "../../web/server/owner-state.mjs";
 import { readPaymentReceipt } from "../../web/server/verification/payment-receipt.mjs";
 import { createGuardianAgent } from "guardian-agent-mcp/client";
 import {
@@ -330,6 +332,8 @@ test(
         return v1.paymentRequest(context);
       if (path === "/api/v1/agent/payment-signatures")
         return v1.paymentSignature(context);
+      if (path === "/api/v1/agent/pending-signatures")
+        return v1.pendingSignatures(context);
       if ((match = path.match(/^\/api\/v1\/agent\/payments\/(.+)$/)))
         return v1.paymentStatus(context, match[1]);
       if ((match = path.match(/^\/api\/v1\/agent\/receipts\/(.+)$/)))
@@ -401,6 +405,65 @@ test(
       A.credential,
     );
     assert.equal(versioned.headers.get("Guardian-Api-Version"), "1");
+
+    // 1b. The owner prepares a payment in the owner console; the agent finds
+    //     it without any copying, checks it and confirms it with its own key.
+    const ownerPrepared = randomUUID();
+    const prepared = await postCloudflarePayment(
+      new Request(`${origin}/api/owner/payment-operations`, {
+        method: "POST",
+        headers: {
+          host: new URL(origin).host,
+          origin,
+          cookie: `guardian_session=${A.token}`,
+          "x-guardian-vault": A.vault,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          operationId: ownerPrepared,
+          payeeId: A.payeeId,
+          proposedRecipient: payout.address,
+          amount: "0.00000000000002",
+          purpose: "Owner-prepared invoice A-2",
+        }),
+      }),
+      { db: d1OwnerDatabase(db), env: appEnv },
+      config,
+    );
+    assert.equal(
+      prepared.status,
+      202,
+      JSON.stringify(await prepared.clone().json()),
+    );
+    const { requests } = await agentOf(A).pendingSignatures();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].operationId, ownerPrepared);
+    assert.deepEqual(requests[0].payment, {
+      payeeId: A.payeeId,
+      proposedRecipient: payout.address,
+      amount: "0.00000000000002",
+      purpose: "Owner-prepared invoice A-2",
+    });
+    assert.ok(Date.parse(requests[0].expiresAt) > Date.now());
+    assert.deepEqual(
+      (await agentOf(B).pendingSignatures()).requests,
+      [],
+      "another tenant's agent sees nothing",
+    );
+    const confirmed = await agentOf(A).confirmPendingSignature(ownerPrepared);
+    assert.equal(confirmed.status, "submitted", JSON.stringify(confirmed));
+    await client.waitForTransactionReceipt({ hash: confirmed.transactionHash });
+    assert.equal(
+      (await agentOf(A).waitForPayment(ownerPrepared, { intervalMs: 50 }))
+        .status,
+      "confirmed-executed",
+    );
+    assert.deepEqual((await agentOf(A).pendingSignatures()).requests, []);
+    assert.equal(
+      (await agentOf(A).confirmPendingSignature(ownerPrepared)).status,
+      "confirmed-executed",
+      "confirming again returns the status and never pays twice",
+    );
 
     // 2. Nothing of another tenant: status, receipt, payment, signatures.
     await rejectsWith(

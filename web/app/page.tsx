@@ -22,6 +22,25 @@ const steps = [
   },
 ]
 
+const differences = [
+  {
+    title: "To whom, not only how much",
+    text: "A spending limit caps the amount. Guardian pays only a supplier address the supplier signed for and you approved, and a changed address is a new version.",
+  },
+  {
+    title: "Refusals are public records",
+    text: "When the vault refuses a payment for breaking your rules, the refusal is mined on chain with a reason, so a blocked redirection can be checked later.",
+  },
+  {
+    title: "Authority starts from an ME ID",
+    text: "An agent can be enrolled only with a claim Guardian signs after checking the owner’s ME ID. The mandate is on chain and can be revoked.",
+  },
+  {
+    title: "Anyone can verify",
+    text: "Suppliers, auditors and owners can check each decision and the agent’s current authority without a wallet.",
+  },
+]
+
 export default function Page() {
   return (
     <div className="min-h-screen bg-[#f6f7f3] text-[#172d28]">
@@ -136,6 +155,40 @@ export default function Page() {
               agent. The vault, the limits and every decision run on ME Hub
               testnet (EVM chain 400).
             </p>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="differences"
+          className="border-t border-[#dce3dc]"
+        >
+          <div className="mx-auto max-w-[1200px] px-5 py-14 sm:px-10">
+            <h2
+              id="differences"
+              className="text-2xl font-semibold tracking-[-0.02em]"
+            >
+              Why not just give the agent a spending limit?
+            </h2>
+            <p className="mt-3 max-w-2xl text-[#46605a]">
+              Spending limits for agent wallets already exist. Guardian decides
+              whether each payment to each supplier is authorized, and leaves a
+              record anyone can check.
+            </p>
+            <ul className="mt-8 grid gap-8 sm:grid-cols-2 sm:gap-10">
+              {differences.map((item) => (
+                <li key={item.title}>
+                  <h3 className="text-lg font-semibold">{item.title}</h3>
+                  <p className="mt-2 text-[#46605a]">{item.text}</p>
+                </li>
+              ))}
+            </ul>
+            <a
+              href="https://github.com/Abbas-Dev-786/ME-guardian#how-guardian-differs-from-a-spending-limit"
+              className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-[#214c40] underline underline-offset-4 hover:text-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
+            >
+              The comparison, with sources
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </a>
           </div>
         </section>
       </main>

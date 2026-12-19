@@ -22,6 +22,7 @@ const vault = "0x1111111111111111111111111111111111111111";
 const payeeId = keccak256(stringToHex("supplier"));
 const recipient = "0x2222222222222222222222222222222222222222";
 const credential = `gak_${"a".repeat(43)}`;
+const ownerOperation = "7a7a7a7a-1111-4222-8333-444455556666";
 
 test("the client builds byte-identical request text to the server", () => {
   for (const input of [
@@ -148,6 +149,56 @@ function fakeGuardian(agent, { tamper = null } = {}) {
         transactionHash: `0x${"ab".repeat(32)}`,
       });
     }
+    if (
+      req.method === "GET" &&
+      req.url === "/api/v1/agent/pending-signatures"
+    ) {
+      // One payment the owner prepared in the console.
+      const pending = {
+        payeeId,
+        proposedRecipient: recipient,
+        amount: "0.0001",
+        purpose: "Owner invoice 7",
+      };
+      const message = {
+        agentId: "9",
+        agentSigner: agent.address,
+        asset: zeroAddress,
+        payeeId,
+        payeeVersion: "1",
+        proposedRecipient: getAddress(recipient),
+        amount: "100000000000000",
+        nonce: "6",
+        deadline: String(Math.floor(Date.now() / 1000) + 300),
+        policyVersion: "1",
+        purposeHash: keccak256(stringToHex(pending.purpose)),
+        ...(tamper || {}),
+      };
+      const requestHash = keccak256(stringToHex(ownerOperation));
+      operations.set(requestHash, { operationId: ownerOperation, message });
+      return send(200, {
+        requests: [
+          {
+            operationId: ownerOperation,
+            status: "awaiting-agent-signature",
+            requestHash,
+            payment: pending,
+            expiresAt: new Date(Number(message.deadline) * 1000).toISOString(),
+            typedData: {
+              domain: {
+                name: "GuardianVault",
+                version: "1",
+                chainId: 400,
+                verifyingContract: getAddress(vault),
+              },
+              types: paymentIntentTypes,
+              primaryType: "PaymentIntent",
+              message,
+            },
+          },
+        ],
+      });
+    }
     const payment = req.url.match(
       /^\/api\/v1\/agent\/payments\/([0-9a-f-]{36})$/,
     );
@@ -223,6 +274,11 @@ test("the client refuses to sign an intent that differs from its request", async
       }),
       problem,
     );
+    // The same checks guard a payment the owner prepared.
+    await assert.rejects(
+      agent.confirmPendingSignature(ownerOperation),
+      problem,
+    );
     assert.ok(
       !guardian.seen.some((r) => r.url.endsWith("/payment-signatures")),
       "nothing was signed or sent",
@@ -277,6 +333,8 @@ test(
 
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+      "confirm_pending_payment",
+      "list_pending_payments",
       "payment_status",
       "prepare_proposal",
       "request_payment",
@@ -316,6 +374,32 @@ test(
         "GET /api/v1/agent/payments/<id>",
       ],
     );
+
+    // A payment the owner prepared: the agent lists it and confirms it.
+    const listed = await client.callTool({
+      name: "list_pending_payments",
+      arguments: {},
+    });
+    assert.deepEqual(listed.structuredContent.requests, [
+      {
+        operationId: ownerOperation,
+        payeeId,
+        proposedRecipient: recipient,
+        amount: "0.0001",
+        purpose: "Owner invoice 7",
+        expiresAt: listed.structuredContent.requests[0].expiresAt,
+      },
+    ]);
+    const confirmed = await client.callTool({
+      name: "confirm_pending_payment",
+      arguments: { operationId: ownerOperation },
+    });
+    assert.equal(
+      confirmed.isError,
+      undefined,
+      JSON.stringify(confirmed.content),
+    );
+    assert.equal(confirmed.structuredContent.status, "confirmed-executed");
 
     const status = await client.callTool({
       name: "payment_status",

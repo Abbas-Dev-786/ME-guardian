@@ -3,6 +3,7 @@ import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
 import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
 import { DemoSimulator } from "./simulator"
+import { EnrollmentDemo } from "./enrollment-demo"
 
 export const metadata = { title: "Demo" }
 
@@ -71,6 +72,8 @@ export default function DemoPage() {
             )
           })}
         </ol>
+
+        <EnrollmentDemo />
 
         <section aria-labelledby="demo-notes" className="mt-12">
           <h2 id="demo-notes" className="text-xl font-semibold">

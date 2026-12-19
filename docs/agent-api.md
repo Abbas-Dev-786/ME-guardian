@@ -26,7 +26,7 @@ From the vault owner:
 
 | Scope | Allows |
 | --- | --- |
-| `payments` | `POST /payment-requests`, `POST /payment-signatures` |
+| `payments` | `POST /payment-requests`, `POST /payment-signatures`, `GET /pending-signatures` |
 | `status` | `GET /payments/{operationId}`, `GET /receipts/{txHash}` |
 | `proposals` | `POST /proposals`, `GET /proposals/{jobId}` |
 
@@ -181,6 +181,26 @@ The answer is `200`:
 
 `submitted` means Guardian's relayer sent the transaction. It does not mean the supplier
 was paid: the vault decides on chain.
+
+### Payments the owner prepared: `GET /pending-signatures`
+
+The owner can also prepare a payment in the owner console. It then waits for your
+signature, and the owner copies nothing to you. List what is waiting (scope `payments`):
+
+```json
+{ "requests": [ {
+  "operationId": "7a7a.", "status": "awaiting-agent-signature", "requestHash": "0x.",
+  "payment": { "payeeId": "0x.", "proposedRecipient": "0x.", "amount": "0.0001", "purpose": "Invoice 7" },
+  "expiresAt": "2026-12-19T12:00:00.000Z",
+  "typedData": { "domain": { }, "types": { }, "primaryType": "PaymentIntent", "message": { } }
+} ] }
+```
+
+Only your vault's payments for your agent are listed, and only before they expire (10
+minutes after the owner prepared them). Check `typedData.message` against `payment` as in
+step 1 (vault, chain, your key, native asset, payee, recipient, amount, `purposeHash` of
+`purpose`, deadline), then sign and send it as in step 2. The MCP server's
+`confirm_pending_payment` tool does this for you.
 
 ### Step 3. `GET /payments/{operationId}`
 

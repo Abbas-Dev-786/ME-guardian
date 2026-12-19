@@ -222,6 +222,39 @@ export function createGuardianAgent({
   const paymentStatus = (operationId) =>
     call("GET", `/payments/${encodeURIComponent(operationId)}`);
 
+  // Payments prepared for this agent that wait for its signature, most often
+  // ones the owner prepared in the owner console.
+  const pendingSignatures = () => call("GET", "/pending-signatures");
+
+  // Signs one waiting payment after the same checks as requestPayment: the
+  // intent must be for this vault, chain, key and native asset, with a short
+  // deadline, and must match the payment as the owner entered it. A payment
+  // that no longer waits returns its current status instead.
+  async function confirmPendingSignature(operationId) {
+    if (!account) throw new Error("An agent account is required to pay");
+    const id = String(operationId).toLowerCase();
+    const { requests } = await pendingSignatures();
+    const pending = requests.find((item) => item.operationId === id);
+    if (!pending) return paymentStatus(id);
+    const intent = checkIntent({
+      typedData: pending.typedData,
+      vault: vaultAddress,
+      chainId,
+      account,
+      proposal: pending.payment,
+      decimals,
+      nowSeconds: now(),
+    });
+    const signature = await account.signTypedData({
+      ...pending.typedData,
+      message: intent,
+    });
+    return call("POST", "/payment-signatures", {
+      requestHash: pending.requestHash,
+      signature,
+    });
+  }
+
   async function waitForPayment(
     operationId,
     { timeoutMs = 180_000, intervalMs = 5_000 } = {},
@@ -278,6 +311,8 @@ export function createGuardianAgent({
     vault: vaultAddress,
     requestPayment,
     paymentStatus,
+    pendingSignatures,
+    confirmPendingSignature,
     waitForPayment,
     receipt,
     prepareProposal,

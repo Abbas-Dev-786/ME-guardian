@@ -127,6 +127,48 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
   );
 
   server.registerTool(
+    "list_pending_payments",
+    {
+      title: "Payments waiting for this agent",
+      description:
+        "Payments the owner prepared in the Guardian owner console (or this agent started) that wait for this agent's signature. Each shows the supplier ID, recipient, amount in MEC, purpose and when it expires (10 minutes after it was prepared). It moves no funds; use confirm_pending_payment to pay one.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    guarded(async () => {
+      const { requests } = await agent.pendingSignatures();
+      return {
+        requests: requests.map((item) => ({
+          operationId: item.operationId,
+          ...item.payment,
+          expiresAt: item.expiresAt,
+        })),
+      };
+    }),
+  );
+
+  server.registerTool(
+    "confirm_pending_payment",
+    {
+      title: "Confirm a payment the owner prepared",
+      description:
+        "Signs one waiting payment with this agent's key and submits it, after checking that the intent Guardian returns matches the payment as listed (vault, chain, key, supplier, recipient, amount, purpose, deadline). The vault's on-chain limits and approved suppliers still decide whether it pays. Confirming again returns the existing status; it never pays twice.",
+      inputSchema: { operationId: uuid, wait: z.boolean().optional() },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    guarded(async ({ operationId, wait = true }) => {
+      const submitted = await agent.confirmPendingSignature(operationId);
+      if (!wait || !submitted.operationId) return submitted;
+      return agent.waitForPayment(submitted.operationId);
+    }),
+  );
+
+  server.registerTool(
     "payment_status",
     {
       title: "Payment status",
