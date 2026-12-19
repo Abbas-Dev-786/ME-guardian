@@ -14,7 +14,7 @@ import { agentRequestMessage } from "./request-message.mjs";
 // agent to Guardian; the key's signatures authorise each payment.
 //
 //   const agent = createGuardianAgent({ baseUrl, vault, credential, account })
-//   const paid = await agent.requestPayment({ payeeId, proposedRecipient, amount, purpose })
+//   const paid = await agent.requestPayment({ operationId, payeeId, proposedRecipient, amount, purpose })
 //   const status = await agent.waitForPayment(paid.operationId)
 
 export const API_PATH = "/api/v1/agent";
@@ -32,7 +32,12 @@ export class GuardianApiError extends Error {
 const FINAL = new Set([
   "confirmed-executed",
   "confirmed-denied",
+  // "held" ends the wait: the owner reviews it, until the intent deadline (10
+  // minutes after it was prepared). Check again with paymentStatus for
+  // confirmed-executed, held-declined or held-expired.
   "held",
+  "held-declined",
+  "held-expired",
   "reverted",
   "replaced",
   "dropped",

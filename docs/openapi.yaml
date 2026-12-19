@@ -269,11 +269,14 @@ components:
         operationId: { $ref: "#/components/schemas/Uuid" }
         status:
           type: string
-          examples: [submitted, confirmed-executed, confirmed-denied, held]
+          examples: [submitted, confirmed-executed, confirmed-denied, held, held-declined, held-expired]
         transactionHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
+        settlementTransactionHash:
+          description: For a held payment the owner paid, the finalizeHeld transaction. transactionHash stays the held request.
+          oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }]
         replacementHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
         requestHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
-        decision: { type: [string, "null"], examples: [PaymentExecuted, PaymentDenied] }
+        decision: { type: [string, "null"], examples: [PaymentExecuted, PaymentDenied, PaymentHeld, HeldPaymentDeclined, HeldPaymentExpired] }
         reasonCode: { type: [integer, "null"] }
         movementSource: { type: [string, "null"] }
         statusDetail: { type: [string, "null"] }

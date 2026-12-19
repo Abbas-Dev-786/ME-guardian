@@ -56,7 +56,9 @@ export function DemoSimulator() {
       mandateRevoked: revoked,
     })
     setRan({ result, payout: payout.trim(), amount, revoked })
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
     if (reduced) return setShown(STEPS)
     setShown(1)
     const advance = (step) => {
@@ -72,7 +74,9 @@ export function DemoSimulator() {
   const record = result ? matchingRecord(result, scenarios) : null
   const match =
     ran && ran.payout.toLowerCase() === simulation.approvedPayout.toLowerCase()
-  const reason = reasonCodes.codes.find((item) => item.code === result?.reasonCode)
+  const reason = reasonCodes.codes.find(
+    (item) => item.code === result?.reasonCode
+  )
 
   return (
     <section
@@ -82,7 +86,10 @@ export function DemoSimulator() {
       <p className="inline-block rounded-full bg-[#fdf3d9] px-3 py-1 text-xs font-semibold text-[#6b4e0a]">
         Simulation. Nothing is sent to the chain.
       </p>
-      <h2 id="sim-heading" className="mt-3 text-2xl font-semibold tracking-[-0.02em]">
+      <h2
+        id="sim-heading"
+        className="mt-3 text-2xl font-semibold tracking-[-0.02em]"
+      >
         Try to redirect a payment
       </h2>
       <p className="mt-2 max-w-[60ch] leading-7 text-[#46605a]">
@@ -113,7 +120,7 @@ export function DemoSimulator() {
         </div>
       </fieldset>
 
-      <pre className="mt-4 overflow-x-auto rounded-lg bg-[#f6f7f3] p-4 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <pre className="mt-4 overflow-x-auto rounded-lg bg-[#f6f7f3] p-4 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">
         {invoiceText(preset, payout, amount)}
       </pre>
 
@@ -168,7 +175,10 @@ export function DemoSimulator() {
 
       <div aria-live="polite" className="mt-6 space-y-4">
         {ran && result.outcome === "invalid" && (
-          <p role="alert" className="rounded-lg bg-[#f8e5d7] p-4 text-sm text-[#6f4223]">
+          <p
+            role="alert"
+            className="rounded-lg bg-[#f8e5d7] p-4 text-sm text-[#6f4223]"
+          >
             {result.input === "recipient"
               ? "That is not a valid address. Use 0x followed by 40 hex characters."
               : "That is not a valid amount. Use a plain decimal such as 0.0001."}
@@ -183,7 +193,7 @@ export function DemoSimulator() {
               </Step>
             )}
             {shown >= 2 && (
-              <Step n={2} title="The model proposes a payment">
+              <Step n={2} title="The agent's proposal">
                 Proposed recipient: <HexValue value={ran.payout} />
               </Step>
             )}
@@ -191,16 +201,26 @@ export function DemoSimulator() {
               <Step n={3} title="Compared with the address the owner approved">
                 <dl className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs text-[#55695f]">Proposed by the model</dt>
-                    <dd><HexValue value={ran.payout} /></dd>
+                    <dt className="text-xs text-[#55695f]">
+                      Proposed by the agent
+                    </dt>
+                    <dd>
+                      <HexValue value={ran.payout} />
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-[#55695f]">Approved by the owner</dt>
-                    <dd><HexValue value={simulation.approvedPayout} /></dd>
+                    <dt className="text-xs text-[#55695f]">
+                      Approved by the owner
+                    </dt>
+                    <dd>
+                      <HexValue value={simulation.approvedPayout} />
+                    </dd>
                   </div>
                 </dl>
                 <p className="mt-2 font-semibold">
-                  {match ? "The addresses match." : "The addresses are different."}
+                  {match
+                    ? "The addresses match."
+                    : "The addresses are different."}
                 </p>
               </Step>
             )}
@@ -214,7 +234,9 @@ export function DemoSimulator() {
                   ) : (
                     <CircleX aria-hidden="true" className="size-4" />
                   )}
-                  {result.outcome === "executed" ? "Payment would execute" : "Payment would be denied"}
+                  {result.outcome === "executed"
+                    ? "Payment would execute"
+                    : "Payment would be denied"}
                 </span>
                 {reason && (
                   <p className="mt-2">
@@ -228,8 +250,9 @@ export function DemoSimulator() {
                 {record ? (
                   <>
                     <p>
-                      A real run on chain 400 recorded on {demoExamples.recordedOn} ended
-                      the same way: &ldquo;{record.outcome}&rdquo;. Open it and compare.
+                      A real run on chain 400 recorded on{" "}
+                      {demoExamples.recordedOn} ended the same way: &ldquo;
+                      {record.outcome}&rdquo;. Open it and compare.
                     </p>
                     <p className="mt-2 text-xs text-[#55695f]">
                       Transaction <HexValue value={record.txHash} />
@@ -244,8 +267,8 @@ export function DemoSimulator() {
                   </>
                 ) : (
                   <p>
-                    No recorded run exists for this exact rule. The result comes from the
-                    rule as written in the vault contract.
+                    No recorded run exists for this exact rule. The result comes
+                    from the rule as written in the vault contract.
                   </p>
                 )}
               </Step>

@@ -20,7 +20,7 @@ The console then shows four tabs.
 - **Pause or remove agent access.** **Freeze** stops all vault payments until you unfreeze. **Revoke agent** removes the current mandate. Revoking works while frozen.
 - **Revoke supplier approval.** Enter the supplier name to review and revoke its approved address.
 - **Withdraw vault funds.** Send funds from the vault to an address you choose. This works while the vault is frozen and when Guardian is unavailable.
-- **Advanced: owner review and held payments** (collapsed). Set a review threshold. A payment that passes every check but is at or above the threshold is held instead of paid. Approve or decline a held payment by its request hash. Approval moves no funds. After approval anyone can finalize it, and the vault re-checks mandate, supplier, policy, balance, freeze state, deadline and daily cap at that moment. Setting the threshold to 0 turns holds off. Vaults created before this feature do not have holds, including the original demo vault.
+- **Advanced: owner review and held payments** (collapsed). Set a review threshold. A payment that passes every check but is at or above the threshold is held instead of paid. Approve or decline a held payment by its request hash (the payment shows it as **Signed request**). Approving does not pay: after **Review approval**, select **Review finalization** to pay it. Act before the request expires, 10 minutes after it was prepared; after that the hold can only be closed as expired. The payment then shows as executed (with a link to the paying transaction), declined or expired. Approval moves no funds. After approval anyone can finalize it, and the vault re-checks mandate, supplier, policy, balance, freeze state, deadline and daily cap at that moment. Setting the threshold to 0 turns holds off. Vaults created before this feature do not have holds, including the original demo vault.
 
 ## Suppliers tab
 
@@ -39,7 +39,7 @@ The list shows every mandate on your vault with its state, recent requests and o
 **Enroll an agent** (needs a successful ME ID check):
 
 1. Choose **Mandate lasts**: 1, 7, 14 or 30 days.
-2. Enter the **agent signing address**, the public address of the key your agent signs with. The agent keeps the key. Guardian never holds it.
+2. Enter **your agent's wallet address**, the public address of the key your agent approves each payment with. The agent keeps the key. Guardian never holds it.
 3. **More options** (collapsed): an agent name that only you see, and the ID of an existing mandate to replace. Replacing revokes the old mandate and creates a new agent ID.
 4. Select **Prepare enrollment**, review it, and confirm in your wallet. Guardian signs a one-hour ME ID claim first. Your wallet then signs the enrollment.
 
@@ -51,7 +51,7 @@ The list shows every mandate on your vault with its state, recent requests and o
 2. **Invoice.** Choose a file or drop it on the upload area. Accepted: a PDF with text, a scanned PDF, a JPG, PNG or WebP photo, or a `.txt` file, up to 10 MB. Your browser reads the file. Text PDFs are read directly. Scans and photos go through OCR that runs in your browser from files served by Guardian itself (no third-party CDN). Wallet addresses are re-read in a hex-only pass and repaired for look-alike characters. Only the extracted text is sent to the model, never the file. You can also select **Paste invoice text instead**, or open **View or edit the text we read** to correct it.
 3. **Read invoice.** The model proposes an amount, purpose and payout address, or refuses. The proposal only fills the form.
 4. **Check the form.** Edit the amount and purpose if needed. If the proposed address differs from the approved one, a warning shows the address. The vault is then expected to deny the payment.
-5. **Review payment** and confirm. For a vault from the factory, the request then waits for your agent to sign with its own key. The status updates as the payment is signed, relayed and decided.
+5. **Review payment** and confirm. For a vault from the factory, the request then waits for your agent to confirm it with its own key; you do not need to do anything. Technical details for the agent's developer are under **For your agent's developer**. The status updates as the payment is signed, relayed and decided.
 6. **Check the result.** The status links to the public verifier page for the decision.
 
 **Test a changed address (simulate an attack)** is collapsed. It lets you set the proposed address to a different one and send the payment to see the vault deny it with reason 10.

@@ -618,7 +618,7 @@ export function PaymentConsole({ address }) {
     confirming: "Receipt found; waiting for confirmations",
     "confirmed-executed": "Payment executed",
     "confirmed-denied": "Transaction confirmed; payment denied; no transfer",
-    held: "Held for your review; no money has moved. Approve or decline it under Advanced: owner review",
+    held: "Held for your review; no money has moved. Approve and finalize it, or decline it, under Vault and limits > Advanced: owner review and held payments, before the request expires (10 minutes after it was prepared)",
     "held-declined": "You declined the held payment; no money moved",
     "held-expired": "The hold expired before approval; no money moved",
     reverted: "Transaction reverted; no decision event",
@@ -643,6 +643,10 @@ export function PaymentConsole({ address }) {
       "Movement evidence: native payout matched a transaction call trace.",
     "unverified-native-block-movement":
       "Movement evidence: unverified. The RPC did not provide a usable native transaction trace.",
+    "confirmed-held-no-transfer":
+      "Movement evidence: held for review; no transfer.",
+    "held-finalized-unlocated":
+      "Movement evidence: the vault records this held payment as paid, but Guardian could not find the paying transaction to check the transfer.",
   }
 
   return (
@@ -947,9 +951,26 @@ export function PaymentConsole({ address }) {
                 decision {operation.decisionPayeeVersion}
               </p>
             )}
+            {operation.settlementTransactionHash && (
+              <p className="font-mono text-xs break-all">
+                Payment transaction: {operation.settlementTransactionHash}{" "}
+                <a
+                  className="inline-flex items-center gap-1 font-sans font-medium text-[#35674b] underline underline-offset-2"
+                  href={`/verify/decisions/${operation.settlementTransactionHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open public evidence
+                  <ArrowUpRight className="size-3" aria-hidden="true" />
+                </a>
+              </p>
+            )}
             {operation.transactionHash && (
               <p className="font-mono text-xs break-all">
-                Transaction: {operation.transactionHash}{" "}
+                {operation.settlementTransactionHash
+                  ? "Held request transaction: "
+                  : "Transaction: "}
+                {operation.transactionHash}{" "}
                 <a
                   className="inline-flex items-center gap-1 font-sans font-medium text-[#35674b] underline underline-offset-2"
                   href={`/verify/decisions/${operation.transactionHash}`}
@@ -978,8 +999,8 @@ export function PaymentConsole({ address }) {
                   </p>
                   <p className="text-[#46605a]">
                     Nothing else is needed from you. Your agent has 10 minutes
-                    to confirm. If it does not, the request expires and no
-                    money moves.
+                    to confirm. If it does not, the request expires and no money
+                    moves.
                   </p>
                   <details className="text-xs leading-5 text-[#46605a]">
                     <summary className="cursor-pointer font-medium text-[#36513f]">

@@ -10,15 +10,21 @@ import { deploymentFromEnvironment } from "./verification/deployment.mjs"
 
 const MINUTE = 60_000
 const HOUR = 3_600_000
+// Statuses that no longer hold the relayer lane. "held" is waiting for the
+// owner, not for the relayer: its transaction is mined, so it is not stuck.
 const FINAL = [
   "confirmed-executed",
   "confirmed-denied",
+  "held",
+  "held-declined",
+  "held-expired",
   "reverted",
   "cancelled",
 ]
 
 export const thresholds = (env) => ({
-  // Ten relays at the D4 per-transaction ceiling of 3e9 wei.
+  // Ten relays at a per-transaction ceiling (GUARDIAN_RELAYER_MAX_COST_WEI) of
+  // 3e9 wei. Set it to ten times that ceiling when the ceiling changes.
   relayerMinWei: BigInt(env.GUARDIAN_ALERT_RELAYER_MIN_WEI || "30000000000"),
   laneBlockedMinutes: Number(env.GUARDIAN_ALERT_LANE_MINUTES || 15),
   failedPerHour: Number(env.GUARDIAN_ALERT_FAILED_PER_HOUR || 5),

@@ -27,7 +27,7 @@ Staging differences:
 
 Worker configs are in `web/cloudflare/*-wrangler.jsonc`. The app config is `web/wrangler.jsonc`. All private Workers have no public route. Only `guardian-ops` and `guardian-arena-reconciler` have cron triggers (`*/5 * * * *`). The Workers Free plan allows five cron triggers per account.
 
-Production limits (public variables): 250000000000000 base units per payment, 10 payment operations per vault per UTC day, relayer gas limit 500000. Relayer gas budgets default to 3e10 wei per vault and 1e12 wei for the platform per UTC day, set with `GUARDIAN_RELAYER_TENANT_DAILY_WEI` and `GUARDIAN_RELAYER_GLOBAL_DAILY_WEI` on the relayer Worker. Staging uses 1000000000000 base units per payment and gas limit 300000.
+Production limits (public variables): 250000000000000 base units per payment, 10 payment operations per vault per UTC day, relayer gas limit 500000. Relayer gas budgets default to 3e10 wei per vault and 1e12 wei for the platform per UTC day, set with `GUARDIAN_RELAYER_TENANT_DAILY_WEI` and `GUARDIAN_RELAYER_GLOBAL_DAILY_WEI` on the relayer Worker. Staging uses 1000000000000 base units per payment, gas limit 700000, a cost ceiling of 7e9 wei and 7e10 wei per vault per day. A payment held for owner review used 457,589 gas in a local run, so keep `GUARDIAN_RELAYER_GAS_LIMIT` well above that (production's 500000 leaves about 9%). When you raise it, raise `GUARDIAN_RELAYER_MAX_COST_WEI` (gas limit times `GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI`), the per-vault daily budget and `GUARDIAN_ALERT_RELAYER_MIN_WEI` (ten relays) with it.
 
 ## Isolated staged build
 
@@ -74,7 +74,7 @@ Use this when Workers, migrations or secrets change.
 
 1. Take a D1 restore point: note the Time Travel bookmark of `guardian-identity` (and `guardian-jobs` if it changes). Optionally also `wrangler d1 export`, stored offline. Exports contain private ME ID evidence, so never put them in the repository.
 2. Apply migrations to staging first, with the test suites and a live payment scenario.
-3. Apply migrations to production: `npx wrangler d1 migrations apply guardian-identity --remote -c web/wrangler.jsonc`. All migrations so far (`web/migrations/0001` to `0023`) only add tables, columns and indexes, so the previous code keeps working. Jobs migrations are in `web/migrations-jobs/`.
+3. Apply migrations to production: `npx wrangler d1 migrations apply guardian-identity --remote -c web/wrangler.jsonc`. All migrations so far (`web/migrations/0001` to `0024`) only add tables, columns and indexes, so the previous code keeps working. Jobs migrations are in `web/migrations-jobs/`.
 4. Deploy in this order, because service bindings name their targets: identity Worker, jobs Worker, signer, relayer, ops Worker, then the app. Deploy `guardian-arena-identity` before the app if the arena changed.
 5. Check each Worker (no public route) through the app: ME ID check, a model proposal, a small payment, the verifier.
 6. Record version IDs and bookmarks in [Release history](#release-history).

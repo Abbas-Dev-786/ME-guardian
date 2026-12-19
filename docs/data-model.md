@@ -1,6 +1,6 @@
 # Data model
 
-How data is keyed per vault, which database holds it, and how long it is kept. The tables below were designed first and then built. The SQL shown is the design; the files in `web/migrations/` are the source of truth (`0013` to `0017` and `0019` to `0023` are the tenant, limits, platform control, alert and credential migrations).
+How data is keyed per vault, which database holds it, and how long it is kept. The tables below were designed first and then built. The SQL shown is the design; the files in `web/migrations/` are the source of truth (`0013` to `0017` and `0019` to `0024` are the tenant, limits, platform control, alert, credential and held-settlement migrations).
 
 ## Tenant key
 

@@ -88,7 +88,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Request a payment from the vault",
       description:
-        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. operationId is required: generate one UUID per intended payment and reuse that same operationId on every retry (timeouts, errors). A retry with the same operationId never pays twice; a new operationId is a new payment. Amount is in MEC, for example \"0.0001\".",
+        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. operationId is required: generate one UUID per intended payment and reuse that same operationId on every retry (timeouts, errors). A retry with the same operationId never pays twice; a new operationId is a new payment. Guardian does not detect the same invoice paid under two operation IDs, so keep the operationId with the invoice. A held result means the owner must review it; check payment_status later. Amount is in MEC, for example \"0.0001\".",
       inputSchema: {
         payeeId: hash32,
         recipient: address,
@@ -131,7 +131,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Payment status",
       description:
-        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code.",
+        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code. held means the owner is reviewing it; it later becomes confirmed-executed (settlementTransactionHash is the paying transaction), held-declined or held-expired.",
       inputSchema: { operationId: uuid },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

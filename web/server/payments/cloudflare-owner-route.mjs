@@ -39,6 +39,8 @@ const view = (r) => ({
   operationId: r.operation_id,
   status: r.status,
   transactionHash: r.tx_hash,
+  // For a held payment the owner approved: the finalizeHeld transaction.
+  settlementTransactionHash: r.settlement_tx_hash ?? null,
   replacementHash: r.replacement_hash,
   requestHash: r.request_hash,
   decision: r.decision,
@@ -685,23 +687,27 @@ export async function getCloudflarePayment(
           result.requestHash?.toLowerCase() === row.request_hash.toLowerCase()
         ) {
           // The request transaction held the payment. Track how the owner's
-          // review ends, so the operation never stays "submitted" forever.
-          const outcome = await heldOutcome(
-            client,
-            deployment,
-            row.request_hash
-          ).catch(() => null)
-          const next = outcome ?? { status: "held", decision: "PaymentHeld" }
+          // review ends, so the operation never stays "submitted" forever. A
+          // paid hold records the finalizeHeld transaction that paid it.
+          const next = (await heldOutcome(client, deployment, {
+            requestHash: row.request_hash,
+            heldBlock: result.transaction.blockNumber,
+            settlementTxHash: row.settlement_tx_hash,
+            confirmations: config.confirmations,
+          }).catch(() => null)) ?? { status: "held", decision: "PaymentHeld" }
+          const source =
+            next.movementSource === "native-transaction-trace"
+              ? "native-call-trace"
+              : next.movementSource || "confirmed-held-no-transfer"
           await state.db
             .prepare(
-              "UPDATE payment_operations SET status=?,decision=?,reason_code=NULL,movement_source=?,updated_at=? WHERE operation_id=? AND owner_address=?"
+              "UPDATE payment_operations SET status=?,decision=?,reason_code=NULL,movement_source=?,settlement_tx_hash=COALESCE(?,settlement_tx_hash),updated_at=? WHERE operation_id=? AND owner_address=?"
             )
             .run(
               next.status,
               next.decision,
-              next.status === "confirmed-executed"
-                ? "held-finalized-on-chain"
-                : "confirmed-held-no-transfer",
+              source,
+              next.settlementTxHash ?? null,
               Date.now(),
               row.operation_id,
               row.owner_address

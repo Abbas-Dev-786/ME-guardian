@@ -345,7 +345,12 @@ test(
     // A payment without an operationId is refused, so a retry can never pay twice.
     const noId = await client.callTool({
       name: "request_payment",
-      arguments: { payeeId, recipient, amount: "0.0001", purpose: "Invoice 42" },
+      arguments: {
+        payeeId,
+        recipient,
+        amount: "0.0001",
+        purpose: "Invoice 42",
+      },
     });
     assert.equal(noId.isError, true);
     assert.match(JSON.stringify(noId.content), /operationId/);

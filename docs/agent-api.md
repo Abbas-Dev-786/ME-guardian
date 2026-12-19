@@ -62,8 +62,10 @@ A payment is two signed calls. Both signatures come from your agent key.
 
 ### Step 1. `POST /payment-requests`
 
-Choose a new `operationId` (a random UUID v4). Reusing it later is how you retry safely: a
-retry never pays twice.
+Choose a new `operationId` (a random UUID v4) for each payment you intend, and store it
+with the invoice. Reusing it later is how you retry safely: a retry never pays twice. A new
+`operationId` is a new payment. Guardian does not detect the same invoice paid twice under
+two operation IDs; the request nonce only stops one signed request from being reused.
 
 Build this exact text, with `\n` between lines and no trailing newline:
 
@@ -192,7 +194,10 @@ chain each time you ask.
 | `submission-unknown` | Guardian lost contact while sending; it will reconcile. Keep polling. | no |
 | `confirmed-executed` | The vault paid the supplier | yes |
 | `confirmed-denied` | The vault refused; see `reasonCode`. No funds moved. | yes |
-| `held` | The amount is at or above the owner's review threshold; the owner must approve | yes, for the agent |
+| `held` | The amount is at or above the owner's review threshold; the owner must approve before the intent deadline. No funds moved yet. | yes, for the agent; check again later |
+| `confirmed-executed` after `held` | The owner approved and paid the hold. `transactionHash` stays the held request; `settlementTransactionHash` is the transaction that paid | yes |
+| `held-declined` | The owner declined the hold. No funds moved. | yes |
+| `held-expired` | The hold reached its deadline without being paid. No funds moved. | yes |
 | `reverted`, `dropped`, `replaced`, `cancelled`, `orphaned`, `ambiguous`, `failed` | The transaction did not complete as a payment | yes |
 
 `reasonCode` values include 1 vault frozen, 2 mandate revoked, 3 mandate expired, 8 payee

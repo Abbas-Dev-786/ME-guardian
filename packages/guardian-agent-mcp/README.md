@@ -58,11 +58,24 @@ in the repository root.
 | `payment_status` | Status of one of your payments, checked against the chain. | No |
 | `verify_receipt` | The verifier's evidence for a payment transaction from your vault. | No |
 
+### Retries and duplicate invoices
+
+`operationId` is required (since 2.0.0). Reusing the same `operationId` after a timeout
+or error returns the existing payment; it never pays twice. A new `operationId` is a new
+payment, even for the same supplier, amount and purpose. Guardian does not detect that
+the same invoice was paid twice under different operation IDs, so keep the
+`operationId` with your invoice record and reuse it.
+
+A `held` payment is waiting for the owner's review. Its status later becomes
+`confirmed-executed` (with `settlementTransactionHash`, the transaction that paid),
+`held-declined` or `held-expired`.
+
 There are no tools to change suppliers, limits or mandates. The credential cannot do
 that, and neither can the agent key.
 
 Before signing, the server checks that the intent Guardian returns is for your vault,
-chain, key, native asset, payee, recipient, amount, purpose and a short deadline\nwindow. If anything differs, it refuses to sign.
+chain, key, native asset, payee, recipient, amount, purpose and a short deadline
+window. If anything differs, it refuses to sign.
 
 ## Use the client in code
 
@@ -78,6 +91,7 @@ const agent = createGuardianAgent({
 })
 
 const submitted = await agent.requestPayment({
+  operationId: crypto.randomUUID(), // store it with the invoice; reuse it to retry
   payeeId: "0x…",                  // from the owner's approved supplier
   proposedRecipient: "0x…",        // that supplier's payout address
   amount: "0.0001",                // MEC

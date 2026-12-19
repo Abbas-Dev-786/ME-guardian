@@ -8,7 +8,7 @@ import { HexValue } from "@/app/verify/hex-value"
 const stateLabels = {
   "confirmed-executed": "Payment executed",
   "confirmed-denied": "Payment denied",
-  held: "Awaiting owner review",
+  held: "Held for owner review",
   confirming: "Waiting for confirmations",
   pending: "Transaction not found yet",
   dropped: "Transaction no longer found in the RPC pool",
@@ -96,7 +96,7 @@ export function DecisionView({ txHash, evidence, notice }) {
               {denied
                 ? "The vault rejected this request. No funds were transferred by it."
                 : held
-                  ? "The vault stored this request for owner review. No funds moved and daily spend was not reserved. Approval alone will not transfer funds."
+                  ? "The vault stored this request for owner review. No funds moved in this transaction and daily spend was not reserved. If the owner approves it, the payment runs in a separate finalization transaction, which has its own record."
                   : "The vault recorded this payment as executed."}
             </p>
           </div>

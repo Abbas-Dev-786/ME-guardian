@@ -1,24 +1,87 @@
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
+import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 
-// An operation whose request transaction ended in PaymentHeld is waiting for the
-// owner. The vault records how that hold ended (HoldStatus), so read it from
-// the chain instead of guessing. Returns null while the hold is still open.
+// How a hold ended, from the vault's HoldStatus. null while it is still open.
 const OUTCOMES = {
   3: { status: "held-declined", decision: "HeldPaymentDeclined" },
   4: { status: "confirmed-executed", decision: "PaymentExecuted" },
   5: { status: "held-expired", decision: "HeldPaymentExpired" },
 }
+const EXECUTED = 4
+const SCAN_CHUNK = 5000n
+const SCAN_CHUNKS = 40
 
-export async function heldOutcome(client, deployment, requestHash) {
+const heldPaymentUpdated = {
+  type: "event",
+  name: "HeldPaymentUpdated",
+  inputs: [
+    { name: "requestHash", type: "bytes32", indexed: true },
+    { name: "status", type: "uint8", indexed: false },
+  ],
+}
+
+// The finalizeHeld transaction for a request hash, searched forward from the
+// block that held it. Bounded so a status read never scans without limit.
+async function findSettlement(client, deployment, requestHash, fromBlock) {
+  const latest = await client.getBlockNumber({ cacheTime: 0 })
+  let from = BigInt(fromBlock)
+  for (let chunk = 0; chunk < SCAN_CHUNKS && from <= latest; chunk++) {
+    const to = from + SCAN_CHUNK - 1n < latest ? from + SCAN_CHUNK - 1n : latest
+    const logs = await client.getLogs({
+      address: deployment.vault,
+      event: heldPaymentUpdated,
+      args: { requestHash },
+      fromBlock: from,
+      toBlock: to,
+    })
+    const executed = logs.find((log) => Number(log.args.status) === EXECUTED)
+    if (executed) return executed.transactionHash.toLowerCase()
+    from = to + 1n
+  }
+  return null
+}
+
+// The current state of an operation whose request transaction ended in
+// PaymentHeld. `heldBlock` is that transaction's block. A finalized hold is
+// confirmed-executed only once its own transaction verifies, with the same
+// evidence checks as any other payment; until then it stays "held".
+export async function heldOutcome(
+  client,
+  deployment,
+  { requestHash, heldBlock, settlementTxHash, confirmations }
+) {
   const held = await client.readContract({
     address: deployment.vault,
     abi: vaultAbi,
     functionName: "getHeldPayment",
     args: [requestHash],
   })
-  return OUTCOMES[Number(held[1])] ?? null
-}
+  const statusCode = Number(held[1])
+  const outcome = OUTCOMES[statusCode]
+  if (!outcome) return { status: "held", decision: "PaymentHeld" }
+  if (statusCode !== EXECUTED) return outcome
 
-// Statuses that end an operation. "held" is not one of them: it stays open
-// until the owner approves, declines or lets the hold expire.
-export const HELD_RESOLVED = ["held-declined", "held-expired"]
+  const settlement =
+    settlementTxHash ||
+    (await findSettlement(client, deployment, requestHash, heldBlock))
+  if (!settlement)
+    // The vault says it paid, but the paying transaction is outside the
+    // search window. Report the on-chain fact without transfer evidence.
+    return { ...outcome, movementSource: "held-finalized-unlocated" }
+  const receipt = await readPaymentReceipt(
+    client,
+    deployment,
+    settlement,
+    confirmations
+  )
+  if (
+    receipt.status !== "confirmed-executed" ||
+    receipt.requestHash?.toLowerCase() !== requestHash.toLowerCase()
+  )
+    return { status: "held", decision: "PaymentHeld", settlementTxHash: null }
+  return {
+    ...outcome,
+    settlementTxHash: settlement,
+    movementSource: receipt.movement.source,
+  }
+}

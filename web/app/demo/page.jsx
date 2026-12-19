@@ -88,9 +88,9 @@ export default function DemoPage() {
               >
                 current status page
               </Link>{" "}
-              reads the current mandate from the chain and shows its live
-              status (Active, Expired or Revoked). Mandates expire, so check
-              that page for today&rsquo;s status.
+              reads the current mandate from the chain and shows its live status
+              (Active, Expired or Revoked). Mandates expire, so check that page
+              for today&rsquo;s status.
             </li>
             <li>
               The owner&rsquo;s ME ID association is checked by Guardian, a

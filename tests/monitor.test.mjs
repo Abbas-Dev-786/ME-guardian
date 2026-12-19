@@ -23,7 +23,7 @@ async function seed(db) {
     now,
   );
   await run(
-    "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,signed_raw_tx) VALUES ('stuck','o','h','submitted',0,?,'0x01'),('fresh','o','h','submitted',0,?,'0x02'),('done','o','h','confirmed-executed',0,0,'0x03')",
+    "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,signed_raw_tx) VALUES ('stuck','o','h','submitted',0,?,'0x01'),('fresh','o','h','submitted',0,?,'0x02'),('done','o','h','confirmed-executed',0,0,'0x03'),('held','o','h','held',0,0,'0x04')",
     now - 30 * MIN,
     now - MIN,
   );

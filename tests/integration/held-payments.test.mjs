@@ -14,13 +14,10 @@ import relayerWorker from "../../web/cloudflare/payment-relayer-worker.mjs";
 import { signOwnerClaim } from "../../web/server/identity/claim-signer.mjs";
 import { authorizeVaultAccess } from "../../web/server/vaults/access.mjs";
 import { selectAgent } from "../../web/server/vaults/agents.mjs";
-import {
-  issueCredential,
-  revokeCredential,
-  rotateCredential,
-} from "../../web/server/agents/credentials.mjs";
+import { issueCredential } from "../../web/server/agents/credentials.mjs";
 import * as v1 from "../../web/server/agents/v1.mjs";
 import { readPaymentReceipt } from "../../web/server/verification/payment-receipt.mjs";
+import { settleMinedRelays } from "../../web/server/payments/relayer-queue.mjs";
 import { createGuardianAgent } from "guardian-agent-mcp/client";
 import {
   account,
@@ -44,7 +41,7 @@ const relayerToken = "r".repeat(48);
 const jobsToken = "j".repeat(48);
 
 test(
-  "owner review holds: a held payment reaches held, then executed or declined, and both outcomes verify",
+  "owner review holds: gas ceiling, queue settlement, held, paid, declined and expired, each verified",
   { timeout: 300000 },
   async (t) => {
     const anvil = await startAnvil(t, { args: ["--base-fee", "1"] });
@@ -350,61 +347,68 @@ test(
         sleep: () => new Promise((resolve) => setTimeout(resolve, 50)),
         ...overrides,
       });
-    const raw = (path, token, { method = "GET", body } = {}) =>
-      fetcher(`${origin}${path}`, {
-        method,
-        headers: {
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
-          ...(body ? { "content-type": "application/json" } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
+
+    const status = (operationId) => agentOf(A).paymentStatus(operationId);
+    const rowStatus = async (operationId) =>
+      (
+        await db
+          .prepare("SELECT status FROM payment_operations WHERE operation_id=?")
+          .bind(operationId)
+          .first()
+      ).status;
+    const pay = (purpose, operationId = randomUUID()) =>
+      agentOf(A).requestPayment({
+        operationId,
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000005",
+        purpose,
       });
-    const rejectsWith = (promise, status, code) =>
-      assert.rejects(
-        promise,
-        (e) => e.status === status && (!code || e.code === code),
-        `${status} ${code || ""}`,
-      );
 
     // Amounts at or above the threshold are held for the owner.
-    await send(A.owner, A.vault, "GuardianVault", "setReviewThreshold", [
-      1n,
-    ]);
-    const heldOutcomeOf = async (operationId) => {
-      const status = await agentOf(A).waitForPayment(operationId, {
-        intervalMs: 50,
-      });
-      return status;
-    };
-    const holdHashOf = async (transactionHash) =>
-      (await verify(transactionHash)).requestHash;
+    await send(A.owner, A.vault, "GuardianVault", "setReviewThreshold", [1n]);
 
-    // 1. Held: the operation says so and keeps saying so.
-    const held = await agentOf(A).requestPayment({
-      operationId: randomUUID(),
-      payeeId: A.payeeId,
-      proposedRecipient: payout.address,
-      amount: "0.00000000000005",
-      purpose: "Held invoice 1",
-    });
-    await client.waitForTransactionReceipt({ hash: held.transactionHash });
-    const heldStatus = await heldOutcomeOf(held.operationId);
-    assert.equal(heldStatus.status, "held", JSON.stringify(heldStatus));
-    assert.equal(
-      (await agentOf(A).paymentStatus(held.operationId)).status,
-      "held",
+    // 1. A relayer gas ceiling below a held payment's cost refuses it before
+    //    anything is sent, and the same operation ID pays once the ceiling is
+    //    raised: a retry never needs a new ID.
+    relayerEnv.GUARDIAN_RELAYER_GAS_LIMIT = "400000";
+    const heldId = randomUUID();
+    await assert.rejects(
+      pay("Held invoice 1", heldId),
+      (e) => e.status === 503,
     );
+    relayerEnv.GUARDIAN_RELAYER_GAS_LIMIT = "700000";
+    const held = await pay("Held invoice 1", heldId);
+    assert.equal(held.operationId, heldId);
+    const heldTx = await client.waitForTransactionReceipt({
+      hash: held.transactionHash,
+    });
+    assert.ok(heldTx.gasUsed > 400000n, `held payment used ${heldTx.gasUsed}`);
+
+    // 2. The shared relayer queue records the held outcome for an operation its
+    //    owner never polls (another tenant's relay triggers it).
+    assert.equal(await rowStatus(heldId), "submitted");
+    const settled = await settleMinedRelays({
+      env: appEnv,
+      client,
+      chainId: 31337,
+      confirmations: 1,
+      owner: B.owner.address,
+      vault: B.vault,
+    });
+    assert.equal(settled, 1);
+    assert.equal(await rowStatus(heldId), "held");
+
+    // 3. The agent API reports held, and the request transaction verifies as held.
+    assert.equal((await status(heldId)).status, "held");
     const heldReceipt = await verify(held.transactionHash);
     assert.equal(heldReceipt.status, "held");
-    const requestHash = await holdHashOf(held.transactionHash);
+    const requestHash = heldReceipt.requestHash;
 
-    // 2. Owner approves and finalizes: the same operation becomes executed.
+    // 4. Approval alone does not pay; finalization does, and the same
+    //    operation becomes executed with the paying transaction recorded.
     await send(A.owner, A.vault, "GuardianVault", "approveHeld", [requestHash]);
-    assert.equal(
-      (await agentOf(A).paymentStatus(held.operationId)).status,
-      "held",
-      "approved but not finalized is still held",
-    );
+    assert.equal((await status(heldId)).status, "held");
     const finalized = await send(
       A.owner,
       A.vault,
@@ -412,41 +416,49 @@ test(
       "finalizeHeld",
       [requestHash],
     );
-    const afterFinalize = await agentOf(A).paymentStatus(held.operationId);
+    const paid = await status(heldId);
+    assert.equal(paid.status, "confirmed-executed", JSON.stringify(paid));
     assert.equal(
-      afterFinalize.status,
-      "confirmed-executed",
-      JSON.stringify(afterFinalize),
+      paid.settlementTransactionHash,
+      finalized.transactionHash.toLowerCase(),
     );
-    const finalizeReceipt = await verify(finalized.transactionHash);
-    assert.equal(
-      finalizeReceipt.status,
-      "confirmed-executed",
-      JSON.stringify(finalizeReceipt),
-    );
-    assert.equal(finalizeReceipt.requestHash, requestHash);
+    assert.equal(paid.transactionHash, held.transactionHash.toLowerCase());
+    assert.notEqual(paid.movementSource, "held-finalized-unlocated");
+    const settlement = await verify(finalized.transactionHash);
+    assert.equal(settlement.status, "confirmed-executed");
+    assert.equal(settlement.requestHash, requestHash);
+    assert.equal(settlement.intent.amount, "50000");
+    // A later read keeps the same result.
+    assert.equal((await status(heldId)).status, "confirmed-executed");
 
-    // 3. Declined: the operation ends as declined, with no transfer.
-    const declinedPay = await agentOf(A).requestPayment({
-      operationId: randomUUID(),
-      payeeId: A.payeeId,
-      proposedRecipient: payout.address,
-      amount: "0.00000000000003",
-      purpose: "Held invoice 2",
-    });
-    await client.waitForTransactionReceipt({
-      hash: declinedPay.transactionHash,
-    });
-    assert.equal(
-      (await heldOutcomeOf(declinedPay.operationId)).status,
-      "held",
-    );
+    // 5. Declined: the operation ends as declined, with no transfer.
+    const declined = await pay("Held invoice 2");
+    await client.waitForTransactionReceipt({ hash: declined.transactionHash });
+    assert.equal((await status(declined.operationId)).status, "held");
     await send(A.owner, A.vault, "GuardianVault", "declineHeld", [
-      await holdHashOf(declinedPay.transactionHash),
+      (await verify(declined.transactionHash)).requestHash,
     ]);
-    assert.equal(
-      (await agentOf(A).paymentStatus(declinedPay.operationId)).status,
-      "held-declined",
-    );
+    const declinedStatus = await status(declined.operationId);
+    assert.equal(declinedStatus.status, "held-declined");
+    assert.equal(declinedStatus.settlementTransactionHash, null);
+
+    // 6. Expired: a hold nobody acts on before its deadline ends as expired.
+    const expiring = await pay("Held invoice 3");
+    await client.waitForTransactionReceipt({ hash: expiring.transactionHash });
+    assert.equal((await status(expiring.operationId)).status, "held");
+    await client.request({ method: "evm_increaseTime", params: [3600] });
+    await client.request({ method: "evm_mine", params: [] });
+    await send(admin, A.vault, "GuardianVault", "closeExpiredHold", [
+      (await verify(expiring.transactionHash)).requestHash,
+    ]);
+    assert.equal((await status(expiring.operationId)).status, "held-expired");
+
+    // The waiting client stops at each of these, instead of polling to timeout.
+    const started = Date.now();
+    await agentOf(A).waitForPayment(expiring.operationId, {
+      timeoutMs: 20_000,
+      intervalMs: 50,
+    });
+    assert.ok(Date.now() - started < 5_000);
   },
 );

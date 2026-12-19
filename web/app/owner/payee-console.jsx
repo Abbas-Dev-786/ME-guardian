@@ -450,8 +450,8 @@ export function PayeeConsole({ wallet, address }) {
             </Button>
           </div>
           <p className="text-sm leading-6 text-[#4d6352]">
-            This proves the payout address really belongs to your supplier.
-            Copy the request, send it to them, and ask them to sign it in their
+            This proves the payout address really belongs to your supplier. Copy
+            the request, send it to them, and ask them to sign it in their
             wallet. Paste the signature they send back below. If they use two
             different wallets, both must sign.
           </p>

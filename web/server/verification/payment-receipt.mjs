@@ -245,7 +245,9 @@ export async function readPaymentReceipt(
         confirmations: confirmations.toString(),
       }
     // A finalized hold is verified from the intent the vault stored for it, and
-    // only if that intent hashes to the request hash the transaction names.
+    // only if that intent hashes to the request hash the transaction names. The
+    // vault never deletes a held intent, so the current state is read: it needs
+    // no historical (archive) state, however old the finalization is.
     let intent = call.args[0]
     if (call.functionName === "finalizeHeld") {
       const held = await client.readContract({
@@ -253,7 +255,6 @@ export async function readPaymentReceipt(
         abi: vaultAbi,
         functionName: "getHeldPayment",
         args: [call.args[0]],
-        blockNumber: receipt.blockNumber,
       })
       intent = held[0]
       if (

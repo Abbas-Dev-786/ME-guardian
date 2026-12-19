@@ -80,6 +80,8 @@ app.workers_dev = true;
 configs.ops.vars = {
   ...configs.ops.vars,
   GUARDIAN_ALERT_LABEL: "Guardian staging",
+  // Ten relays at the staging cost ceiling below (7e9 wei).
+  GUARDIAN_ALERT_RELAYER_MIN_WEI: "70000000000",
 };
 configs.ops.services = configs.ops.services.map((service) => {
   const name = stagingNames[service.service];
@@ -87,13 +89,15 @@ configs.ops.services = configs.ops.services.map((service) => {
   return { ...service, service: name };
 });
 
-// D4 relayer limits.
+// D4 relayer limits. A payment held for owner review used 457,589 gas, so the
+// gas limit leaves room for it; the cost ceiling is the gas limit times the
+// fee ceiling, and the tenant budget still allows ten relays per day.
 configs.relayer.vars = {
   ...configs.relayer.vars,
   GUARDIAN_RELAYER_GAS_LIMIT: "700000",
   GUARDIAN_RELAYER_MAX_FEE_PER_GAS_WEI: "10000",
   GUARDIAN_RELAYER_MAX_COST_WEI: "7000000000",
-  GUARDIAN_RELAYER_TENANT_DAILY_WEI: "30000000000",
+  GUARDIAN_RELAYER_TENANT_DAILY_WEI: "70000000000",
   GUARDIAN_RELAYER_GLOBAL_DAILY_WEI: "1000000000000",
 };
 
