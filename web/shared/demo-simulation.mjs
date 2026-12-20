@@ -1,8 +1,10 @@
-// A browser-side replay of the vault's payment policy for the demo page. It
-// mirrors the first four checks of PolicyChecks.firstFailure, in the contract's
-// order and with its reason codes. It sends nothing anywhere. The vault on
-// chain is the authority; this exists so a visitor can see why it decides as it
-// does, next to a real recorded run of the same rule.
+// A browser-side replay of part of the vault's payment policy for the demo
+// page. It implements 4 of the 14 checks in PolicyChecks.firstFailure (reasons
+// 2, 10, 11 and 12), in the contract's order and with its reason codes. The
+// other checks (frozen vault, expired mandate or intent, stale policy, payee
+// state, daily cap, balance and so on) are not modelled. It sends nothing
+// anywhere. The vault on chain is the authority; this exists so a visitor can
+// see why it decides as it does, next to a real recorded run of the same rule.
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/

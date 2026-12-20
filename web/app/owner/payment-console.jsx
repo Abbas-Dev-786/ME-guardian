@@ -1009,7 +1009,7 @@ export function PaymentConsole({ address }) {
                       For your agent&apos;s developer
                     </summary>
                     <p className="mt-2">
-                      With <code>guardian-agent-mcp</code> 2.0 or later the
+                      With <code>guardian-agent-mcp</code> 2.1 or later the
                       agent calls <code>list_pending_payments</code>, then{" "}
                       <code>confirm_pending_payment</code> with operation{" "}
                       <code>{operation.operationId}</code>. Without it, the

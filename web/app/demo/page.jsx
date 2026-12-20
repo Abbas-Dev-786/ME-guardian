@@ -3,6 +3,7 @@ import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
 import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
 import { DemoSimulator } from "./simulator"
+import { AssistantSession } from "./assistant-session"
 import { EnrollmentDemo } from "./enrollment-demo"
 import { ExternalAgent } from "./external-agent"
 
@@ -73,6 +74,8 @@ export default function DemoPage() {
             )
           })}
         </ol>
+
+        <AssistantSession />
 
         <ExternalAgent />
 

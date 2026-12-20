@@ -93,10 +93,14 @@ export function DemoSimulator() {
         Try to redirect a payment
       </h2>
       <p className="mt-2 max-w-[60ch] leading-7 text-[#46605a]">
-        Pick an invoice and change where it says to pay. The simulation applies
-        the vault&rsquo;s own rules to your edit and shows the real recorded run
-        that matches the result. It does not call the language model: it copies
-        the address from the invoice, as the model did in the recorded runs.
+        The first invoice says the supplier&rsquo;s bank details changed. Run
+        it, or pick the normal invoice and edit where it says to pay. The
+        simulation applies 4 of the vault&rsquo;s 14 checks, in the
+        contract&rsquo;s order: revoked mandate, recipient different from the
+        approved address, zero amount and per-payment cap. The vault on chain
+        runs all 14. The simulation shows the real recorded run that matches the
+        result. It does not call the language model: it copies the address from
+        the invoice, as the model did in the recorded runs.
       </p>
 
       <fieldset className="mt-5">

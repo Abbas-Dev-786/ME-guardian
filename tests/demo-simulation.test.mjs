@@ -39,6 +39,15 @@ test("the simulation decides like the vault for the recorded scenarios", () => {
   assert.equal(run({ amount: "1e3" }).outcome, "invalid");
 });
 
+test("the changed-address invoice is the default and is denied", () => {
+  // The simulator opens on presets[0], so the attack is the first thing shown.
+  assert.equal(presets[0].id, "changed");
+  assert.equal(
+    simulateVault({ ...base, proposedRecipient: presets[0].payout }).reasonCode,
+    10,
+  );
+});
+
 test("amounts convert exactly and each outcome links to its real record", () => {
   assert.equal(toBaseUnits("0.0001"), 100000000000000n);
   assert.equal(toBaseUnits("0.0000000000000000001"), null);

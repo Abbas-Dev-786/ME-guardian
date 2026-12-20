@@ -16,11 +16,11 @@ export function ExternalAgent() {
         A separate agent, connected through MCP
       </h2>
       <p className="mt-2 max-w-[62ch] leading-7 text-[#46605a]">
-        On {run.recordedAtUtc.slice(0, 10)} an MCP client agent with its own key
-        and a one-day credential paid from a test vault on the live deployment.
-        It started the <code>guardian-agent-mcp</code> server and used only its
-        tools ({run.tools.join(", ")}). It never called Guardian directly and
-        Guardian never held its key.
+        On {run.recordedAtUtc.slice(0, 10)} a scripted MCP client with its own
+        key and a one-day credential paid from a test vault on the live
+        deployment. It started the <code>guardian-agent-mcp</code> server and
+        used only its tools ({run.tools.join(", ")}). It never called Guardian
+        directly and Guardian never held its key.
       </p>
       <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
         {run.runs.map((item) => {

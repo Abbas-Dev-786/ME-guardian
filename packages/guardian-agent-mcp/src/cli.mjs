@@ -37,9 +37,14 @@ try {
     account: privateKeyToAccount(agentKey()),
     chainId: Number(env.GUARDIAN_CHAIN_ID || 400),
   });
-  const server = createGuardianMcpServer({ agent });
+  const { version } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const server = createGuardianMcpServer({ agent, version });
   await server.connect(new StdioServerTransport());
-  console.error(`Guardian agent MCP server ready for vault ${agent.vault}`);
+  console.error(
+    `Guardian agent MCP server ${version} ready for vault ${agent.vault}`,
+  );
 } catch (error) {
   console.error(`Guardian agent MCP server could not start: ${error.message}`);
   process.exit(1);
