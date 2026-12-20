@@ -10,7 +10,14 @@ import { MAX_LOG_WINDOW } from "./indexer.mjs"
 // all and refuses to sign or submit while more than one is active.
 //
 // `vault_agents` caches what the logs say (agent ID, signer, block). Revoked and
-// expiry state is read from `getMandate` every time, never cached.
+// expiry state is read from `getMandate` on every check, with one exception: a
+// mandate that can never be active again is cached as final. In the registry,
+// revocation is permanent and `expiresAt` is fixed at enrollment, so a mandate
+// read as revoked or expired at a block at least `confirmations` deep (where a
+// reorganization is not expected to reach) stays that way. Final rows are
+// shown from the cache and are left out of the bounded chain read. A mandate
+// whose owner differs from the vault owner is never final: the vault can be
+// transferred back.
 
 const agentRegistered = parseAbiItem(
   "event AgentRegistered(uint256 indexed agentId, address indexed owner, address indexed vault, address signer)"
@@ -95,9 +102,94 @@ export async function indexVaultMandates({
   return { complete: next > head }
 }
 
-// Reads the current on-chain state of every stored mandate for the vault.
-// A stored row whose mandate no longer belongs to this vault (a reorganized
-// enrollment) is removed.
+// A final row as listed, from the cache alone. For an expired row, `revoked`
+// is the state when it became final (a later revocation is not read).
+function finalMandate(row, block) {
+  return {
+    agentId: row.agent_id,
+    signer: getAddress(row.signer_address),
+    owner: getAddress(row.mandate_owner),
+    expiresAt: row.mandate_expires_at,
+    enrolledBlock: Number(row.enrolled_block),
+    selected: row.selected === 1,
+    label: row.label || null,
+    revoked: row.final_state === "revoked",
+    expired:
+      row.final_state === "expired" ||
+      BigInt(block.timestamp) >= BigInt(row.mandate_expires_at),
+    active: false,
+  }
+}
+
+// Marks rows final that `vaultMandates` read as revoked or expired at `block`.
+// The state is read again at the confirmed block (`confirmations - 1` below
+// `block`; `block` itself when confirmations is 1) and stored only if it
+// holds there and the mandate still belongs to this vault. A row seen
+// terminal only above the confirmed block stays open and is read next time.
+async function finalizeMandates({
+  client,
+  db,
+  chainId,
+  passportRegistry,
+  vault,
+  block,
+  confirmations,
+  candidates,
+}) {
+  if (candidates.length === 0) return
+  const number = block.number - BigInt(Math.max(1, confirmations)) + 1n
+  if (number < 0n) return
+  const confirmed =
+    number === block.number
+      ? block
+      : await client.getBlock({ blockNumber: number })
+  const statements = []
+  for (const { row, mandate } of candidates) {
+    // Not enrolled yet at the confirmed block.
+    if (BigInt(row.enrolled_block) > number) continue
+    const settled =
+      number === block.number
+        ? mandate
+        : await client.readContract({
+            address: passportRegistry,
+            abi: passportAbi,
+            functionName: "getMandate",
+            args: [BigInt(row.agent_id)],
+            blockNumber: number,
+          })
+    if (getAddress(settled.vault) !== getAddress(vault)) continue
+    const state = settled.revoked
+      ? "revoked"
+      : BigInt(confirmed.timestamp) >= BigInt(settled.expiresAt)
+        ? "expired"
+        : null
+    if (!state) continue
+    statements.push(
+      db
+        .prepare(
+          "UPDATE vault_agents SET final_state = ?, final_block = ?, signer_address = ?, mandate_owner = ?, mandate_expires_at = ? " +
+            "WHERE chain_id = ? AND vault_address = ? AND agent_id = ? AND final_state IS NULL"
+        )
+        .bind(
+          state,
+          Number(number),
+          getAddress(settled.signer).toLowerCase(),
+          getAddress(settled.owner).toLowerCase(),
+          settled.expiresAt.toString(),
+          chainId,
+          vault.toLowerCase(),
+          row.agent_id
+        )
+    )
+  }
+  if (statements.length > 0) await db.batch(statements)
+}
+
+// Reads the current on-chain state of every open (not final) stored mandate
+// for the vault, and lists final ones from the cache. A stored row whose
+// mandate no longer belongs to this vault (a reorganized enrollment) is
+// removed. Open rows seen revoked or expired at a confirmed block are marked
+// final for later reads.
 export async function vaultMandates({
   client,
   db,
@@ -105,18 +197,32 @@ export async function vaultMandates({
   passportRegistry,
   vault,
   blockNumber,
+  confirmations = 12,
   maxMandates = 100,
 }) {
-  // A vault owner can enroll any number of mandates; read a bounded number,
-  // the most recent first.
-  const { results } = await db
+  // A vault owner can enroll any number of mandates; read a bounded number of
+  // open ones, the most recent first. One extra row shows whether older open
+  // ones were left out (`truncated`): a mandate left out may be active, so
+  // callers must not treat the list as every mandate. Final rows cannot be
+  // active, so they do not count toward the bound or `truncated`.
+  const { results: open } = await db
     .prepare(
       "SELECT agent_id, signer_address, enrolled_block, selected, label FROM vault_agents " +
-        "WHERE chain_id = ? AND vault_address = ? ORDER BY CAST(agent_id AS INTEGER) DESC LIMIT ?"
+        "WHERE chain_id = ? AND vault_address = ? AND final_state IS NULL ORDER BY CAST(agent_id AS INTEGER) DESC LIMIT ?"
+    )
+    .bind(chainId, vault.toLowerCase(), maxMandates + 1)
+    .all()
+  const truncated = open.length > maxMandates
+  if (truncated) open.length = maxMandates
+  // The most recent final rows, also bounded. Leaving older ones out does not
+  // make the list incomplete for the one-active rules.
+  const { results: finals } = await db
+    .prepare(
+      "SELECT agent_id, signer_address, enrolled_block, selected, label, final_state, mandate_owner, mandate_expires_at FROM vault_agents " +
+        "WHERE chain_id = ? AND vault_address = ? AND final_state IS NOT NULL ORDER BY CAST(agent_id AS INTEGER) DESC LIMIT ?"
     )
     .bind(chainId, vault.toLowerCase(), maxMandates)
     .all()
-  results.reverse()
   const block =
     blockNumber === undefined
       ? await client.getBlock({ blockTag: "latest" })
@@ -129,8 +235,9 @@ export async function vaultMandates({
       blockNumber: block.number,
     })
   )
-  const mandates = []
-  for (const row of results) {
+  const mandates = finals.map((row) => finalMandate(row, block))
+  const candidates = []
+  for (const row of open) {
     const mandate = await client.readContract({
       address: passportRegistry,
       abi: passportAbi,
@@ -162,22 +269,85 @@ export async function vaultMandates({
       active:
         !mandate.revoked && !expired && getAddress(mandate.owner) === owner,
     })
+    if (mandate.revoked || expired) candidates.push({ row, mandate })
   }
-  return { mandates, block }
+  await finalizeMandates({
+    client,
+    db,
+    chainId,
+    passportRegistry,
+    vault,
+    block,
+    confirmations,
+    candidates,
+  })
+  mandates.sort((a, b) =>
+    BigInt(a.agentId) < BigInt(b.agentId)
+      ? -1
+      : BigInt(a.agentId) > BigInt(b.agentId)
+        ? 1
+        : 0
+  )
+  return { mandates, block, truncated }
 }
 
+// Whether a mandate list from currentMandates holds every mandate. Kept on the
+// array as well, so a caller that passes only `mandates` is still checked.
+const listState = Symbol("mandateListState")
+
 // Indexes, then reads. `fromBlock` is where the vault's mandates can start:
-// its creation block.
+// its creation block. `complete` is false while older blocks are unscanned or
+// while open (not final) stored mandates exceed `maxMandates` (`truncated`).
 export async function currentMandates(options) {
-  const { complete } = await indexVaultMandates(options)
-  return { ...(await vaultMandates(options)), complete }
+  const { complete: scanned } = await indexVaultMandates(options)
+  const read = await vaultMandates(options)
+  const complete = scanned && !read.truncated
+  Object.defineProperty(read.mandates, listState, {
+    value: { complete, truncated: read.truncated },
+  })
+  return { ...read, complete }
 }
 
 export const activeOf = (mandates) => mandates.filter((m) => m.active)
 
+// Why a mandate list may leave out an active mandate, or null when it holds
+// every mandate that can be active. Takes the result of currentMandates or its
+// `mandates` array; any other array has no completeness information.
+export function mandateListGap(list) {
+  const state = Array.isArray(list) ? list[listState] : list
+  if (state?.truncated === true)
+    return {
+      reason: "truncated",
+      message:
+        "This vault has more agent mandates enrolled than Guardian can check, so it cannot confirm that only one is active. Guardian will not sign or submit payments for this vault. Revoke every mandate you do not use: a direct contract request from any active mandate can still pass until it is revoked.",
+    }
+  if (state?.complete !== true)
+    return {
+      reason: "incomplete",
+      message:
+        "Guardian has not finished reading this vault's agent enrollments, so it cannot confirm that only one mandate is active. Try again shortly.",
+    }
+  return null
+}
+
+// The one-active rules below take the result of currentMandates
+// (`{ mandates, complete, truncated }`) or its `mandates` array. They refuse
+// unless the list is known to hold every mandate of the vault: an active
+// mandate left out of the list would otherwise pass unseen. A plain array that
+// did not come from currentMandates is refused too.
+function completeMandates(list) {
+  const mandates = Array.isArray(list) ? list : list?.mandates
+  if (!Array.isArray(mandates))
+    throw new TypeError("Expected the result of currentMandates")
+  const gap = mandateListGap(list)
+  if (gap) throw new MandateConflict(gap.message, activeOf(mandates))
+  return mandates
+}
+
 // The one-active-agent rule. `agentId` must be the vault's only active
 // mandate. Throws MandateConflict, listing every active mandate, otherwise.
-export function requireOnlyActive(mandates, agentId) {
+export function requireOnlyActive(list, agentId) {
+  const mandates = completeMandates(list)
   const active = activeOf(mandates)
   if (active.length === 1 && active[0].agentId === String(agentId)) return
   if (active.length > 1)
@@ -196,7 +366,8 @@ export function requireOnlyActive(mandates, agentId) {
 // Enrollment is allowed when the vault has no active mandate, or when it
 // replaces exactly the one that is active (the registry revokes it in the same
 // transaction).
-export function requireEnrollmentAllowed(mandates, replacesAgentId) {
+export function requireEnrollmentAllowed(list, replacesAgentId) {
+  const mandates = completeMandates(list)
   const active = activeOf(mandates)
   if (active.length === 0 && !replacesAgentId) return
   if (

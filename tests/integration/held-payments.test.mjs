@@ -363,6 +363,8 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000005",
         purpose,
+        // One invoice per operation: a retry of the same ID reuses it.
+        invoiceReference: `INV-${operationId}`,
       });
 
     // Amounts at or above the threshold are held for the owner.

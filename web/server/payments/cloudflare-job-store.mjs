@@ -45,6 +45,27 @@ const jobStatuses = new Set([
   "provider-unavailable",
 ])
 
+// Each job may be claimed (sent to the provider) at most this many times,
+// counting the first claim. Lease takeovers also count.
+export const MAX_JOB_ATTEMPTS = 5
+// Wait used when a rate-limited provider response has no Retry-After.
+export const DEFAULT_RETRY_AFTER_MS = 30_000
+
+const retryAfterMs = (seconds) =>
+  Number.isFinite(seconds) && seconds >= 0
+    ? Math.ceil(seconds * 1000)
+    : DEFAULT_RETRY_AFTER_MS
+
+// Statuses that claim() may take again while attempts remain.
+function retryableStatus(row) {
+  return (
+    !row.payment_operation_id &&
+    (row.status === "provider-rate-limited" ||
+      row.status === "provider-unavailable" ||
+      (row.status === "failed" && row.error_code === "processing-failed"))
+  )
+}
+
 export function openD1JobStore(binding) {
   if (!binding?.prepare) throw new Error("Payment job database unavailable")
   const first = (sql, ...args) =>
@@ -171,16 +192,31 @@ export function openD1JobStore(binding) {
       )
       return true
     },
+    // Takes a queued job, an expired lease, or a retryable provider failure.
+    // A rate-limited job waits for its retry_at. Retries skip the daily job
+    // limit in create(), so each job gets at most MAX_JOB_ATTEMPTS claims for
+    // them. One UPDATE decides, so concurrent retries converge on one claimer.
     async claim(jobId, owner, { now = Date.now(), leaseMs = 120_000 } = {}) {
       return (
         (await run(
-          `UPDATE payment_jobs SET status='processing',updated_at=?
-            WHERE job_id=? AND owner_address=? AND
-              (status='queued' OR (status='processing' AND updated_at<=?))`,
+          `UPDATE payment_jobs
+            SET status='processing',attempts=attempts+1,retry_at=NULL,
+              result_json=NULL,error_code=NULL,updated_at=?
+            WHERE job_id=? AND owner_address=? AND (
+              status='queued'
+              OR (status='processing' AND updated_at<=?)
+              OR (attempts<? AND payment_operation_id IS NULL AND (
+                status='provider-unavailable'
+                OR (status='failed' AND error_code='processing-failed')
+                OR (status='provider-rate-limited'
+                  AND COALESCE(retry_at,updated_at+?)<=?))))`,
           now,
           jobId,
           getAddress(owner).toLowerCase(),
-          now - leaseMs
+          now - leaseMs,
+          MAX_JOB_ATTEMPTS,
+          DEFAULT_RETRY_AFTER_MS,
+          now
         )) === 1
       )
     },
@@ -188,7 +224,14 @@ export function openD1JobStore(binding) {
       jobId,
       owner,
       status,
-      { proposal, paymentOperationId, errorCode, result, leaseAt } = {}
+      {
+        proposal,
+        paymentOperationId,
+        errorCode,
+        result,
+        leaseAt,
+        now = Date.now(),
+      } = {}
     ) {
       if (!jobStatuses.has(status))
         throw new Error("Invalid payment job status")
@@ -201,13 +244,16 @@ export function openD1JobStore(binding) {
             proposal_json=COALESCE(?,proposal_json),
             result_json=COALESCE(?,result_json),
             payment_operation_id=COALESCE(?,payment_operation_id),
-            error_code=?,updated_at=? WHERE job_id=? AND owner_address=?${leaseGuard}`,
+            error_code=?,retry_at=?,updated_at=? WHERE job_id=? AND owner_address=?${leaseGuard}`,
           status,
           proposal ? JSON.stringify(proposal) : null,
           result ? JSON.stringify(result) : null,
           paymentOperationId || null,
           errorCode || null,
-          Date.now(),
+          status === "provider-rate-limited"
+            ? now + retryAfterMs(result?.retryAfterSeconds)
+            : null,
+          now,
           jobId,
           getAddress(owner).toLowerCase(),
           ...(leaseAt === undefined ? [] : [leaseAt])
@@ -218,6 +264,8 @@ export function openD1JobStore(binding) {
 }
 
 function view(row) {
+  const attempts = Number(row.attempts ?? 0)
+  const retryable = retryableStatus(row) && attempts < MAX_JOB_ATTEMPTS
   return {
     jobId: row.job_id,
     owner: row.owner_address,
@@ -229,6 +277,17 @@ function view(row) {
     model: row.result_json ? JSON.parse(row.result_json) : null,
     paymentOperationId: row.payment_operation_id,
     errorCode: row.error_code,
+    attempts,
+    // Whether a retry of this operation may call the provider again, and the
+    // earliest time (ms) it may. retryAt is null when no retry is allowed.
+    retryable,
+    retryAt: !retryable
+      ? null
+      : row.status === "provider-rate-limited"
+        ? Number(
+            row.retry_at ?? Number(row.updated_at) + DEFAULT_RETRY_AFTER_MS
+          )
+        : Number(row.updated_at),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }

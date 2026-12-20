@@ -40,7 +40,9 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
+        "409":
+          $ref: "#/components/responses/Error"
+          description: Mandate conflict, operationId used with different input, or DUPLICATE_INVOICE (another operation holds this invoice reference; see existingOperationId).
         "413": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
@@ -241,7 +243,13 @@ components:
                 type: string
                 enum:
                   [invalid_request, credential_invalid, signature_invalid, scope_missing, wrong_vault, mandate_inactive,
-                   mandate_conflict, forbidden, not_found, conflict, too_large, rate_limited, unavailable]
+                   mandate_conflict, forbidden, not_found, conflict, DUPLICATE_INVOICE, too_large, rate_limited, unavailable]
+              existingOperationId:
+                $ref: "#/components/schemas/Uuid"
+                description: With DUPLICATE_INVOICE, the operation that holds this invoice reference.
+              existingStatus:
+                type: string
+                description: With DUPLICATE_INVOICE, that operation's status.
   schemas:
     Address: { type: string, pattern: "^0x[0-9a-fA-F]{40}$" }
     Hash32: { type: string, pattern: "^0x[0-9a-fA-F]{64}$" }
@@ -249,7 +257,7 @@ components:
     Uuid: { type: string, format: uuid }
     PaymentRequest:
       type: object
-      required: [vault, operationId, payeeId, proposedRecipient, amount, purpose, issuedAt, signature]
+      required: [vault, operationId, payeeId, proposedRecipient, amount, purpose, invoiceReference, issuedAt, signature]
       properties:
         vault: { $ref: "#/components/schemas/Address" }
         operationId: { $ref: "#/components/schemas/Uuid" }
@@ -257,6 +265,11 @@ components:
         proposedRecipient: { $ref: "#/components/schemas/Address" }
         amount: { type: string, pattern: "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$", description: Decimal MEC }
         purpose: { type: string, minLength: 1, maxLength: 240 }
+        invoiceReference:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The supplier's invoice number. A second live operation with the same reference (compared case- and space-insensitively) for the same payee and vault is refused with 409 DUPLICATE_INVOICE. Signed as part of the request text.
         issuedAt: { type: integer, description: Unix seconds, within 5 minutes of Guardian's clock }
         signature:
           $ref: "#/components/schemas/Signature"

@@ -210,7 +210,7 @@ export async function submitAgentSignature({
     .bind(config.chainId, deployment.vault.toLowerCase())
     .first()
   if (!start) throw new Error("Vault record unavailable")
-  const { mandates } = await currentMandates({
+  const listed = await currentMandates({
     client,
     db,
     chainId: config.chainId,
@@ -220,7 +220,7 @@ export async function submitAgentSignature({
     confirmations: config.confirmations || 1,
   })
   try {
-    requireOnlyActive(mandates, intent.agentId)
+    requireOnlyActive(listed, intent.agentId)
   } catch (error) {
     if (error instanceof MandateConflict)
       throw new SignatureRejected(error.message, 409)

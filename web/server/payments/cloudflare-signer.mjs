@@ -25,6 +25,7 @@ function parseIntent(value) {
 }
 
 function canonicalPayloadHash(payload) {
+  // The same object as proposalPayloadHash in cloudflare-owner-route.mjs.
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -32,6 +33,9 @@ function canonicalPayloadHash(payload) {
         proposedRecipient: getAddress(payload.proposedRecipient).toLowerCase(),
         amount: payload.amount,
         purpose: payload.purpose,
+        ...(payload.invoiceReference === undefined
+          ? {}
+          : { invoiceReference: payload.invoiceReference }),
       })
     )
     .digest("hex")

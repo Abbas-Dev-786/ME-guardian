@@ -107,6 +107,8 @@ test(
         "0018_relayer_cancellation.sql",
         "0019_request_hash_index.sql",
         "0020_platform_control.sql",
+        "0027_invoice_reference.sql",
+        "0028_vault_agent_final_state.sql",
       ],
     });
     const state = {

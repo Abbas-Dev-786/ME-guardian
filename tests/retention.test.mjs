@@ -125,6 +125,79 @@ test("identity retention follows the approved rules and keeps what is still need
   );
 });
 
+test("supplier-proof retention moves past still-active proofs and failed chain reads", async (t) => {
+  const { db } = await openTestD1(t);
+  const addProof = async (id, verifiedAt) => {
+    await db
+      .prepare(
+        "INSERT INTO vendor_proof_challenges (challenge_id,owner_address,vault_address,supplier_id,payee_id,vendor_key,payout_address,nonce,deadline,status,created_at,chain_id,payee_version) VALUES (?,'a',?,'s',?,'k','p','1',1,'verified',0,400,'4')",
+      )
+      .bind(id, vault, id)
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO vendor_registration_proofs (proof_digest,challenge_id,owner_address,supplier_id,payee_id,vendor_key,payout_address,vendor_signature,payout_signature,verified_at) VALUES (?,?,'a','s','x','k','p','0xsig','0xpay',?)",
+      )
+      .bind(`digest-${id}`, id, verifiedAt)
+      .run();
+  };
+  // 25 old proofs whose payee version is still active (5), ahead of one old
+  // superseded proof and one whose chain read always fails.
+  for (let i = 0; i < 25; i++)
+    await addProof(`active-${i}`, now - 200 * DAY + i);
+  await addProof("failing", now - 150 * DAY);
+  await addProof("superseded", now - 100 * DAY);
+  const client = {
+    async readContract({ args }) {
+      if (args[0] === "failing") throw new Error("rpc down");
+      return args[0].startsWith("active")
+        ? ["0x0", 5n, true, "0x0"]
+        : ["0x0", 6n, true, "0x0"];
+    },
+  };
+  const signature = async (id) =>
+    (
+      await db
+        .prepare(
+          "SELECT vendor_signature FROM vendor_registration_proofs WHERE proof_digest = ?",
+        )
+        .bind(`digest-${id}`)
+        .first()
+    ).vendor_signature;
+
+  // Run 1 examines the 25 active proofs and clears nothing.
+  const first = await runIdentityRetention({ db, client, now });
+  assert.equal(first.proofSignatures, 0);
+  assert.equal(await signature("superseded"), "0xsig");
+  // Run 2 skips the 25 proofs checked minutes ago and reaches the failing
+  // and superseded proofs.
+  const reads = [];
+  const counting = {
+    readContract: (call) => (
+      reads.push(call.args[0]),
+      client.readContract(call)
+    ),
+  };
+  const second = await runIdentityRetention({
+    db,
+    client: counting,
+    now: now + 60_000,
+  });
+  assert.deepEqual(reads, ["failing", "superseded"]);
+  assert.equal(second.proofSignatures, 1);
+  assert.equal(await signature("superseded"), "0x");
+  assert.equal(await signature("failing"), "0xsig");
+  assert.equal(await signature("active-0"), "0xsig");
+  // The failed read rotated to the back: once the chain answers, it is
+  // retried after the proofs checked before it.
+  client.readContract = async () => ["0x0", 6n, true, "0x0"];
+  await runIdentityRetention({ db, client, now: now + DAY });
+  assert.equal(await signature("active-24"), "0x");
+  assert.equal(await signature("failing"), "0xsig");
+  await runIdentityRetention({ db, client, now: now + 2 * DAY });
+  assert.equal(await signature("failing"), "0x");
+});
+
 test("jobs retention clears proposal data 90 days after the last update", async (t) => {
   const { db } = await openTestD1(t, { database: "jobs" });
   for (const [id, updated] of [

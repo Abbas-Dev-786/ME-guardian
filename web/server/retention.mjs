@@ -72,7 +72,11 @@ export async function runIdentityRetention({
   }
   // Rule: keep supplier signatures while the payee version is active, plus
   // 90 days. A proof older than 90 days is cleared once the chain shows its
-  // payee version is no longer the active one.
+  // payee version is no longer the active one. Each examined proof gets
+  // `retention_checked_at = now` before its chain read, so proofs that are
+  // still active (or whose read failed) go to the back of the queue and are
+  // not examined again for 12 hours; the next run reaches the proofs behind
+  // them.
   if (client) {
     const { results } = await db
       .prepare(
@@ -80,10 +84,17 @@ export async function runIdentityRetention({
          FROM vendor_registration_proofs p
          JOIN vendor_proof_challenges c ON c.challenge_id = p.challenge_id
          WHERE p.vendor_signature <> '0x' AND p.verified_at < ?
-         ORDER BY p.verified_at LIMIT ?`
+           AND COALESCE(p.retention_checked_at, 0) < ?
+         ORDER BY COALESCE(p.retention_checked_at, 0), p.verified_at LIMIT ?`
       )
-      .bind(now - 90 * DAY, proofBatch)
+      .bind(now - 90 * DAY, now - DAY / 2, proofBatch)
       .all()
+    if (results.length)
+      await changes(
+        "UPDATE vendor_registration_proofs SET retention_checked_at = ? WHERE proof_digest IN (SELECT value FROM json_each(?))",
+        now,
+        JSON.stringify(results.map((row) => row.proof_digest))
+      )
     for (const row of results) {
       try {
         const payee = await client.readContract({
@@ -101,7 +112,8 @@ export async function runIdentityRetention({
           row.proof_digest
         )
       } catch {
-        // Chain read failed; try again on the next run.
+        // Chain read failed; the proof was marked checked, so it is tried
+        // again after the proofs behind it.
       }
     }
   }

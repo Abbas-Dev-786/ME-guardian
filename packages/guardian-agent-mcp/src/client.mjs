@@ -14,7 +14,7 @@ import { agentRequestMessage } from "./request-message.mjs";
 // agent to Guardian; the key's signatures authorise each payment.
 //
 //   const agent = createGuardianAgent({ baseUrl, vault, credential, account })
-//   const paid = await agent.requestPayment({ operationId, payeeId, proposedRecipient, amount, purpose })
+//   const paid = await agent.requestPayment({ operationId, invoiceReference, payeeId, proposedRecipient, amount, purpose })
 //   const status = await agent.waitForPayment(paid.operationId)
 
 export const API_PATH = "/api/v1/agent";
@@ -170,17 +170,39 @@ export function createGuardianAgent({
   }
 
   async function requestPayment(input) {
+    checkRequest(input);
+    if (
+      typeof input.invoiceReference !== "string" ||
+      !input.invoiceReference.trim()
+    )
+      throw new Error(
+        "invoiceReference is required: the supplier's invoice number, so Guardian can refuse to pay the same invoice twice",
+      );
+    return sendRequest(input);
+  }
+
+  function checkRequest(input) {
     if (!account) throw new Error("An agent account is required to pay");
-    if (!input.operationId)
+    if (!input?.operationId)
       throw new Error(
         "operationId is required: reuse the same UUID when retrying a payment, or a retry may pay twice",
       );
+  }
+
+  // `invoiceReference` is optional here only for continuing an existing
+  // operation (confirmPendingSignature on a payment the owner prepared
+  // without one).
+  async function sendRequest(input) {
+    checkRequest(input);
     const proposal = {
       operationId: String(input.operationId).toLowerCase(),
       payeeId: input.payeeId,
       proposedRecipient: input.proposedRecipient,
       amount: String(input.amount),
       purpose: input.purpose,
+      ...(input.invoiceReference === undefined
+        ? {}
+        : { invoiceReference: input.invoiceReference }),
     };
     const issuedAt = now();
     const signature = await account.signMessage({
@@ -241,7 +263,7 @@ export function createGuardianAgent({
     if (!pending) {
       const current = await paymentStatus(id);
       if (current.status === "signed" && current.payment)
-        return requestPayment({ ...current.payment, operationId: id });
+        return sendRequest({ ...current.payment, operationId: id });
       return current;
     }
     const intent = checkIntent({

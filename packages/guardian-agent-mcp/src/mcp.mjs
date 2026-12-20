@@ -18,7 +18,18 @@ const failure = (error) => ({
       type: "text",
       text: JSON.stringify(
         error instanceof GuardianApiError
-          ? { error: error.message, code: error.code, status: error.status }
+          ? {
+              error: error.message,
+              code: error.code,
+              status: error.status,
+              // A duplicate invoice names the payment that holds it.
+              ...(error.details?.existingOperationId
+                ? {
+                    existingOperationId: error.details.existingOperationId,
+                    existingStatus: error.details.existingStatus,
+                  }
+                : {}),
+            }
           : { error: error?.message || "Request failed" },
         null,
         2,
@@ -92,12 +103,19 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Request a payment from the vault",
       description:
-        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. operationId is required: generate one UUID per intended payment and reuse that same operationId on every retry (timeouts, errors). A retry with the same operationId never pays twice; a new operationId is a new payment. Guardian does not detect the same invoice paid under two operation IDs, so keep the operationId with the invoice. A held result means the owner must review it; check payment_status later. Amount is in MEC, for example \"0.0001\".",
+        "Asks Guardian to pay an approved supplier from this agent's vault, signs the exact payment intent Guardian returns, and submits it. The vault's on-chain limits and approved suppliers decide whether it pays. operationId is required: generate one UUID per intended payment and reuse that same operationId on every retry (timeouts, errors). A retry with the same operationId never pays twice; a new operationId is a new payment. invoiceReference is required: Guardian refuses a second payment to the same supplier from this vault with the same invoice reference (code DUPLICATE_INVOICE, with existingOperationId and existingStatus) while the earlier payment is in progress, held or paid; check that operation with payment_status instead of paying again. A reference becomes free again only once the earlier payment ended without moving funds (for example denied, declined, expired or cancelled). A held result means the owner must review it; check payment_status later. Amount is in MEC, for example \"0.0001\".",
       inputSchema: {
         payeeId: hash32,
         recipient: address,
         amount: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
         purpose: z.string().min(1).max(240),
+        invoiceReference: z
+          .string()
+          .min(1)
+          .max(128)
+          .describe(
+            "The supplier's invoice number as printed on the invoice (or another ID unique to this invoice). Matched ignoring case and extra spaces.",
+          ),
         operationId: uuid,
         wait: z.boolean().optional(),
       },
@@ -114,11 +132,13 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
         recipient,
         amount,
         purpose,
+        invoiceReference,
         operationId,
         wait = true,
       }) => {
         const submitted = await agent.requestPayment({
           operationId,
+          invoiceReference,
           payeeId,
           proposedRecipient: recipient,
           amount,

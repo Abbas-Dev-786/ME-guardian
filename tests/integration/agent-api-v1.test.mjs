@@ -380,6 +380,7 @@ test(
       proposedRecipient: payout.address,
       amount: "0.00000000000005",
       purpose: "Invoice A-1",
+      invoiceReference: "Invoice A-1",
     });
     assert.equal(paidA.status, "submitted", JSON.stringify(paidA));
     await client.waitForTransactionReceipt({ hash: paidA.transactionHash });
@@ -387,6 +388,22 @@ test(
       intervalMs: 50,
     });
     assert.equal(statusA.status, "confirmed-executed", JSON.stringify(statusA));
+    // The same invoice under a new operationId is refused and names the paid one.
+    await assert.rejects(
+      agentOf(A).requestPayment({
+        operationId: randomUUID(),
+        payeeId: A.payeeId,
+        proposedRecipient: payout.address,
+        amount: "0.00000000000005",
+        purpose: "Invoice A-1 again",
+        invoiceReference: " invoice  a-1 ",
+      }),
+      (e) =>
+        e.status === 409 &&
+        e.code === "DUPLICATE_INVOICE" &&
+        e.details.existingOperationId === paidA.operationId &&
+        e.details.existingStatus === "confirmed-executed",
+    );
     const receiptA = await agentOf(A).receipt(paidA.transactionHash);
     assert.equal(receiptA.decision, "PaymentExecuted");
     assert.equal(getAddress(receiptA.transaction.to), A.vault);
@@ -396,6 +413,7 @@ test(
       proposedRecipient: payout.address,
       amount: "0.00000000000004",
       purpose: "Invoice B-1",
+      invoiceReference: "Invoice B-1",
     });
     await client.waitForTransactionReceipt({ hash: paidB.transactionHash });
     assert.equal(
@@ -648,6 +666,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
         purpose: "cross",
+        invoiceReference: "cross",
       }),
       403,
       "wrong_vault",
@@ -660,6 +679,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
         purpose: "cross",
+        invoiceReference: "cross",
       }),
       403,
     );
@@ -675,6 +695,7 @@ test(
           proposedRecipient: payout.address,
           amount: "0.00000000000001",
           purpose: "waiting",
+          invoiceReference: "waiting",
         };
         const { agentRequestMessage } =
           await import("guardian-agent-mcp/request-message");
@@ -749,6 +770,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
         purpose: "no scope",
+        invoiceReference: "no scope",
       }),
       403,
       "scope_missing",
@@ -827,6 +849,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.0000000000002",
         purpose: "over the per-payment cap",
+        invoiceReference: "over the per-payment cap",
       })
       .then(
         async (result) => {
@@ -852,6 +875,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.000000000002",
         purpose: "over the platform maximum",
+        invoiceReference: "over the platform maximum",
       }),
       400,
     );
@@ -863,6 +887,7 @@ test(
         proposedRecipient: alice.address,
         amount: "0.00000000000001",
         purpose: "not the approved payout",
+        invoiceReference: "not the approved payout",
       })
       .then(
         async (result) => {
@@ -942,6 +967,7 @@ test(
           proposedRecipient: payout.address,
           amount: "0.00000000000001",
           purpose: "during relayer outage",
+          invoiceReference: "during relayer outage",
         }),
         503,
         "unavailable",
@@ -971,6 +997,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
         purpose: "during relayer outage",
+        invoiceReference: "during relayer outage",
       });
       if (resumed.transactionHash)
         await client.waitForTransactionReceipt({
@@ -1011,6 +1038,7 @@ test(
         proposedRecipient: payout.address,
         amount: "0.00000000000001",
         purpose: "after revoke",
+        invoiceReference: "after revoke",
       }),
       403,
     );

@@ -273,6 +273,9 @@ export function pendingSignatures(context) {
           proposedRecipient: payload.proposedRecipient,
           amount: payload.amount,
           purpose: payload.purpose,
+          ...(payload.invoiceReference
+            ? { invoiceReference: payload.invoiceReference }
+            : {}),
         },
         expiresAt: new Date(Number(deadline) * 1000).toISOString(),
       })

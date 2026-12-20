@@ -4,7 +4,8 @@ import { getAddress } from "viem";
 // payment from a vault. It must be byte-identical to the server's copy in
 // web/shared/agent-request.mjs; tests/agent-request-message.test.mjs checks
 // that. Field order is fixed. `issuedAt` is unix seconds; Guardian accepts it
-// within 5 minutes of its own clock.
+// within 5 minutes of its own clock. `invoiceReference` is signed as sent (a
+// missing one as "").
 export function agentRequestMessage({
   chainId,
   vault,
@@ -13,6 +14,7 @@ export function agentRequestMessage({
   proposedRecipient,
   amount,
   purpose,
+  invoiceReference,
   issuedAt,
 }) {
   return [
@@ -24,6 +26,7 @@ export function agentRequestMessage({
     `recipient: ${getAddress(proposedRecipient)}`,
     `amount: ${amount}`,
     `purpose: ${JSON.stringify(purpose)}`,
+    `invoiceReference: ${JSON.stringify(invoiceReference ?? "")}`,
     `issuedAt: ${issuedAt}`,
   ].join("\n");
 }

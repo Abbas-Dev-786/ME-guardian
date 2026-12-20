@@ -2,6 +2,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { getAddress, keccak256, stringToHex, zeroAddress } from "viem"
 import { exactBaseUnits } from "../../shared/asset-amount.mjs"
 import {
+  invoiceReferenceProblem,
+  normalizeInvoiceReference,
+} from "../../shared/agent-request.mjs"
+import {
   paymentIntentDigest,
   paymentIntentTypes,
 } from "../../shared/typed-data.mjs"
@@ -78,6 +82,10 @@ function validate(input) {
     input.purpose.length > 240
   )
     throw new Error("Invalid proposal")
+  // The invoice reference is optional here (the agent route requires it).
+  const reference = input.invoiceReference ?? null
+  if (reference !== null && invoiceReferenceProblem(reference))
+    throw new Error("Invalid proposal")
   // Body fields such as `vault` or `chainId` are ignored: the vault comes from
   // the x-guardian-vault header (one of the wallet's own) and the chain from config.
   return {
@@ -86,7 +94,72 @@ function validate(input) {
     proposedRecipient: getAddress(input.proposedRecipient),
     amount: input.amount,
     purpose: input.purpose,
+    ...(reference === null ? {} : { invoiceReference: reference.trim() }),
   }
+}
+
+// The stored proposal's hash. cloudflare-signer.mjs recomputes it from
+// payload_json, so both build the same object. A proposal without an invoice
+// reference hashes as it did before references existed.
+export function proposalPayloadHash(proposal) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        payeeId: proposal.payeeId.toLowerCase(),
+        proposedRecipient: getAddress(proposal.proposedRecipient).toLowerCase(),
+        amount: proposal.amount,
+        purpose: proposal.purpose,
+        ...(proposal.invoiceReference === undefined
+          ? {}
+          : { invoiceReference: proposal.invoiceReference }),
+      })
+    )
+    .digest("hex")
+}
+
+// The key that matches payments of one invoice: the same chain, vault,
+// supplier and normalized reference. Stored as payment_operations.invoice_key
+// (migration 0027).
+export function invoiceKey({ chainId, vault, payeeId, invoiceReference }) {
+  return createHash("sha256")
+    .update(
+      [
+        Number(chainId),
+        vault.toLowerCase(),
+        payeeId.toLowerCase(),
+        normalizeInvoiceReference(invoiceReference),
+      ].join("|")
+    )
+    .digest("hex")
+}
+
+// An intent's deadline must be this far in the past (wall clock) before a
+// failed or reverted operation stops holding its invoice. The deadline is
+// chain time; the margin covers a chain clock that lags the server's.
+export const INVOICE_RELEASE_GRACE_SECONDS = 600
+
+// Operations that no longer hold their invoice: no funds moved and none can.
+// Every other status holds it, including in-flight, held, paid, ambiguous,
+// dropped, orphaned and replaced ones, which can still (or did) pay. Binds,
+// in order: the legacy flag (1 or 0) and the release time in unix seconds,
+// twice.
+const RELEASED_INVOICE = `(
+  status IN ('expired-unsigned','expired-signed','confirmed-denied','cancelled','held-declined','held-expired','held-expired-unclosed')
+  OR (status='failed' AND signature IS NULL AND (intent_json IS NULL OR ?=1 OR CAST(json_extract(intent_json,'$.deadline') AS INTEGER) < ?))
+  OR (status='reverted' AND intent_json IS NOT NULL AND CAST(json_extract(intent_json,'$.deadline') AS INTEGER) < ?)
+)`
+const releasedArgs = (legacy, now) => {
+  const releaseBefore = Math.floor(now / 1000) - INVOICE_RELEASE_GRACE_SECONDS
+  return [legacy ? 1 : 0, releaseBefore, releaseBefore]
+}
+
+// The operation that holds `key`, if any.
+export async function invoiceHolder(db, key, { legacy = false, now }) {
+  return db
+    .prepare(
+      `SELECT operation_id,status FROM payment_operations WHERE invoice_key=? AND NOT ${RELEASED_INVOICE} ORDER BY created_at LIMIT 1`
+    )
+    .get(key, ...releasedArgs(legacy, now))
 }
 
 async function body(request) {
@@ -234,10 +307,39 @@ export async function insertOperation(
         limit
       )
   const vault = scope.vault.toLowerCase()
+  const cap = `(SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=? AND ((chain_id=? AND vault_address=?) OR (vault_address IS NULL AND ?=1))) < ?`
+  const capArgs = [
+    owner,
+    utcStart.getTime(),
+    scope.chainId,
+    vault,
+    scope.legacy ? 1 : 0,
+    limit,
+  ]
+  if (!scope.invoiceKey)
+    return db
+      .prepare(
+        `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address)
+    SELECT ?,?,?,'queued',?,?,?,? WHERE ${cap}
+    ON CONFLICT(operation_id,owner_address) DO NOTHING`
+      )
+      .run(
+        proposal.operationId,
+        owner,
+        payloadHash,
+        now,
+        now,
+        scope.chainId,
+        vault,
+        ...capArgs
+      )
+  // With an invoice key the same statement refuses the insert while another
+  // operation holds that invoice, so two concurrent requests cannot both pass.
   return db
     .prepare(
-      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address)
-    SELECT ?,?,?,'queued',?,?,?,? WHERE (SELECT COUNT(*) FROM payment_operations WHERE owner_address=? AND created_at>=? AND ((chain_id=? AND vault_address=?) OR (vault_address IS NULL AND ?=1))) < ?
+      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address,invoice_key)
+    SELECT ?,?,?,'queued',?,?,?,?,? WHERE ${cap}
+    AND NOT EXISTS (SELECT 1 FROM payment_operations WHERE invoice_key=? AND NOT ${RELEASED_INVOICE})
     ON CONFLICT(operation_id,owner_address) DO NOTHING`
     )
     .run(
@@ -248,12 +350,10 @@ export async function insertOperation(
       now,
       scope.chainId,
       vault,
-      owner,
-      utcStart.getTime(),
-      scope.chainId,
-      vault,
-      scope.legacy ? 1 : 0,
-      limit
+      scope.invoiceKey,
+      ...capArgs,
+      scope.invoiceKey,
+      ...releasedArgs(scope.legacy, now)
     )
 }
 
@@ -293,33 +393,36 @@ export async function postCloudflarePayment(
     phase = "validate"
     operationId = proposal.operationId
     ownerKey = owner.toLowerCase()
-    const payloadHash = createHash("sha256")
-      .update(
-        JSON.stringify({
-          payeeId: proposal.payeeId,
-          proposedRecipient: proposal.proposedRecipient.toLowerCase(),
-          amount: proposal.amount,
-          purpose: proposal.purpose,
-        })
-      )
-      .digest("hex")
+    const payloadHash = proposalPayloadHash(proposal)
     const limit = Number(
       state.env.GUARDIAN_PAYMENT_OPERATIONS_PER_UTC_DAY || 10
     )
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
       throw new Error("Invalid limit")
     phase = "record"
+    const legacy = access.tenant.source === "legacy"
+    const key =
+      proposal.invoiceReference === undefined
+        ? null
+        : invoiceKey({
+            chainId: config.chainId,
+            vault: access.vault,
+            payeeId: proposal.payeeId,
+            invoiceReference: proposal.invoiceReference,
+          })
+    const recordedAt = Date.now()
     await insertOperation(
       db,
       proposal,
       ownerKey,
       payloadHash,
       limit,
-      Date.now(),
+      recordedAt,
       {
         chainId: config.chainId,
         vault: access.vault,
-        legacy: access.tenant.source === "legacy",
+        legacy,
+        invoiceKey: key,
       }
     )
     let row = await db
@@ -327,11 +430,27 @@ export async function postCloudflarePayment(
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
       )
       .get(operationId, ownerKey)
-    if (!row)
+    if (!row) {
+      // A retry of an existing operationId found its row above. Without one,
+      // the insert was refused by the invoice check or by the daily cap.
+      const holder = key
+        ? await invoiceHolder(db, key, { legacy, now: recordedAt })
+        : null
+      if (holder)
+        return json(
+          {
+            error: `This invoice reference is already used for this supplier by operation ${holder.operation_id} (status: ${holder.status}). Check that payment's status instead of paying again.`,
+            code: "DUPLICATE_INVOICE",
+            existingOperationId: holder.operation_id,
+            existingStatus: holder.status,
+          },
+          409
+        )
       return json(
         { error: "The daily payment operation limit has been reached." },
         429
       )
+    }
     if (!inVault(row, access))
       return json({ error: "Operation ID was used for another vault." }, 409)
     row = await expireSignedUnbroadcast({
@@ -459,12 +578,12 @@ export async function postCloudflarePayment(
       )
         throw new Error("Mandate mismatch")
       // One active mandate per vault: refuse while any other is active.
-      const { mandates } = await mandatesForAccess(
+      const listed = await mandatesForAccess(
         state.env.GUARDIAN_IDENTITY_DB,
         config,
         access
       )
-      requireOnlyActive(mandates, agentId)
+      requireOnlyActive(listed, agentId)
       const decimals =
         asset.toLowerCase() === zeroAddress.toLowerCase()
           ? 18
@@ -635,7 +754,7 @@ export async function postCloudflarePayment(
           error?.message === "Session required"
             ? "Connect the configured vault owner wallet to continue."
             : error?.message === "Invalid proposal"
-              ? "Check the payee ID, recipient, amount, and payment purpose."
+              ? "Check the payee ID, recipient, amount, payment purpose, and invoice reference."
               : "Payment request could not be completed. Check operation status before creating another request.",
       },
       error?.message === "Session required" ? 401 : 400

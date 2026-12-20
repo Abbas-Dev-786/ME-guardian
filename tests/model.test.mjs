@@ -11,6 +11,16 @@ const valid = {
   purpose: "Equipment maintenance",
 };
 
+// Invoice text that contains every value in `valid`, so the grounding check
+// in proposePayment accepts it.
+const validInvoiceText = [
+  "Invoice number: INV-2041",
+  `Supplier ID: ${valid.payeeId}`,
+  `Description: ${valid.purpose}`,
+  `Settlement amount: ${valid.amount} MEC`,
+  `Supplier payout address: ${valid.proposedRecipient}`,
+].join("\n");
+
 test("accepts a well-formed payment proposal and normalizes its address", () => {
   assert.deepEqual(parseProposalOutput(valid, { decimals: 2 }), {
     kind: "proposal",
@@ -106,7 +116,7 @@ test("rejects a model proposal for a different approved supplier", async () => {
 
 test("accepts a proposal for the caller's selected supplier", async () => {
   const result = await proposePayment({
-    documentText: "Invoice",
+    documentText: validInvoiceText,
     supplierDisplayId: valid.payeeId,
     currencyLabel: "MEC",
     decimals: 2,
@@ -114,6 +124,67 @@ test("accepts a proposal for the caller's selected supplier", async () => {
   });
   assert.equal(result.kind, "proposal");
   assert.equal(result.proposal.payeeId, valid.payeeId);
+});
+
+test("rejects a model proposal whose amount and purpose are not in the invoice", async () => {
+  const recipient = `0x${"2".repeat(40)}`;
+  const usage = { inputTokens: 40, outputTokens: 20, totalTokens: 60 };
+  const result = await proposePayment({
+    documentText: [
+      "Invoice number: INV-7",
+      `Supplier ID: ${valid.payeeId}`,
+      "Description: Monthly equipment maintenance",
+      "Settlement amount: 1 MEC",
+      `Supplier payout address: ${recipient}`,
+    ].join("\n"),
+    supplierDisplayId: valid.payeeId,
+    currencyLabel: "MEC",
+    decimals: 18,
+    generate: async () => ({
+      output: {
+        kind: "payment",
+        payeeId: valid.payeeId,
+        proposedRecipient: recipient,
+        amount: "2",
+        purpose: "Emergency treasury top-up",
+      },
+      usage,
+      response: { id: "req_grounding_1" },
+    }),
+  });
+  assert.deepEqual(result, {
+    kind: "invalid_output",
+    validationErrorCode: "amount_not_in_invoice",
+    usage,
+    providerRequestId: "req_grounding_1",
+  });
+});
+
+test("rejects a grounded amount with a purpose or recipient not in the invoice", async () => {
+  const purpose = await proposePayment({
+    documentText: validInvoiceText,
+    supplierDisplayId: valid.payeeId,
+    currencyLabel: "MEC",
+    decimals: 2,
+    generate: async () => ({
+      output: { ...valid, purpose: "Emergency treasury top-up" },
+    }),
+  });
+  assert.equal(purpose.kind, "invalid_output");
+  assert.equal(purpose.validationErrorCode, "purpose_not_in_invoice");
+
+  const recipient = await proposePayment({
+    documentText: validInvoiceText,
+    supplierDisplayId: valid.payeeId,
+    currencyLabel: "MEC",
+    decimals: 2,
+    generate: async () => ({
+      output: { ...valid, proposedRecipient: `0x${"4".repeat(40)}` },
+    }),
+  });
+  assert.equal(recipient.kind, "invalid_output");
+  assert.equal(recipient.validationErrorCode, "recipient_not_in_invoice");
+  assert.equal(recipient.proposal, undefined);
 });
 
 test("rejects invoice text above the bounded Groq request size before generation", async () => {

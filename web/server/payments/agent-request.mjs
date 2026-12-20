@@ -1,5 +1,8 @@
 import { getAddress, isAddress, recoverMessageAddress } from "viem"
-import { agentRequestMessage } from "../../shared/agent-request.mjs"
+import {
+  agentRequestMessage,
+  invoiceReferenceProblem,
+} from "../../shared/agent-request.mjs"
 import { d1OwnerDatabase } from "../owner-state.mjs"
 import { createChainClient } from "../vaults/access.mjs"
 import { selectedAgent } from "../vaults/agents.mjs"
@@ -50,6 +53,10 @@ export async function handleAgentPaymentRequest({
     !/^0x[0-9a-f]{130}$/i.test(input.signature)
   )
     throw new AgentRequestRejected("Invalid agent payment request")
+  if (input.invoiceReference !== undefined) {
+    const problem = invoiceReferenceProblem(input.invoiceReference)
+    if (problem) throw new AgentRequestRejected(problem)
+  }
   if (Math.abs(now() - input.issuedAt) > MAX_SKEW_SECONDS)
     throw new AgentRequestRejected(
       "issuedAt must be within 5 minutes of the current time"
@@ -60,6 +67,9 @@ export async function handleAgentPaymentRequest({
     proposedRecipient: input.proposedRecipient,
     amount: input.amount,
     purpose: input.purpose,
+    ...(input.invoiceReference === undefined
+      ? {}
+      : { invoiceReference: input.invoiceReference }),
   }
   let message
   try {
@@ -98,6 +108,29 @@ export async function handleAgentPaymentRequest({
       "This key is not the vault's selected active agent",
       403
     )
+  // A new agent payment must name its invoice, so Guardian can refuse a second
+  // operationId for the same invoice. Without a reference it only continues an
+  // operation that already exists in this vault, such as one the owner
+  // prepared without a reference whose relay the agent retries.
+  if (input.invoiceReference === undefined) {
+    const existing =
+      typeof input.operationId === "string"
+        ? await db
+            .prepare(
+              "SELECT 1 AS found FROM payment_operations WHERE operation_id=? AND chain_id=? AND vault_address=?"
+            )
+            .bind(
+              input.operationId.toLowerCase(),
+              config.chainId,
+              getAddress(input.vault).toLowerCase()
+            )
+            .first()
+        : null
+    if (!existing)
+      throw new AgentRequestRejected(
+        "invoiceReference is required: the supplier's invoice number or another ID unique to this invoice"
+      )
+  }
 
   if ((await client.getChainId()) !== config.chainId)
     throw new Error("Configured RPC chain mismatch")

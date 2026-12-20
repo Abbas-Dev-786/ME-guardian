@@ -63,7 +63,7 @@ export async function publicVaultMandates(vaultInput, request = null) {
       : platform.registrySets.find((s) => s.id === tenant.registrySet).factory
           .deployBlock
   }
-  const { mandates, block, complete } = await currentMandates({
+  const { mandates, block, complete, truncated } = await currentMandates({
     client,
     db: env.GUARDIAN_IDENTITY_DB,
     chainId: config.chainId,
@@ -91,10 +91,18 @@ export async function publicVaultMandates(vaultInput, request = null) {
       return { ...rest, selectedByGuardian: isSelected === true }
     }),
     selectedAgentId: selected?.agentId ?? null,
+    // Counted over the mandates listed. While `complete` is false, unlisted
+    // mandates may be active too: activeCount is then only a lower bound, and
+    // multipleActive false does not mean a single active mandate.
     activeCount: active.length,
+    activeCountIsLowerBound: !complete,
     multipleActive: active.length > 1,
-    // While false, older enrollments are still being indexed: ask again.
+    // While false, older enrollments are still being indexed (ask again), or
+    // the vault has more mandates than one response lists (`truncated`).
     complete,
+    // True when the vault has more open (not yet confirmed revoked or expired)
+    // mandates than one response can check.
+    truncated,
     checkedAt: { number: block.number.toString(), hash: block.hash },
   }
 }

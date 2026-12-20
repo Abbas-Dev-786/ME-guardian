@@ -5,6 +5,7 @@ import {
   fitsInvoiceDocumentBudget,
   parseProposalOutput,
 } from "../../shared/proposal.mjs"
+import { groundProposal } from "../../shared/proposal-grounding.mjs"
 
 const proposalSchema = z
   .object({
@@ -93,6 +94,17 @@ export async function proposePayment({
       return {
         kind: "invalid_output",
         validationErrorCode: "supplier_mismatch",
+        usage: result.usage,
+        providerRequestId: result.response?.id,
+      }
+    // Reject values the model did not take from this invoice. This catches
+    // misreads and injected outputs, not a deceptive invoice (see
+    // proposal-grounding.mjs for the limits).
+    const grounding = groundProposal(parsed.proposal, documentText)
+    if (!grounding.ok)
+      return {
+        kind: "invalid_output",
+        validationErrorCode: grounding.validationErrorCode,
         usage: result.usage,
         providerRequestId: result.response?.id,
       }

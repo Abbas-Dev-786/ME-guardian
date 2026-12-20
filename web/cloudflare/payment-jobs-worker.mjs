@@ -156,7 +156,8 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
         const input = JSON.parse(new TextDecoder().decode(bytes))
         if (input?.action === "create" && !env.GROQ_API_KEY) {
           // Without a model key, only a retry of a job that already left the
-          // queue can be answered. Anything else needs the model.
+          // queue can be answered. Anything else needs the model, including a
+          // retryable job, which would otherwise use up an attempt.
           const existing = await jobs
             .find({
               owner: input.owner,
@@ -165,7 +166,7 @@ export function createJobsWorker({ propose = proposePayment } = {}) {
               operationId: input.operationId,
             })
             .catch(() => null)
-          if (!existing || existing.status === "queued")
+          if (!existing || existing.status === "queued" || existing.retryable)
             return Response.json(
               { error: "jobs operation could not be completed" },
               { status: 503 }

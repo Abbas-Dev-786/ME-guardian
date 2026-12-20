@@ -68,7 +68,41 @@ function payloadKey(payload) {
     proposedRecipient: payload.proposedRecipient.toLowerCase(),
     amount: payload.amount,
     purpose: payload.purpose,
+    invoiceReference: payload.invoiceReference ?? "",
   })
+}
+
+// The saved model job keeps the full invoice text in localStorage, so it is
+// dropped after a day. An entry without a savedAt (written before it existed)
+// counts as expired.
+const MODEL_JOB_MAX_AGE_MS = 24 * 60 * 60 * 1000
+// Job statuses a new attempt under the same operation ID cannot change once
+// the server says the job is not retryable.
+const unretryableJobStatuses = new Set([
+  "provider-rate-limited",
+  "provider-unavailable",
+  "failed",
+])
+
+function readSavedModelJob(key) {
+  let saved = null
+  try {
+    saved = JSON.parse(localStorage.getItem(key) || "null")
+  } catch {
+    saved = null
+  }
+  if (!saved) {
+    localStorage.removeItem(key)
+    return null
+  }
+  if (
+    !Number.isFinite(saved.savedAt) ||
+    Date.now() - saved.savedAt > MODEL_JOB_MAX_AGE_MS
+  ) {
+    localStorage.removeItem(key)
+    return null
+  }
+  return saved
 }
 
 export function PaymentConsole({ address }) {
@@ -78,6 +112,7 @@ export function PaymentConsole({ address }) {
   const [proposedRecipient, setProposedRecipient] = useState("")
   const [amount, setAmount] = useState("")
   const [purpose, setPurpose] = useState("Synthetic invoice payment")
+  const [invoiceReference, setInvoiceReference] = useState("")
   const [operation, setOperation] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -190,7 +225,7 @@ export function PaymentConsole({ address }) {
           `Shorten invoice text to fit the ${MAX_INVOICE_DOCUMENT_JSON_BYTES.toLocaleString()}-byte model request budget.`
         )
       const savedKey = `${storageKey}.model-job`
-      const prior = JSON.parse(localStorage.getItem(savedKey) || "null")
+      const prior = readSavedModelJob(savedKey)
       const proposalInput = {
         documentText: text,
         supplierDisplayId: resolvedPayeeId,
@@ -199,11 +234,18 @@ export function PaymentConsole({ address }) {
       }
       const sameInput =
         JSON.stringify(prior?.proposalInput) === JSON.stringify(proposalInput)
-      const jobOperationId = sameInput ? prior.operationId : crypto.randomUUID()
+      // A job that ended without a proposal and that the server will not
+      // retry would come back unchanged under its old ID, so ask again with a
+      // new one.
+      const priorFinal =
+        prior?.retryable === false && unretryableJobStatuses.has(prior.status)
+      const jobOperationId =
+        sameInput && !priorFinal ? prior.operationId : crypto.randomUUID()
       const jobDraft = {
         operationId: jobOperationId,
         documentText: text,
         proposalInput,
+        savedAt: Date.now(),
       }
       localStorage.setItem(savedKey, JSON.stringify(jobDraft))
       const response = await ownerFetch("/api/owner/payment-jobs", {
@@ -219,7 +261,12 @@ export function PaymentConsole({ address }) {
       if (!response.ok) throw new Error(result.error || "Model job failed.")
       localStorage.setItem(
         savedKey,
-        JSON.stringify({ ...jobDraft, jobId: result.jobId })
+        JSON.stringify({
+          ...jobDraft,
+          jobId: result.jobId,
+          status: result.status,
+          retryable: result.retryable,
+        })
       )
       setModelJob(result)
       if (result.status === "proposal-ready" && result.proposal) {
@@ -275,6 +322,7 @@ export function PaymentConsole({ address }) {
           setProposedRecipient(saved.payload.proposedRecipient || "")
           setAmount(saved.payload.amount || "")
           setPurpose(saved.payload.purpose || "Synthetic invoice payment")
+          setInvoiceReference(saved.payload.invoiceReference || "")
           setOperation({
             ...saved,
             operationId: saved.operationId,
@@ -298,15 +346,9 @@ export function PaymentConsole({ address }) {
   useEffect(() => {
     if (!storageKey) return
     const timer = setTimeout(() => {
-      try {
-        const saved = JSON.parse(
-          localStorage.getItem(`${storageKey}.model-job`) || "null"
-        )
-        if (saved?.documentText) setInvoiceText(saved.documentText)
-        if (saved?.jobId) setModelJob({ jobId: saved.jobId, status: "queued" })
-      } catch {
-        localStorage.removeItem(`${storageKey}.model-job`)
-      }
+      const saved = readSavedModelJob(`${storageKey}.model-job`)
+      if (saved?.documentText) setInvoiceText(saved.documentText)
+      if (saved?.jobId) setModelJob({ jobId: saved.jobId, status: "queued" })
     }, 0)
     return () => clearTimeout(timer)
   }, [storageKey])
@@ -322,13 +364,26 @@ export function PaymentConsole({ address }) {
         )
         if (!response.ok) return
         const next = await response.json()
-        if (!cancelled)
-          setModelJob((current) =>
-            current?.status === next.status &&
-            current?.paymentOperationId === next.paymentOperationId
-              ? current
-              : next
+        if (cancelled) return
+        // Keep the saved job's last status, so a later read can tell whether
+        // its operation ID may be reused.
+        const savedKey = `${storageKey}.model-job`
+        const saved = readSavedModelJob(savedKey)
+        if (saved?.jobId === modelJob.jobId)
+          localStorage.setItem(
+            savedKey,
+            JSON.stringify({
+              ...saved,
+              status: next.status,
+              retryable: next.retryable,
+            })
           )
+        setModelJob((current) =>
+          current?.status === next.status &&
+          current?.paymentOperationId === next.paymentOperationId
+            ? current
+            : next
+        )
       } catch {
         if (!cancelled)
           setModelMessage("Job status is temporarily unavailable.")
@@ -472,6 +527,9 @@ export function PaymentConsole({ address }) {
       proposedRecipient: proposedRecipient.trim(),
       amount: amount.trim(),
       purpose: purpose.trim(),
+      ...(invoiceReference.trim()
+        ? { invoiceReference: invoiceReference.trim() }
+        : {}),
     }
     try {
       if (!storageKey || !chainConfig || !draftLoaded)
@@ -582,6 +640,10 @@ export function PaymentConsole({ address }) {
           setOperation(uncertain)
           localStorage.setItem(storageKey, JSON.stringify(uncertain))
         }
+        if (result.code === "DUPLICATE_INVOICE")
+          throw new Error(
+            `This invoice was already submitted to this supplier as operation ${result.existingOperationId} (status: ${result.existingStatus}). Nothing new was sent. Check that payment before paying this invoice again.`
+          )
         throw new Error(result.error || "Payment request failed.")
       }
       const next = { ...initial, ...result, payload }
@@ -646,6 +708,7 @@ export function PaymentConsole({ address }) {
       // operation, which are not a model proposal.
       setAmount("")
       setPurpose("")
+      setInvoiceReference("")
       setPayeeId("")
       setApprovedRecipient("")
       setPayeeRecord(null)
@@ -901,6 +964,23 @@ export function PaymentConsole({ address }) {
               className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
               required
             />
+          </label>
+          <label className="block max-w-sm space-y-2 text-sm font-medium text-[#2a4234]">
+            Invoice reference (optional)
+            <Input
+              value={invoiceReference}
+              onChange={(event) => setInvoiceReference(event.target.value)}
+              disabled={lockedForRecovery}
+              maxLength={128}
+              placeholder="e.g. INV-0042"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
+            />
+            <span className="block text-xs leading-5 font-normal text-[#46605a]">
+              The supplier&apos;s invoice number. With it, Guardian refuses to
+              pay the same invoice to this supplier twice.
+            </span>
           </label>
           <details className="rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
             <summary className="cursor-pointer font-medium text-[#2a4234]">
@@ -1182,6 +1262,12 @@ export function PaymentConsole({ address }) {
               <dt className="text-[#66737D]">Purpose</dt>
               <dd className="break-words">{purpose}</dd>
             </div>
+            {invoiceReference.trim() && (
+              <div className="space-y-1">
+                <dt className="text-[#66737D]">Invoice reference</dt>
+                <dd className="break-words">{invoiceReference.trim()}</dd>
+              </div>
+            )}
             {recipientChanged && (
               <div className="rounded-lg border border-[#f0d8d0] bg-[#fff5f1] p-3 text-xs leading-5 text-[#8c4939]">
                 This address does not match the owner-approved destination. The

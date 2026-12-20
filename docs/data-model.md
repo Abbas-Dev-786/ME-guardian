@@ -63,7 +63,25 @@ CREATE UNIQUE INDEX vault_agents_one_selected
 ```
 
 Rows come from `AgentRegistered` logs filtered by the indexed `vault` topic.
-The revoked and expiry state is read from `getMandate` when shown, not cached.
+The revoked and expiry state is read from `getMandate` when shown.
+
+**`0028_vault_agent_final_state.sql`** caches terminal mandate state. A row is
+marked `final_state = 'revoked' | 'expired'` only when `getMandate` shows it at a
+block at least `confirmations` deep (revocation is permanent and `expiresAt` is
+fixed at enrollment). Final rows are never read from chain again and never count
+toward the per-request bound. If the open rows exceed the bound, the list is
+`truncated` and Guardian refuses to sign, submit or enroll for that vault.
+
+**`0027_invoice_reference.sql`** adds `payment_operations.invoice_key`, the
+sha256 of `chainId|vault|payeeId|normalized invoice reference`. The insert
+refuses a second operation with the same key unless the earlier one is in a
+status where no funds moved and none can (see `invoiceHolder` in
+`web/server/payments/cloudflare-owner-route.mjs`). Agent requests must carry an
+invoice reference; owner payments may.
+
+**Jobs `0002_job_retries.sql`** adds `payment_jobs.attempts` and `retry_at`. A
+job that ended rate limited (after `retry_at`), provider unavailable, or failed
+in processing can be claimed again, up to 5 attempts in total.
 
 **`0015_operation_scope.sql`** adds the tenant columns to payment operations.
 
@@ -135,7 +153,7 @@ must join through the challenge.
 | `owner_sessions` | Bearer-token hash | Delete 7 days after `expires_at` |
 | `identity_requests` and `identity_lookup_budget` | Low | Delete windows older than 1 hour |
 | `identity_observations.private_evidence` | Private ME ID data | Private part cleared 61 days after the check; the digest is kept (`web/server/retention.mjs`) |
-| `vendor_registration_proofs` signatures | Supplier signatures | Keep while the payee version is active, plus 90 days |
+| `vendor_registration_proofs` signatures | Supplier signatures | Keep while the payee version is active, plus 90 days. Each run checks up to 25 proofs on chain, least recently checked first, and marks each checked proof (`retention_checked_at`, migration `0026`), so proofs still active or with a failed chain read are retried after the others, at most every 12 hours |
 | `payment_jobs.proposal_json` | Business data; no invoice text (only `input_hash` is stored) | Delete 90 days after the job reaches a final state |
 | `agent_credentials` | Token hash, scopes | Deleted 90 days after revocation or expiry |
 | `agent_proposals` links | Agent-to-job link | Deleted 120 days after creation |

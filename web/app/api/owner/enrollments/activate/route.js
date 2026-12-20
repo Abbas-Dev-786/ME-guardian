@@ -129,12 +129,12 @@ export async function POST(request) {
     if (currentBlock.hash !== latestBlock.hash)
       throw new Error("Chain reorganized during mandate activation")
     // The vault's only active mandate must be this one.
-    const { mandates } = await mandatesForAccess(
+    const listed = await mandatesForAccess(
       state.env.GUARDIAN_IDENTITY_DB,
       config,
       access
     )
-    requireOnlyActive(mandates, agentId.toString())
+    requireOnlyActive(listed, agentId.toString())
     await selectAgent(
       state.env.GUARDIAN_IDENTITY_DB,
       config.chainId,

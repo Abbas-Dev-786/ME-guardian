@@ -28,7 +28,29 @@ function authorised(context, input, { vault = true } = {}) {
   )
 }
 
-export function createJobsHandler({ context, jobs, propose = proposePayment }) {
+// When a retry may not call the provider yet, report the time still to wait.
+// When no retries remain, drop the countdown: repeating the same operation
+// will not call the provider again.
+function withRetryHint(job, now) {
+  if (job?.status !== "provider-rate-limited" || !job.model) return job
+  const model = { ...job.model }
+  delete model.retryAfterSeconds
+  if (!job.retryable) return { ...job, model }
+  return {
+    ...job,
+    model: {
+      ...model,
+      retryAfterSeconds: Math.max(0, Math.ceil((job.retryAt - now) / 1000)),
+    },
+  }
+}
+
+export function createJobsHandler({
+  context,
+  jobs,
+  propose = proposePayment,
+  clock = Date.now,
+}) {
   return async (input) => {
     if (input?.action === "get") {
       if (!authorised(context, input, { vault: false })) throw rejectAuthority()
@@ -53,7 +75,8 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
     if (!authorised(context, input)) throw rejectAuthority()
     // Each owner, and the platform as a whole, gets a daily number of model
     // jobs, so no tenant can use up the shared model budget. A retry of an
-    // existing job is answered without counting.
+    // existing job is answered without counting; claim() bounds how often a
+    // provider failure may be retried.
     const job = await jobs.create({
       owner: input.owner,
       chainId: input.chainId,
@@ -65,9 +88,12 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
         global: context.modelJobsGlobalPerDay || 500,
       },
     })
-    const claimedAt = Date.now()
+    const claimedAt = clock()
     if (!(await jobs.claim(job.jobId, input.owner, { now: claimedAt })))
-      return await jobs.get({ jobId: job.jobId, owner: input.owner })
+      return withRetryHint(
+        await jobs.get({ jobId: job.jobId, owner: input.owner }),
+        claimedAt
+      )
     try {
       const result = await propose(input.proposalInput)
       const status = {
@@ -90,13 +116,18 @@ export function createJobsHandler({ context, jobs, propose = proposePayment }) {
               : undefined,
         result,
         leaseAt: claimedAt,
+        now: clock(),
       })
       const current = await jobs.get({ jobId: job.jobId, owner: input.owner })
-      return written ? { ...current, model: result } : current
+      return withRetryHint(
+        written ? { ...current, model: result } : current,
+        clock()
+      )
     } catch {
       await jobs.update(job.jobId, input.owner, "failed", {
         errorCode: "processing-failed",
         leaseAt: claimedAt,
+        now: clock(),
       })
       return await jobs.get({ jobId: job.jobId, owner: input.owner })
     }

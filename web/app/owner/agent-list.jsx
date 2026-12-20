@@ -203,10 +203,17 @@ export function AgentList({ wallet, address }) {
             ))}
           </ul>
         )}
+        {data?.truncated && (
+          <p className="mt-3 text-sm leading-6 text-[#6a7e73]">
+            Not every mandate is listed: this vault has more open mandates than
+            Guardian checks at once. Revoke the ones you do not use. Once a
+            revocation is confirmed on chain, older mandates appear here.
+          </p>
+        )}
         {data && (
           <AgentCredentials
             activeAgent={
-              data.activeCount === 1
+              data.activeCount === 1 && !data.blocked
                 ? data.mandates.find((m) => m.active && m.selected) || null
                 : null
             }

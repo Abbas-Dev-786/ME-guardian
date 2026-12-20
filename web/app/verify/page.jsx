@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/site-header"
 import { ReceiptLookup } from "./receipt-lookup"
 import { MandateSection } from "./mandate-view"
 import { BrowserMandate } from "./browser-mandate"
+import { VaultLookup } from "./vault-lookup"
 
 export const metadata = { title: "Verify" }
 
@@ -30,8 +31,8 @@ function browserConfig() {
   }
 }
 
-export default async function VerifyPage() {
-  await connection()
+// The configured (demo) agent's authorization. Shown when no vault is looked up.
+async function ConfiguredMandate() {
   const configuredId = await configuredMandateId()
   const valid = configuredId && /^[1-9][0-9]{0,77}$/.test(configuredId)
   let mandate = null
@@ -48,6 +49,22 @@ export default async function VerifyPage() {
     }
   }
   const fallback = unavailable ? browserConfig() : null
+  return fallback ? (
+    <BrowserMandate agentId={configuredId} config={fallback} />
+  ) : (
+    <MandateSection mandate={mandate} error={error} />
+  )
+}
+
+function queryValue(value) {
+  return typeof value === "string" ? value.trim().slice(0, 200) : ""
+}
+
+export default async function VerifyPage({ searchParams }) {
+  await connection()
+  const query = await searchParams
+  const vault = queryValue(query.vault)
+  const agent = queryValue(query.agent)
 
   return (
     <div className="min-h-screen bg-[#f6f7f3] text-[#172d28]">
@@ -75,10 +92,11 @@ export default async function VerifyPage() {
         </section>
 
         <div className="mt-14 border-t border-[#dce3dc] pt-10">
-          {fallback ? (
-            <BrowserMandate agentId={configuredId} config={fallback} />
-          ) : (
-            <MandateSection mandate={mandate} error={error} />
+          <VaultLookup key={`${vault}|${agent}`} vault={vault} agent={agent} />
+          {!vault && (
+            <div className="mt-12">
+              <ConfiguredMandate />
+            </div>
           )}
           <p className="mt-4 text-sm text-[#55695f]">
             Authorization can change. A payment record shows what was true when

@@ -122,7 +122,7 @@ Limits that affect investigations (D4, D7): no `txpool_*`, no `debug_traceTransa
 | --- | --- |
 | `GET /api/verify/decisions/{txHash}` | Decision for a transaction. The vault is read from the transaction and proven against the approved factories. Any other contract returns `invalid`. |
 | `GET /api/verify/mandates/{agentId}?vault=0x...` | One mandate with its owner and vault. |
-| `GET /api/verify/vaults/{vault}/mandates` | Every mandate of a vault from `AgentRegistered` logs, with `activeCount`. At most 3 log windows and 50 mandates per request, 20 requests per minute per client IP. Call again while `complete` is false. |
+| `GET /api/verify/vaults/{vault}/mandates` | Every mandate of a vault from `AgentRegistered` logs, with `activeCount`. At most 3 log windows and 50 mandates per request, 20 requests per minute per client IP. Call again while `complete` is false. `truncated: true` means the vault has more than 50 open (not revoked or expired) mandates and some are not listed; `activeCountIsLowerBound: true` (whenever `complete` is false) means `activeCount` counts only the listed ones. Payments and enrollment for such a vault fail closed: Guardian refuses to sign, submit or prepare enrollments until the list is complete. Revoked or expired mandates confirmed at `confirmations` depth are cached as final (`vault_agents.final_state`, migration `0028`) and no longer count toward the bound, so revoking extra mandates clears `truncated`. |
 
 ### Queries on the identity database
 

@@ -306,3 +306,32 @@ test("a claimer that lost its lease cannot overwrite the new holder's result", a
     "proposal-ready",
   );
 });
+
+test("jobs worker retries a rate-limited operation once its wait has passed", async (t) => {
+  const results = [
+    { kind: "provider_rate_limited", retryAfterSeconds: 60 },
+    { kind: "provider_rate_limited", retryAfterSeconds: 0 },
+    { kind: "refused" },
+  ];
+  let calls = 0;
+  const worker = createJobsWorker({ propose: async () => results[calls++] });
+  const environment = env(await d1(t));
+  const send = async (id) =>
+    (await worker.fetch(post(createBody(id)), environment)).json();
+
+  const limited = await send("op-retry-1");
+  assert.equal(limited.status, "provider-rate-limited");
+  const early = await send("op-retry-1");
+  assert.equal(early.jobId, limited.jobId);
+  assert.equal(early.status, "provider-rate-limited");
+  assert.ok(early.model.retryAfterSeconds > 0);
+  assert.equal(calls, 1);
+
+  // A zero Retry-After allows the same operation to call the provider again.
+  const second = await send("op-retry-2");
+  assert.equal(second.status, "provider-rate-limited");
+  const retried = await send("op-retry-2");
+  assert.equal(retried.jobId, second.jobId);
+  assert.equal(retried.status, "refused");
+  assert.equal(calls, 3);
+});

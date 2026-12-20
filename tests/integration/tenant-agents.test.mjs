@@ -692,12 +692,13 @@ test(
         return agentV1.paymentSignature(context);
       throw new Error(`Unexpected agent API call ${url}`);
     };
-    const agentProposal = (amount) => ({
-      operationId: randomUUID(),
+    const agentProposal = (amount, operationId = randomUUID()) => ({
+      operationId,
       payeeId: B.payeeId,
       proposedRecipient: payout.address,
       amount,
       purpose: "Agent-initiated test payment",
+      invoiceReference: `INV-${operationId}`,
     });
     const viaAgent = await requestPayment({
       baseUrl: origin,

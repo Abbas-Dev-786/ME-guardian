@@ -110,6 +110,12 @@ No production-funds claim is made. No customer funds before an independent contr
   `selectedByGuardian` per mandate and `selectedAgentId`
   (`web/server/verification/vault-mandates.mjs`); before that it hid the selection. The
   owner's agent names stay private.
+- The verifier also returns `truncated` (more open mandates than the 50 listed) and
+  `activeCountIsLowerBound` (true while `complete` is false). Payments and enrollment fail
+  closed for a vault whose list is truncated or incomplete, and the owner page reports it
+  as blocked (`blockedReason`). Revoked or expired mandates confirmed at `confirmations`
+  depth are cached as final and leave the bounded read (`tests/mandate-truncation.test.mjs`,
+  `tests/mandate-final-state.test.mjs`).
 - Deployed to staging (app `1fe9488e…`): vault B's list shows the revoked agent 2 and the
   replacement agent 3, active and `selectedByGuardian: true`, with no owner labels.
 - Deployed to production with the owner's approval (app `9badb598…`, 2026-12-17): vault A's

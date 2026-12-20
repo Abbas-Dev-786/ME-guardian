@@ -54,7 +54,7 @@ in the repository root.
 | Tool | What it does | Moves funds |
 | --- | --- | --- |
 | `prepare_proposal` | Reads invoice text with Guardian's model and suggests a payment. Pass `jobId` to check an earlier one. Invoice text goes to Guardian's model provider. | No |
-| `request_payment` | Asks Guardian for a payment to an approved supplier, checks the returned intent, signs it, submits it and waits for the vault's decision. `operationId` is required: use one UUID per intended payment and reuse it on every retry. | Yes, within the vault's on-chain limits |
+| `request_payment` | Asks Guardian for a payment to an approved supplier, checks the returned intent, signs it, submits it and waits for the vault's decision. `operationId` is required: use one UUID per intended payment and reuse it on every retry. `invoiceReference` (the invoice number) is required; a second payment of the same invoice is refused. | Yes, within the vault's on-chain limits |
 | `list_pending_payments` | Payments the owner prepared in the owner console that wait for your signature: supplier, recipient, amount, purpose and expiry. | No |
 | `confirm_pending_payment` | Checks one waiting payment against the intent Guardian returns, signs it and submits it. Confirming again returns its status. | Yes, within the vault's on-chain limits |
 | `payment_status` | Status of one of your payments, checked against the chain. | No |
@@ -64,9 +64,21 @@ in the repository root.
 
 `operationId` is required (since 2.0.0). Reusing the same `operationId` after a timeout
 or error returns the existing payment; it never pays twice. A new `operationId` is a new
-payment, even for the same supplier, amount and purpose. Guardian does not detect that
-the same invoice was paid twice under different operation IDs, so keep the
-`operationId` with your invoice record and reuse it.
+payment.
+
+`invoiceReference` is required too: the supplier's invoice number, or another ID unique
+to that invoice. Guardian refuses a second payment from your vault to the same supplier
+with the same reference, compared ignoring case and extra spaces (`INV 0042` and
+` inv  0042` match). The refusal is HTTP 409 with code `DUPLICATE_INVOICE`,
+`existingOperationId` and `existingStatus`; check that payment with `payment_status`
+instead of paying again. The reference is free again only once the earlier payment ended
+without moving funds and can no longer pay: `confirmed-denied`, `held-declined`,
+`held-expired`, `held-expired-unclosed`, `expired-unsigned`, `expired-signed`,
+`cancelled`, `failed` (at once if no intent was issued, otherwise like `reverted`), and
+`reverted` 10 minutes after the intent's deadline, when the signed intent can no longer
+reach the vault. Every other status keeps it, including `held`, `confirmed-executed`,
+`dropped`, `replaced` and `ambiguous`. The reference is part of the signed request, so an
+older client that does not send it fails the signature check.
 
 A `held` payment is waiting for the owner's review. Its status later becomes
 `confirmed-executed` (with `settlementTransactionHash`, the transaction that paid),
@@ -104,6 +116,7 @@ const agent = createGuardianAgent({
 
 const submitted = await agent.requestPayment({
   operationId: crypto.randomUUID(), // store it with the invoice; reuse it to retry
+  invoiceReference: "INV-0042",     // the supplier's invoice number
   payeeId: "0x…",                  // from the owner's approved supplier
   proposedRecipient: "0x…",        // that supplier's payout address
   amount: "0.0001",                // MEC

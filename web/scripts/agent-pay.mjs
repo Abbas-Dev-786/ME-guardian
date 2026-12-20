@@ -8,10 +8,12 @@ import { createGuardianAgent } from "../shared/agent-client.mjs"
 //   AGENT_KEY=0x... AGENT_CREDENTIAL=gak_... node web/scripts/agent-pay.mjs \
 //     --url https://guardian-verifier-staging.abbasbhp787.workers.dev \
 //     --vault 0xVault --payee 0xPayeeId --recipient 0xPayout \
-//     --amount 0.0001 --purpose "Invoice 42"
+//     --amount 0.0001 --purpose "Invoice 42" --invoice INV-42
 //
 // The key stays in this process. The credential comes from the owner page.
 // Guardian checks both; the vault's own limits decide whether it pays.
+// --invoice is the supplier's invoice number: Guardian refuses a second live
+// payment for the same invoice. Reuse --operation to retry the same payment.
 const args = process.argv.slice(2)
 const option = (name) => {
   const index = args.indexOf(`--${name}`)
@@ -22,7 +24,15 @@ if (!/^0x[0-9a-fA-F]{64}$/.test(key || ""))
   throw new Error("Set AGENT_KEY to the agent's private key")
 if (!process.env.AGENT_CREDENTIAL)
   throw new Error("Set AGENT_CREDENTIAL to the agent credential (gak_...)")
-for (const name of ["url", "vault", "payee", "recipient", "amount", "purpose"])
+for (const name of [
+  "url",
+  "vault",
+  "payee",
+  "recipient",
+  "amount",
+  "purpose",
+  "invoice",
+])
   if (!option(name)) throw new Error(`Pass --${name}`)
 const agent = createGuardianAgent({
   baseUrl: option("url"),
@@ -36,6 +46,7 @@ const submitted = await agent.requestPayment({
   proposedRecipient: option("recipient"),
   amount: option("amount"),
   purpose: option("purpose"),
+  invoiceReference: option("invoice"),
 })
 console.log(
   JSON.stringify(await agent.waitForPayment(submitted.operationId), null, 2)

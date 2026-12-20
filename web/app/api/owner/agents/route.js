@@ -8,7 +8,7 @@ import {
   requestedVault,
   requireOrigin,
 } from "@/server/vaults/access.mjs"
-import { activeOf } from "@/server/vaults/mandates.mjs"
+import { activeOf, mandateListGap } from "@/server/vaults/mandates.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -26,12 +26,21 @@ export async function GET(request) {
       config,
       vault: requestedVault(request),
     })
-    const { mandates, block } = await mandatesForAccess(
+    const { mandates, block, complete, truncated } = await mandatesForAccess(
       state.env.GUARDIAN_IDENTITY_DB,
       config,
       access
     )
     const active = activeOf(mandates)
+    // Payments refuse a list that may leave out an active mandate (too many
+    // open mandates, or enrollments still being read), so the page reports
+    // the vault as blocked then too, whatever the listed count is.
+    const gap = mandateListGap({ complete, truncated })
+    const blockedReason = gap
+      ? gap.reason
+      : active.length > 1
+        ? "multiple-active"
+        : null
     // Each agent's recent payment operations in this vault, newest first.
     const { results } = await state.env.GUARDIAN_IDENTITY_DB.prepare(
       "SELECT operation_id, agent_id, status, decision, reason_code, tx_hash, created_at FROM payment_operations " +
@@ -77,9 +86,15 @@ export async function GET(request) {
           },
         })),
         activeCount: active.length,
-        blocked: active.length > 1,
-        warning:
-          active.length > 1
+        // While `complete` is false, activeCount covers only the listed
+        // mandates.
+        complete,
+        truncated,
+        blocked: blockedReason !== null,
+        blockedReason,
+        warning: gap
+          ? gap.message
+          : active.length > 1
             ? "More than one mandate is active. Guardian will not sign or submit payments until you revoke all but one. A direct contract request from any active mandate can still pass while it is active."
             : null,
         source: { blockNumber: block.number.toString(), blockHash: block.hash },

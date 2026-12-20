@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { HexValue } from "./hex-value"
 
-function formatUnixTime(value) {
+export function formatUnixTime(value) {
   const date = new Date(Number(value) * 1000)
   return Number.isFinite(date.getTime())
     ? `${date.toISOString().replace("T", " ").replace(".000Z", " UTC")}`

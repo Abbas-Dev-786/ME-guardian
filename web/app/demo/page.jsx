@@ -22,14 +22,13 @@ export default function DemoPage() {
   return (
     <div className="min-h-screen bg-[#f6f7f3] text-[#172d28]">
       <SiteHeader />
-      <main className="mx-auto max-w-[760px] px-5 pt-12 pb-20 sm:px-10 sm:pt-16">
-        <h1 className="text-4xl leading-[1.08] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+      <main className="mx-auto max-w-[760px] px-5 pt-8 pb-20 sm:px-10 sm:pt-12">
+        <h1 className="text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-balance sm:text-5xl sm:leading-[1.08]">
           Watch a vault stop a redirected payment.
         </h1>
-        <p className="mt-5 text-lg leading-8 text-[#46605a]">
-          Three real runs from chain 400, recorded on {demoExamples.recordedOn}{" "}
-          with a live language model. No wallet or account needed. Open each
-          record and compare what the agent asked for with what the vault did.
+        <p className="mt-4 text-base leading-7 text-[#46605a] sm:text-lg sm:leading-8">
+          No wallet or account needed. Run the simulation, then open the real
+          chain 400 run that ended the same way.
         </p>
 
         <DemoSimulator />
@@ -44,6 +43,11 @@ export default function DemoPage() {
           <h2 className="mt-12 text-2xl font-semibold tracking-[-0.02em]">
             The recorded runs
           </h2>
+          <p className="mt-3 max-w-[60ch] leading-7 text-[#46605a]">
+            Three real runs from chain 400, recorded on{" "}
+            {demoExamples.recordedOn} with a live language model. Open each
+            record and compare what the agent asked for with what the vault did.
+          </p>
           <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
             {demoExamples.scenarios.map((scenario, index) => {
               const paid = scenario.outcome === "Payment executed"

@@ -28,8 +28,12 @@ test(
     const owner='0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554';
     const recipient='0xD6678D08b2394dDDB3caC8e37757A5C84529c457';
     const payee='0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9';
-    let jobs=0; const operationIds=[];
+    let jobs=0; const operationIds=[]; const posted=[];
     window.fetch=async (url,opts={})=>{
+      if(String(url).includes('payment-operations') && opts.method==='POST') {
+        posted.push(JSON.parse(opts.body));
+        return Response.json({error:'duplicate',code:'DUPLICATE_INVOICE',existingOperationId:'33333333-3333-4333-8333-333333333333',existingStatus:'submitted'},{status:409});
+      }
       if(String(url).includes('payment-jobs') && opts.method==='POST') {
         jobs++;
         operationIds.push(JSON.parse(opts.body).operationId);
@@ -65,6 +69,26 @@ test(
       [...document.querySelectorAll('button')].find(x=>x.textContent.includes('Start a new payment')).click();await wait(100);
       if(document.querySelector('input[inputmode=decimal]').value)throw Error('old amount remains in new payment');
       if(document.querySelector('input').value)throw Error('old supplier remains in new payment');
+      // A saved invoice older than a day is dropped, not restored.
+      const jobKey=key+'.model-job';
+      localStorage.setItem(jobKey,JSON.stringify({operationId:'22222222-2222-4222-8222-222222222222',documentText:'Sample OLD invoice text',proposalInput:{},savedAt:Date.now()-25*3600*1000}));
+      root.render(React.createElement(PaymentConsole,{address:owner,key:'expired'})); await wait(700);
+      if(localStorage.getItem(jobKey))throw Error('expired invoice draft kept');
+      if(document.querySelector('textarea').value.includes('Sample OLD'))throw Error('expired invoice draft restored');
+      localStorage.setItem(jobKey,JSON.stringify({operationId:'22222222-2222-4222-8222-222222222222',documentText:'Sample FRESH invoice text',proposalInput:{},savedAt:Date.now()}));
+      root.render(React.createElement(PaymentConsole,{address:owner,key:'fresh'})); await wait(700);
+      if(!document.querySelector('textarea').value.includes('Sample FRESH'))throw Error('fresh invoice draft not restored');
+      // The invoice reference is sent, and a duplicate names the existing payment.
+      set(document.querySelector('input'),payee); set(document.querySelector('input[inputmode=decimal]'),'0.0001');
+      set(document.querySelector('input[maxlength="240"]'),'Invoice 42'); set(document.querySelector('input[placeholder="e.g. INV-0042"]'),' INV-0042 ');
+      await wait(700); document.querySelector('form').requestSubmit(); await wait(100);
+      const confirm=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Confirm payment request'));
+      if(!confirm)throw Error('payment review did not open');
+      if(!document.body.textContent.includes('INV-0042'))throw Error('review omits the invoice reference');
+      confirm.click(); await wait(800);
+      if(posted.length!==1||posted[0].invoiceReference!=='INV-0042')throw Error('invoice reference not sent: '+JSON.stringify(posted));
+      const alert=[...document.querySelectorAll('[role=alert]')].map(x=>x.textContent).join(' ');
+      if(!alert.includes('33333333-3333-4333-8333-333333333333')||!alert.includes('already submitted'))throw Error('duplicate not shown: '+alert);
       document.getElementById('result').textContent='PASS';
     }catch(e){document.getElementById('result').textContent='FAIL: '+e.message}})();`;
     const bundle = await build({
@@ -96,7 +120,7 @@ test(
             "--disable-gpu",
             "--no-sandbox",
             "--disable-extensions",
-            "--virtual-time-budget=7000",
+            "--virtual-time-budget=12000",
             `--user-data-dir=${mkdtempSync(join(tmpdir(), "guardian-invoice-test-"))}`,
             "--dump-dom",
             `http://127.0.0.1:${server.address().port}/`,

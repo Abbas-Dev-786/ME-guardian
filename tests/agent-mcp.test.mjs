@@ -34,6 +34,7 @@ test("the client builds byte-identical request text to the server", () => {
       proposedRecipient: recipient,
       amount: "0.0001",
       purpose: 'Invoice "42"\nline two',
+      invoiceReference: 'INV "0042" ✓',
       issuedAt: 1797400000,
     },
     {
@@ -81,6 +82,14 @@ function fakeGuardian(agent, { tamper = null } = {}) {
       });
       if (signer !== agent.address)
         return send(401, { error: "Invalid agent signature" });
+      if (body.invoiceReference === "INV-DUP")
+        return send(409, {
+          error:
+            "This invoice reference is already used for this supplier by operation 9b9b9b9b-1111-4222-8333-444455556666 (status: submitted).",
+          code: "DUPLICATE_INVOICE",
+          existingOperationId: "9b9b9b9b-1111-4222-8333-444455556666",
+          existingStatus: "submitted",
+        });
       const message = {
         agentId: "9",
         agentSigner: agent.address,
@@ -271,6 +280,7 @@ test("the client refuses to sign an intent that differs from its request", async
         proposedRecipient: recipient,
         amount: "0.0001",
         purpose: "x",
+        invoiceReference: "INV-1",
       }),
       problem,
     );
@@ -355,6 +365,7 @@ test(
         recipient,
         amount: "0.0001",
         purpose: "Invoice 42",
+        invoiceReference: "INV-42",
         operationId,
       },
     });
@@ -440,10 +451,45 @@ test(
         recipient,
         amount: "0.0001",
         purpose: "Invoice 42",
+        invoiceReference: "INV-42",
       },
     });
     assert.equal(noId.isError, true);
     assert.match(JSON.stringify(noId.content), /operationId/);
+    // So is one without an invoice reference.
+    const noReference = await client.callTool({
+      name: "request_payment",
+      arguments: {
+        payeeId,
+        recipient,
+        amount: "0.0001",
+        purpose: "Invoice 42",
+        operationId: randomUUID(),
+      },
+    });
+    assert.equal(noReference.isError, true);
+    assert.match(JSON.stringify(noReference.content), /invoiceReference/);
+    // A duplicate invoice names the payment that already holds it.
+    const duplicate = await client.callTool({
+      name: "request_payment",
+      arguments: {
+        payeeId,
+        recipient,
+        amount: "0.0001",
+        purpose: "Invoice 42",
+        invoiceReference: "INV-DUP",
+        operationId: randomUUID(),
+      },
+    });
+    assert.equal(duplicate.isError, true);
+    const duplicateError = JSON.parse(duplicate.content[0].text);
+    assert.equal(duplicateError.code, "DUPLICATE_INVOICE");
+    assert.equal(duplicateError.status, 409);
+    assert.equal(
+      duplicateError.existingOperationId,
+      "9b9b9b9b-1111-4222-8333-444455556666",
+    );
+    assert.equal(duplicateError.existingStatus, "submitted");
     const missing = await client.callTool({
       name: "payment_status",
       arguments: { operationId: randomUUID() },

@@ -33,6 +33,7 @@ const result = await requestPayment({
   account: privateKeyToAccount(process.env.AGENT_KEY),
   proposal: {
     operationId: crypto.randomUUID(), // reuse it to retry safely
+    invoiceReference: "INV-0042",     // the supplier's invoice number
     payeeId: "0x…",                   // from the owner's approved supplier
     proposedRecipient: "0x…",         // that supplier's payout address
     amount: "0.0001",                 // in MEC
@@ -52,7 +53,7 @@ Or from a shell: `AGENT_KEY=0x… AGENT_CREDENTIAL=gak_… node web/scripts/agen
 {
   "vault": "0x…", "operationId": "uuid", "payeeId": "0x…",
   "proposedRecipient": "0x…", "amount": "0.0001", "purpose": "Invoice 42",
-  "issuedAt": 1797400000, "signature": "0x…"
+  "invoiceReference": "INV-0042", "issuedAt": 1797400000, "signature": "0x…"
 }
 ```
 
@@ -68,6 +69,7 @@ payeeId: <lower-case 0x…>
 recipient: <checksummed address>
 amount: <amount as sent>
 purpose: <purpose as a JSON string>
+invoiceReference: <invoiceReference as sent, as a JSON string>
 issuedAt: <unix seconds>
 ```
 
@@ -96,11 +98,11 @@ before it signs.
 | --- | --- |
 | `202` | Prepared; sign the returned intent. |
 | `200` | Relayed (`submitted`), or the existing state of a retried `operationId`. |
-| `400` | Malformed request, or `issuedAt` too far from now. |
+| `400` | Malformed request, a new payment without `invoiceReference`, or `issuedAt` too far from now. |
 | `401` | The request signature is invalid. |
 | `403` | This key is not the vault's selected active agent. |
 | `404` | Unknown vault, or no payment waiting for this request hash. |
-| `409` | More than one active mandate, a used signature, or an expired intent. |
+| `409` | More than one active mandate, a used signature, or an expired intent. Code `DUPLICATE_INVOICE`: another operation (`existingOperationId`, `existingStatus`) holds this invoice reference for the same supplier; check its status instead of paying again. |
 | `429` | Rate limit (30 requests a minute per client network) or the vault's daily limit. |
 | `503` | Payments are paused by the operator, or a service is unavailable. Retry later with the same `operationId`. |
 

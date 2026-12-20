@@ -64,8 +64,31 @@ A payment is two signed calls. Both signatures come from your agent key.
 
 Choose a new `operationId` (a random UUID v4) for each payment you intend, and store it
 with the invoice. Reusing it later is how you retry safely: a retry never pays twice. A new
-`operationId` is a new payment. Guardian does not detect the same invoice paid twice under
-two operation IDs; the request nonce only stops one signed request from being reused.
+`operationId` is a new payment.
+
+Send the supplier's invoice number as `invoiceReference` (required). Guardian refuses a
+second operation from your vault to the same `payeeId` with the same reference, compared
+after Unicode NFKC normalization, trimming, collapsing runs of spaces and lower-casing
+(`INV 0042` and ` inv  0042` match). The refusal is `409` with code `DUPLICATE_INVOICE`:
+
+```json
+{
+  "error": "This invoice reference is already used for this supplier by operation 3f1c… (status: submitted). Check that payment's status instead of paying again.",
+  "code": "DUPLICATE_INVOICE",
+  "existingOperationId": "3f1c…",
+  "existingStatus": "submitted"
+}
+```
+
+Check that operation with `GET /payments/{operationId}`. The reference is released, and
+a new operation may use it, only after the earlier one ended without moving funds and
+can no longer pay: `confirmed-denied`, `held-declined`, `held-expired`,
+`held-expired-unclosed`, `expired-unsigned`, `expired-signed`, `cancelled`, `failed`
+(at once if no intent was issued, otherwise as for `reverted`), and `reverted` 10 minutes
+after the intent's deadline. Every other status keeps the reference, including `held`,
+`confirmed-executed`, `submission-unknown`, `dropped`, `orphaned`, `replaced` and
+`ambiguous`. A retry with the same `operationId` is checked first and returns that
+operation as before.
 
 Build this exact text, with `\n` between lines and no trailing newline:
 
@@ -78,8 +101,12 @@ payeeId: <payee ID, lower case 0x + 64 hex>
 recipient: <supplier payout address, EIP-55 checksummed>
 amount: <amount exactly as you send it, decimal MEC, e.g. 0.0001>
 purpose: <purpose as a JSON string, with the quotes, e.g. "Invoice 42">
+invoiceReference: <invoiceReference exactly as you send it, as a JSON string, e.g. "INV-0042">
 issuedAt: <unix time in seconds>
 ```
+
+The `invoiceReference` line was added after API v1 first shipped. A client that signs the
+older text without it gets `403`: its signature recovers to a different key.
 
 Sign it with EIP-191 `personal_sign` (viem `signMessage`, ethers `signMessage`,
 eth-account `encode_defunct` + `sign_message`). Then send:
@@ -92,13 +119,15 @@ eth-account `encode_defunct` + `sign_message`). Then send:
   "proposedRecipient": "0x…",
   "amount": "0.0001",
   "purpose": "Invoice 42",
+  "invoiceReference": "INV-0042",
   "issuedAt": 1797400000,
   "signature": "0x…"
 }
 ```
 
 `issuedAt` must be within 5 minutes of Guardian's clock. `amount` is decimal MEC, with no
-exponent. `purpose` is 1 to 240 characters. The body must be at most 2,048 bytes.
+exponent. `purpose` is 1 to 240 characters. `invoiceReference` is 1 to 128 characters
+after trimming, printable, with no line breaks. The body must be at most 2,048 bytes.
 
 The answer is `202` with the payment intent to sign:
 
@@ -119,7 +148,8 @@ The answer is `202` with the payment intent to sign:
 
 If the `operationId` was used before, the answer is `200` with that payment's current
 status instead, and there is nothing to sign. A retry is a new request: build the text with
-a fresh `issuedAt` and sign it again. Only the `operationId` must stay the same.
+a fresh `issuedAt` and sign it again. Keep the `operationId` and every payment field,
+including `invoiceReference`, the same.
 
 `types.PaymentIntent` lists these fields in this order, and they are the ones you sign:
 
@@ -275,7 +305,7 @@ suggests a payment. To pay, the agent still makes the two signed calls above.
 
 | Status | `code` | What to do |
 | --- | --- | --- |
-| 400 | `invalid_request` | Fix the request. A stale `issuedAt` is also 400. |
+| 400 | `invalid_request` | Fix the request. A stale `issuedAt` is also 400, and so is a new payment request without `invoiceReference`. |
 | 401 | `credential_invalid` | The credential is missing, wrong, expired, revoked or rotated. Ask the owner for a new one. |
 | 401 | `signature_invalid` | The request signature does not recover to a key. Check the request text byte for byte. |
 | 403 | `scope_missing` | The credential lacks the route's scope. |
@@ -285,6 +315,7 @@ suggests a payment. To pay, the agent still makes the two signed calls above.
 | 404 | `not_found` | No such payment, receipt or proposal for your vault. |
 | 409 | `mandate_conflict` | The vault has more than one active mandate. The owner must revoke the extras. |
 | 409 | `conflict` | The payment was already signed, the intent expired, or the `operationId` is taken. |
+| 409 | `DUPLICATE_INVOICE` | Another operation holds this invoice reference for the same supplier. `existingOperationId` and `existingStatus` name it; check its status instead of paying again. |
 | 413 | `too_large` | The body is too large. |
 | 429 | `rate_limited` | Wait a minute. Limits: 60 requests a minute per credential and 30 a minute per client network; the vault's daily payment allowance (shared with the owner) also answers 429. |
 | 503 | `unavailable` | Payments are paused by the operator, or a service is down. Retry later with the same `operationId`. |
