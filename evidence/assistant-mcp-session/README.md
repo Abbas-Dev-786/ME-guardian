@@ -13,14 +13,13 @@ Nothing here calls the tools. `session.mjs` does the owner's side (credential, a
 
 ## Before you record
 
-1. **Publish `guardian-agent-mcp@2.1.0`.** The published 2.0.0 lacks `list_pending_payments` and `confirm_pending_payment`, and reports its server version as 1.0.0. Version 2.1.0 has all six tools and reports its own version, so the transcript shows which release ran.
+1. **Use `guardian-agent-mcp@2.1.1` or later from npm** (`setup` uses 2.1.1). The published 2.0.0 lacks `list_pending_payments` and `confirm_pending_payment`, and reports its server version as 1.0.0. Version 2.1.0 has all six tools and reports its own version, so the transcript shows which release ran.
 
    ```
-   npm publish --workspace packages/guardian-agent-mcp
-   npx -y guardian-agent-mcp@2.1.0   # prints "Set GUARDIAN_URL" and exits: it is installed
+   npx -y guardian-agent-mcp@2.1.1   # prints "Set GUARDIAN_URL" and exits: it is installed
    ```
 
-   To record before publishing, pass `--source` to `setup`. The transcript then says "repository source".
+   To record against unpublished changes, pass `--source` to `setup`. The transcript then says "repository source".
 
 2. **Run setup** from the repository root:
 

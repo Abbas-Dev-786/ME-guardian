@@ -39,7 +39,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import vaultAbi from "../../web/shared/abi/GuardianVault.json" with { type: "json" };
 
-const PACKAGE = "guardian-agent-mcp@2.1.0";
+const PACKAGE = "guardian-agent-mcp@2.1.1";
 const base =
   process.env.GUARDIAN_URL ||
   "https://guardian-verifier.abbasbhp787.workers.dev";
