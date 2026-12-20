@@ -47,11 +47,13 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Prepare a payment proposal",
       description:
-        "Reads invoice text with Guardian's model and returns a suggested payment (payee, recipient, amount, purpose). It moves no funds. supplierDisplayId is the 0x payee ID (32 bytes) of the approved supplier the invoice should be from; the model refuses unless the invoice shows that exact supplier ID, a payout address and an amount. Pass jobId to check an earlier proposal instead. The invoice text is sent to Guardian's model provider; use synthetic invoices on testnet.",
+        "Reads invoice text with Guardian's model and returns a suggested payment (payee, recipient, amount, purpose). It moves no funds. supplierDisplayId is the 0x payee ID (32 bytes) of the expected supplier. The model is instructed to refuse ambiguous invoices, and Guardian rejects a proposal with a different supplier ID. Review every field because the model can misread the invoice. Pass jobId to check an earlier proposal. Invoice text is sent to Guardian's model provider; use synthetic invoices on testnet.",
       inputSchema: {
         documentText: z.string().min(1).max(12000).optional(),
         supplierDisplayId: hash32
-          .describe("The approved supplier's 0x payee ID (32 bytes), as the invoice shows it")
+          .describe(
+            "The approved supplier's 0x payee ID (32 bytes), as the invoice shows it",
+          )
           .optional(),
         currencyLabel: z.string().min(1).max(32).optional(),
         operationId: uuid.optional(),
@@ -175,7 +177,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Payment status",
       description:
-        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code. held means the owner is reviewing it; it later becomes confirmed-executed (settlementTransactionHash is the paying transaction), held-declined or held-expired; held-expired-unclosed means it passed its deadline and can no longer pay. expired-unsigned means a prepared payment was not signed within 10 minutes; nothing was sent.",
+        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code. held means the owner is reviewing it; it later becomes confirmed-executed (settlementTransactionHash is the paying transaction), held-declined or held-expired; held-expired-unclosed means it passed its deadline and can no longer pay. expired-unsigned means a prepared payment was not signed before its deadline. expired-signed means it expired before a transaction or nonce was reserved.",
       inputSchema: { operationId: uuid },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

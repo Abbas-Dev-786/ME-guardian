@@ -431,6 +431,65 @@ test(
     // A later read keeps the same result.
     assert.equal((await status(heldId)).status, "confirmed-executed");
 
+    // A temporary RPC failure must not replace a verified settlement with a hold.
+    const originalRead = client.readContract;
+    client.readContract = async (args) => {
+      const value = await originalRead(args);
+      if (args.functionName === "getHeldPayment")
+        return [value[0], 1, value[2]];
+      return value;
+    };
+    try {
+      assert.equal(
+        (await status(heldId)).status,
+        "confirmed-executed",
+        "a stale hold state cannot override a canonical settlement",
+      );
+    } finally {
+      client.readContract = originalRead;
+    }
+    // A positively identified reorganization may return the operation to a
+    // hold and must discard the old settlement link.
+    const originalGetBlock = client.getBlock;
+    client.getBlock = async (args) => {
+      const block = await originalGetBlock(args);
+      if (args?.blockNumber === finalized.blockNumber)
+        return { ...block, hash: `0x${"ff".repeat(32)}` };
+      return block;
+    };
+    client.readContract = async (args) => {
+      const value = await originalRead(args);
+      return args.functionName === "getHeldPayment"
+        ? [value[0], 1, value[2]]
+        : value;
+    };
+    try {
+      const reorganized = await status(heldId);
+      assert.equal(reorganized.status, "held");
+      assert.equal(reorganized.settlementTransactionHash, null);
+    } finally {
+      client.getBlock = originalGetBlock;
+      client.readContract = originalRead;
+    }
+    assert.equal((await status(heldId)).status, "confirmed-executed");
+    client.readContract = async (args) => {
+      if (args.functionName === "getHeldPayment")
+        throw new Error("RPC unavailable");
+      return originalRead(args);
+    };
+    try {
+      const unavailable = await status(heldId);
+      assert.equal(unavailable.status, "confirmed-executed");
+      assert.equal(
+        unavailable.settlementTransactionHash,
+        finalized.transactionHash.toLowerCase(),
+      );
+      assert.match(unavailable.statusDetail, /temporarily unavailable/);
+      assert.equal(await rowStatus(heldId), "confirmed-executed");
+    } finally {
+      client.readContract = originalRead;
+    }
+
     // 5. Declined: the operation ends as declined, with no transfer.
     const declined = await pay("Held invoice 2");
     await client.waitForTransactionReceipt({ hash: declined.transactionHash });

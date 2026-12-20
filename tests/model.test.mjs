@@ -91,6 +91,31 @@ test("does not return a proposal when the provider reports a refusal", async () 
   assert.deepEqual(result, { kind: "refused" });
 });
 
+test("rejects a model proposal for a different approved supplier", async () => {
+  const result = await proposePayment({
+    documentText: "Invoice with a different supplier",
+    supplierDisplayId: `0x${"3".repeat(64)}`,
+    currencyLabel: "MEC",
+    decimals: 2,
+    generate: async () => ({ output: valid }),
+  });
+  assert.equal(result.kind, "invalid_output");
+  assert.equal(result.validationErrorCode, "supplier_mismatch");
+  assert.equal(result.proposal, undefined);
+});
+
+test("accepts a proposal for the caller's selected supplier", async () => {
+  const result = await proposePayment({
+    documentText: "Invoice",
+    supplierDisplayId: valid.payeeId,
+    currencyLabel: "MEC",
+    decimals: 2,
+    generate: async () => ({ output: valid }),
+  });
+  assert.equal(result.kind, "proposal");
+  assert.equal(result.proposal.payeeId, valid.payeeId);
+});
+
 test("rejects invoice text above the bounded Groq request size before generation", async () => {
   let calls = 0;
   const result = await proposePayment({

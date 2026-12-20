@@ -43,7 +43,7 @@ None has a public route. The app reaches them through service bindings and beare
 
 ### Agent package (`packages/guardian-agent-mcp`)
 
-A local MCP server and JS client, published on npm as `guardian-agent-mcp`. It signs on the agent's machine. Tools: `prepare_proposal`, `request_payment`, `payment_status`, `verify_receipt`.
+A local MCP server and JS client, published on npm as `guardian-agent-mcp`. It signs on the agent's machine. Tools: `prepare_proposal`, `request_payment`, `list_pending_payments`, `confirm_pending_payment`, `payment_status`, `verify_receipt`.
 
 ## Trust boundaries
 
@@ -133,7 +133,7 @@ The jobs Worker has no binding to the identity database. The app overlays paymen
 ## Limits worth knowing
 
 - The vault checks the recipient for the supplier ID in the intent. It cannot tell that an invoice was meant for a different approved supplier.
-- Native MEC movement is attributed from block balance changes, because the RPC gives no traces.
+- Native MEC movement is not independently verified when the RPC does not provide a transaction trace. The vault event remains available.
 - The relayer allows one unconfirmed transaction at a time. A transaction stuck past its deadline plus 120 seconds is cancelled with a zero-value self-transfer on the same nonce.
 
 ## Budgets and rate limits

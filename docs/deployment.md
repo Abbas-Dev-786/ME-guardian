@@ -1,5 +1,7 @@
 # Deployment
 
+The source changes after the 2026-12-20 release require migration `0025_request_recovery_cursor.sql` before deploying the updated app and Workers. Deploy the updated jobs, signer, relayer and app together, and publish the updated MCP package separately. These source changes are not represented by the release history below until deployed and verified.
+
 How Guardian runs on Cloudflare, how to release it, and what has been released. This page replaces the earlier per-phase rollout notes. Version IDs and restore points from them are kept in [Release history](#release-history).
 
 Nothing here deploys by itself. Every command that changes Cloudflare is run by an operator, one step at a time.

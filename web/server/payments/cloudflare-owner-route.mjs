@@ -25,7 +25,10 @@ import {
 } from "../vaults/mandates.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 import { heldOutcome } from "./held-outcome.mjs"
-import { expireIfUnsigned } from "./unsigned-expiry.mjs"
+import {
+  expireIfUnsigned,
+  expireSignedUnbroadcast,
+} from "./unsigned-expiry.mjs"
 import {
   recoverByRequestHash,
   reconcileRelayerNonce,
@@ -331,6 +334,12 @@ export async function postCloudflarePayment(
       )
     if (!inVault(row, access))
       return json({ error: "Operation ID was used for another vault." }, 409)
+    row = await expireSignedUnbroadcast({
+      db,
+      row,
+      client,
+      vault: deployment.vault,
+    })
     if (
       row.status === "signing-requested" &&
       !row.signature &&
@@ -362,6 +371,7 @@ export async function postCloudflarePayment(
         "held-declined",
         "held-expired",
         "expired-unsigned",
+        "expired-signed",
         "reverted",
         "replaced",
         "failed",
@@ -687,6 +697,12 @@ export async function getCloudflarePayment(
         client,
         vault: deployment.vault,
       })
+      row = await expireSignedUnbroadcast({
+        db: state.db,
+        row,
+        client,
+        vault: deployment.vault,
+      })
       if (
         row.tx_hash &&
         ![
@@ -710,28 +726,43 @@ export async function getCloudflarePayment(
           // The request transaction held the payment. Track how the owner's
           // review ends, so the operation never stays "submitted" forever. A
           // paid hold records the finalizeHeld transaction that paid it.
-          const next = (await heldOutcome(client, deployment, {
+          const next = await heldOutcome(client, deployment, {
             requestHash: row.request_hash,
             heldBlock: result.transaction.blockNumber,
             settlementTxHash: row.settlement_tx_hash,
             confirmations: config.confirmations,
-          }).catch(() => null)) ?? { status: "held", decision: "PaymentHeld" }
+          }).catch(() => null)
+          if (
+            !next ||
+            (row.status === "confirmed-executed" &&
+              !row.settlement_tx_hash &&
+              next.status !== "confirmed-executed")
+          ) {
+            return json({
+              ...view(row),
+              statusDetail:
+                "Current hold settlement evidence is temporarily unavailable. The last recorded status is shown.",
+            })
+          }
           const source =
             next.movementSource === "native-transaction-trace"
               ? "native-call-trace"
               : next.movementSource || "confirmed-held-no-transfer"
           await state.db
             .prepare(
-              "UPDATE payment_operations SET status=?,decision=?,reason_code=NULL,movement_source=?,settlement_tx_hash=COALESCE(?,settlement_tx_hash),updated_at=? WHERE operation_id=? AND owner_address=?"
+              "UPDATE payment_operations SET status=?,decision=?,reason_code=NULL,movement_source=?,settlement_tx_hash=CASE WHEN ?=1 THEN NULL ELSE COALESCE(?,settlement_tx_hash) END,updated_at=? WHERE operation_id=? AND owner_address=? AND status=? AND updated_at=?"
             )
             .run(
               next.status,
               next.decision,
               source,
+              next.clearSettlement ? 1 : 0,
               next.settlementTxHash ?? null,
               Date.now(),
               row.operation_id,
-              row.owner_address
+              row.owner_address,
+              row.status,
+              row.updated_at
             )
           await settleGasFor(state.env, client, config, row)
         } else if (
@@ -780,7 +811,13 @@ export async function getCloudflarePayment(
         "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
       )
       .get(operationId.toLowerCase(), owner.toLowerCase())
-    return json({ ...view(row), ...versions })
+    return json({
+      ...view(row),
+      ...versions,
+      ...(agentScope && row.status === "signed" && row.payload_json
+        ? { payment: JSON.parse(row.payload_json) }
+        : {}),
+    })
   } catch (error) {
     if (error instanceof AccessError)
       return json({ error: error.message }, error.status)

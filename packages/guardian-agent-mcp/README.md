@@ -76,6 +76,10 @@ A `held` payment is waiting for the owner's review. Its status later becomes
 A payment the owner prepared that you did not sign within 10 minutes ends as
 `expired-unsigned`. Nothing was sent. The owner prepares a new one to try again.
 
+If relay fails after the agent signs, retry `confirm_pending_payment` with the same
+operation ID. If the signed intent expires before a transaction or relayer nonce is
+reserved, it ends as `expired-signed`. Check the status before starting a new payment.
+
 There are no tools to change suppliers, limits or mandates. The credential cannot do
 that, and neither can the agent key.
 

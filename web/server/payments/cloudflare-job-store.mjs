@@ -22,6 +22,7 @@ const paymentStatuses = new Set([
   "held-declined",
   "held-expired",
   "expired-unsigned",
+  "expired-signed",
   "reverted",
   "replaced",
   "dropped",

@@ -58,3 +58,43 @@ export async function expireIfUnsigned({ db, row, client, vault, chainNow }) {
       .get(row.operation_id, row.owner_address))
   )
 }
+
+// A signed operation can expire only while no relayer transaction or nonce has
+// been reserved. The conditional update races safely with a relay claim.
+export async function expireSignedUnbroadcast({ db, row, client, vault }) {
+  if (
+    row?.status !== "signed" ||
+    !row.signature ||
+    row.signed_raw_tx ||
+    (row.relayer_nonce !== null && row.relayer_nonce !== undefined) ||
+    !row.intent_json
+  )
+    return row
+  const intent = JSON.parse(row.intent_json)
+  const now = BigInt((await client.getBlock({ blockTag: "latest" })).timestamp)
+  if (now < BigInt(intent.deadline)) return row
+  const used = await client.readContract({
+    address: vault,
+    abi: vaultAbi,
+    functionName: "usedNonces",
+    args: [BigInt(intent.agentId), BigInt(intent.nonce)],
+  })
+  if (used) return row
+  return (
+    (await db
+      .prepare(
+        "UPDATE payment_operations SET status='expired-signed',status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed' AND signature IS NOT NULL AND signed_raw_tx IS NULL AND relayer_nonce IS NULL RETURNING *"
+      )
+      .get(
+        "The signed request expired before a transaction was reserved.",
+        Date.now(),
+        row.operation_id,
+        row.owner_address
+      )) ||
+    (await db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(row.operation_id, row.owner_address))
+  )
+}

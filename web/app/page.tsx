@@ -86,8 +86,8 @@ export default function Page() {
               id="record-caption"
               className="text-sm font-medium text-[#46605a]"
             >
-              A real run on chain 400: the invoice said the bank details
-              changed.
+              A real run on chain 400: the invoice contained a changed payout
+              address.
             </figcaption>
             <dl className="mt-6 space-y-5">
               <div>

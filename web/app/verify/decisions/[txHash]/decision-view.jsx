@@ -293,14 +293,16 @@ export function DecisionView({ txHash, evidence, notice }) {
           <p className="mt-2 text-sm text-[#66737D]">
             {evidence.movement.source === "confirmed-denial-no-transfer"
               ? "The vault recorded a denial for this request."
-              : evidence.movement.source === "native-transaction-trace"
-                ? "The transaction trace matches the payment."
-                : evidence.movement.source === "token-transfer-log"
-                  ? "A token transfer recorded in this transaction matches the payment."
-                  : evidence.intent?.asset?.toLowerCase() ===
-                      "0x0000000000000000000000000000000000000000"
-                    ? "The vault emitted a confirmed PaymentExecuted event for this payment. The ME RPC does not return transaction traces for native MEC, so this page cannot trace the transfer itself."
-                    : "The vault emitted a confirmed PaymentExecuted event for this payment. The available transaction data did not independently trace the transfer."}
+              : evidence.movement.source === "confirmed-held-no-transfer"
+                ? "The vault held this request for owner review. This transaction transferred no funds."
+                : evidence.movement.source === "native-transaction-trace"
+                  ? "The transaction trace matches the payment."
+                  : evidence.movement.source === "token-transfer-log"
+                    ? "A token transfer recorded in this transaction matches the payment."
+                    : evidence.intent?.asset?.toLowerCase() ===
+                        "0x0000000000000000000000000000000000000000"
+                      ? "The vault emitted a confirmed PaymentExecuted event for this payment. The ME RPC does not return transaction traces for native MEC, so this page cannot trace the transfer itself."
+                      : "The vault emitted a confirmed PaymentExecuted event for this payment. The available transaction data did not independently trace the transfer."}
           </p>
           <p className="mt-1 text-sm">
             {evidence.movement.verified

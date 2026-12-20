@@ -13,6 +13,7 @@ So an invoice that says "our bank details changed" can persuade the model to pro
 - **A wrong choice among approved suppliers.** If an invoice is for supplier A and the agent submits approved supplier B's ID and address, B can receive the payment. A supplier can also receive a mistaken amount within the limits.
 - **A stolen or careless owner wallet.** The owner can change every rule. The owner address is fixed at vault creation.
 - **A malicious first approval.** The design trusts the owner's initial supplier approval.
+- **Supplier proof verification.** Guardian verifies supplier signatures off chain. The contract accepts the owner's approval and proof digest, and does not independently verify those signatures or establish legal identity.
 - **Invoice duplication.** A request nonce stops reuse of one signed request. It does not prove an invoice was paid once.
 - **Funds outside the vault.** Only vault custody is protected.
 
@@ -50,12 +51,12 @@ The agent's HTTP credential (`gak_...`) is stored only as a hash. It identifies 
 4. **Single registry admin key** instead of the planned 2-of-3 multisig (D6 in [`design/decisions.md`](design/decisions.md)). Losing it ends issuer rotation on that registry set. Stealing it allows forged claims and a mass quarantine. It does not allow theft of vault funds.
 5. **One active agent per vault is an app rule.** The contract accepts any active mandate for the vault, and all agents share the vault's caps. A direct contract call from a second active mandate can pass until it is revoked.
 6. **Any approved supplier can be paid within policy.**
-7. **Native MEC movement is attributed from block balance changes.** The RPC gives no traces, so the verifier labels the source of movement evidence.
+7. **Native MEC movement is not independently traced when the RPC provides no transaction trace.** The verifier distinguishes the confirmed vault event from separately verified movement.
 8. **The original demo vault runs an older build.** `0x660d0E2046A8c76e05C742BB55405cf84b98453b` has 13,874 bytes of runtime code. The current `GuardianVault` is 21,162 bytes and adds owner review holds. The three recorded runs were made on the older vault. Vaults from the factory run the current code, and the factory pins its creation-code hash. The app accepts the older vault only by its exact runtime hash.
 9. **The public arena is built but closed.** It is not linked from the navigation. Its issuer key is held only by `guardian-arena-identity`, which signs claims only for the arena owner and registry.
 10. **Dependency advisories.** `npm audit --omit=dev` reports 20 advisories (5 low, 4 moderate, 11 high) from the vendored `meta-earth-js-sdk`. CI runs `npm audit --omit=dev --audit-level=critical`, which passes. See [`dependency-audit.md`](dependency-audit.md).
-11. **The demo mandate on the original vault expires.** Agent 3 on `0x660d...` expires 2026-12-22 05:28 UTC unless the owner re-enrolls. After that, payments on that vault are denied with reason 3 (`MANDATE_EXPIRED`).
-12. **Scanned invoices can be misread by OCR.** The vault denies a mismatching address, so a misread causes a false denial and never a wrong payment.
+11. **The demo mandate on the original vault expires.** Agent 4 on `0x660d...` expires 2027-01-19 06:48 UTC unless the owner re-enrolls. Afterwards, payments under that mandate are denied with reason 3 (`MANDATE_EXPIRED`).
+12. **Scanned invoices can be misread by OCR.** A mismatching recipient is denied, but an incorrect amount or another approved supplier can still be paid within policy. Review all fields.
 13. **Model input is limited** to about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
 14. **Shared relayer.** One stuck transaction can block other vaults for up to about 12 minutes before it is cancelled. Budgets bound the gas each vault can use.
 15. **RPC access from Cloudflare.** The ME testnet endpoints returned 403 to Workers from 2026-12-17. The verifier falls back to the visitor's browser. Whether Workers can read the chain now is not recorded here.

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expireIfUnsigned } from "../web/server/payments/unsigned-expiry.mjs";
+import {
+  expireIfUnsigned,
+  expireSignedUnbroadcast,
+} from "../web/server/payments/unsigned-expiry.mjs";
 
 const vault = "0x0000000000000000000000000000000000000001";
 const row = (over = {}) => ({
@@ -93,4 +96,45 @@ test("a signature that wins the race keeps the operation", async () => {
     vault,
   });
   assert.equal(result.status, "relaying");
+});
+
+test("signed requests expire only without a reserved transaction, nonce, or on-chain use", async () => {
+  const signed = row({
+    status: "signed",
+    signature: "0xsig",
+    signed_raw_tx: null,
+    relayer_nonce: null,
+  });
+  const db = {
+    prepare(sql) {
+      return {
+        get: async () =>
+          sql.startsWith("UPDATE")
+            ? { ...signed, status: "expired-signed" }
+            : signed,
+      };
+    },
+  };
+  const expire = (candidate, now, used = false) =>
+    expireSignedUnbroadcast({
+      db,
+      row: candidate,
+      client: chain({ now, used }),
+      vault,
+    });
+  assert.equal((await expire(signed, 999)).status, "signed");
+  assert.equal((await expire(signed, 1000)).status, "expired-signed");
+  assert.equal((await expire(signed, 1000, true)).status, "signed");
+  assert.equal(
+    (await expire({ ...signed, signed_raw_tx: "0x01" }, 1000)).status,
+    "signed",
+  );
+  assert.equal(
+    (await expire({ ...signed, relayer_nonce: 0 }, 1000)).status,
+    "signed",
+  );
+  assert.equal(
+    (await expire({ ...signed, status: "relaying" }, 1000)).status,
+    "relaying",
+  );
 });

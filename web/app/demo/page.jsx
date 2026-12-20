@@ -34,86 +34,90 @@ export default function DemoPage() {
 
         <DemoSimulator />
 
-        <h2 className="mt-12 text-2xl font-semibold tracking-[-0.02em]">
-          The recorded runs
-        </h2>
-        <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
-          {demoExamples.scenarios.map((scenario, index) => {
-            const paid = scenario.outcome === "Payment executed"
-            return (
-              <li key={scenario.id} className="py-7">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h2 className="text-xl font-semibold tracking-[-0.01em]">
-                    {index + 1}. {scenario.title}
-                  </h2>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${paid ? "bg-[#d4ead2] text-[#1f4a2f]" : "bg-[#f8e5d7] text-[#6f4223]"}`}
-                  >
-                    {paid ? (
-                      <CircleCheck aria-hidden="true" className="size-4" />
-                    ) : (
-                      <CircleX aria-hidden="true" className="size-4" />
-                    )}
-                    {scenario.outcome}
-                  </span>
-                </div>
-                <p className="mt-3 max-w-[60ch] leading-7 text-[#46605a]">
-                  {scenario.summary}
-                </p>
-                <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#55695f]">
-                  {lookFor[scenario.id]}
-                </p>
-                <Link
-                  href={`/verify/decisions/${scenario.txHash}`}
-                  className="mt-4 inline-flex min-h-6 items-center gap-2 text-sm font-semibold text-[#214c40] underline underline-offset-4 hover:text-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
-                >
-                  Open the on-chain record
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
-              </li>
-            )
-          })}
-        </ol>
-
         <AssistantSession />
-
-        <ExternalAgent />
-
         <EnrollmentDemo />
 
-        <section aria-labelledby="demo-notes" className="mt-12">
-          <h2 id="demo-notes" className="text-xl font-semibold">
-            Before you read the records
+        <details className="mt-12 rounded-2xl border border-[#cfd9d0] bg-white p-5 sm:p-7">
+          <summary className="cursor-pointer font-semibold">
+            More recorded runs and technical details
+          </summary>
+          <h2 className="mt-12 text-2xl font-semibold tracking-[-0.02em]">
+            The recorded runs
           </h2>
-          <ul className="mt-4 max-w-[62ch] list-disc space-y-3 pl-5 leading-7 text-[#46605a]">
-            <li>
-              The agent&rsquo;s authority is a numbered <em>mandate</em>. In run
-              3 the owner revoked mandate 2 on purpose to show a refusal. A
-              replacement mandate was enrolled afterwards, so the old records
-              show &ldquo;Revoked&rdquo;. The{" "}
-              <Link
-                className="font-medium text-[#214c40] underline underline-offset-4"
-                href="/verify"
-              >
-                current status page
-              </Link>{" "}
-              reads the current mandate from the chain and shows its live status
-              (Active, Expired or Revoked). Mandates expire, so check that page
-              for today&rsquo;s status.
-            </li>
-            <li>
-              The owner&rsquo;s ME ID association is checked by Guardian, a
-              trusted attester, before an agent can be enrolled. The chain does
-              not verify it.
-            </li>
-            <li>
-              This is a testnet with test MEC only. The ME RPC gives no
-              transaction traces for native MEC, so a record says when a
-              transfer is confirmed by the vault&rsquo;s event but not traced
-              separately.
-            </li>
-          </ul>
-        </section>
+          <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
+            {demoExamples.scenarios.map((scenario, index) => {
+              const paid = scenario.outcome === "Payment executed"
+              return (
+                <li key={scenario.id} className="py-7">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="text-xl font-semibold tracking-[-0.01em]">
+                      {index + 1}. {scenario.title}
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${paid ? "bg-[#d4ead2] text-[#1f4a2f]" : "bg-[#f8e5d7] text-[#6f4223]"}`}
+                    >
+                      {paid ? (
+                        <CircleCheck aria-hidden="true" className="size-4" />
+                      ) : (
+                        <CircleX aria-hidden="true" className="size-4" />
+                      )}
+                      {scenario.outcome}
+                    </span>
+                  </div>
+                  <p className="mt-3 max-w-[60ch] leading-7 text-[#46605a]">
+                    {scenario.summary}
+                  </p>
+                  <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#55695f]">
+                    {lookFor[scenario.id]}
+                  </p>
+                  <Link
+                    href={`/verify/decisions/${scenario.txHash}`}
+                    className="mt-4 inline-flex min-h-6 items-center gap-2 text-sm font-semibold text-[#214c40] underline underline-offset-4 hover:text-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
+                  >
+                    Open the on-chain record
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </Link>
+                </li>
+              )
+            })}
+          </ol>
+
+          <ExternalAgent />
+
+          <section aria-labelledby="demo-notes" className="mt-12">
+            <h2 id="demo-notes" className="text-xl font-semibold">
+              Before you read the records
+            </h2>
+            <ul className="mt-4 max-w-[62ch] list-disc space-y-3 pl-5 leading-7 text-[#46605a]">
+              <li>
+                The agent&rsquo;s authority is a numbered <em>mandate</em>. In
+                run 3 the owner revoked mandate 2 on purpose to show a refusal.
+                A replacement mandate was enrolled afterwards, so the old
+                records show &ldquo;Revoked&rdquo;. The{" "}
+                <Link
+                  className="font-medium text-[#214c40] underline underline-offset-4"
+                  href="/verify"
+                >
+                  current status page
+                </Link>{" "}
+                reads the current mandate from the chain and shows its live
+                status (Active, Expired or Revoked). Mandates expire, so check
+                that page for today&rsquo;s status.
+              </li>
+              <li>
+                The owner&rsquo;s ME ID association is checked by Guardian, a
+                trusted attester, before an agent can be enrolled. The chain
+                does not verify it.
+              </li>
+              <li>
+                This is a testnet with test MEC only. The ME RPC gives no
+                transaction traces for native MEC, so a record says when a
+                transfer is confirmed by the vault&rsquo;s event but not traced
+                separately.
+              </li>
+            </ul>
+          </section>
+        </details>
 
         <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4">
           <Link

@@ -44,7 +44,7 @@ An optional **owner review threshold** holds a payment that passes every check b
 
 ## How Guardian differs from a spending limit
 
-Agent spending limits already exist. A [Safe allowance](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit) lets a spender use a capped, optionally resetting amount of one token. [Zodiac Roles](https://github.com/zodiaceco/zodiac-modifier-roles) can restrict a module to approved addresses, functions and parameters. [Coinbase Wallet MCP](https://docs.cdp.coinbase.com/ai-agents/coinbase-for-agents/wallet-mcp) gives an agent its own wallet with a spending budget. These tools answer "how much may the agent spend". Guardian is built around a different question: was this payment to this supplier authorized, and can anyone check that afterwards?
+Agent spending limits and granular permissions already exist. A [Safe allowance](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit) caps an agent's token allowance. [Zodiac Roles](https://github.com/zodiaceco/zodiac-modifier-roles) can restrict approved addresses, functions and parameters. [Coinbase Wallet MCP](https://docs.cdp.coinbase.com/ai-agents/coinbase-for-agents/wallet-mcp) gives an agent its own wallet with a spending budget. Guardian combines supplier approval, ME ID-backed enrollment and public decision evidence for agent payments.
 
 | | What Guardian does |
 | --- | --- |
@@ -117,7 +117,7 @@ The owner enrolls your agent and issues an agent credential in the console. Then
 }
 ```
 
-The server signs on your machine, so Guardian never holds the agent key. Tools: `prepare_proposal`, `request_payment`, `payment_status`, `verify_receipt`. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md) and [`docs/agent-api.md`](docs/agent-api.md).
+The server signs on your machine, so Guardian never holds the agent key. Tools: `prepare_proposal`, `request_payment`, `list_pending_payments`, `confirm_pending_payment`, `payment_status`, `verify_receipt`. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md) and [`docs/agent-api.md`](docs/agent-api.md).
 
 ## Architecture
 
@@ -165,10 +165,10 @@ Running the full stack (local D1, identity, signer, relayer, jobs and the app) n
 - **Single registry admin key** instead of a 2-of-3 multisig (decision D6 in [`docs/design/decisions.md`](docs/design/decisions.md)). It affects identity claims, not vault funds.
 - **One active agent per vault is an app rule.** The contract accepts any active mandate, and agents share the vault's caps.
 - **Any approved supplier can be paid within policy.** The vault cannot tell that an invoice was meant for a different approved supplier.
-- **Native MEC movement** is attributed from block balance changes, because the RPC gives no traces.
+- **Native MEC movement** cannot be independently traced when the RPC does not supply transaction traces. The verifier distinguishes the confirmed vault event from separately verified movement.
 - **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the current vault, which adds review holds). Its current mandate, agent 4 (enrolled 2026-12-20, replacing agent 3), expires 2027-01-19 06:48 UTC.
 - **The public arena** ("break the vault") is built but closed.
-- **OCR can misread a scan.** The vault denies a mismatching address, so a misread causes a false denial, never a wrong payment. The model reads about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
+- **OCR can misread a scan.** A mismatching recipient is denied, but an incorrect amount or another approved supplier can still be paid within policy. Review all fields. The model reads about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
 - **Dependency advisories** come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md).
 
 More: [`docs/security.md`](docs/security.md).

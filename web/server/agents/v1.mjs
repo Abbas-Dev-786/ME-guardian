@@ -245,21 +245,22 @@ export function pendingSignatures(context) {
       credential,
       client,
     })
+    const now = BigInt(
+      (await client.getBlock({ blockTag: "latest" })).timestamp
+    )
     const { results } = await context.env.GUARDIAN_IDENTITY_DB.prepare(
-      "SELECT * FROM payment_operations WHERE vault_address=? AND chain_id=? AND agent_id=? AND status='signing-requested' AND signature IS NULL AND intent_json IS NOT NULL ORDER BY created_at LIMIT ?"
+      "SELECT * FROM payment_operations WHERE vault_address=? AND chain_id=? AND agent_id=? AND status='signing-requested' AND signature IS NULL AND intent_json IS NOT NULL AND CAST(json_extract(intent_json, '$.deadline') AS INTEGER) > ? ORDER BY created_at LIMIT ?"
     )
       .bind(
         access.vault.toLowerCase(),
         context.config.chainId,
         credential.agentId,
+        Number(now),
         PENDING_LIMIT
       )
       .all()
     // Chain time, as the vault and the signature route use. An expired row is
     // closed as expired-unsigned so the owner sees it end.
-    const now = BigInt(
-      (await client.getBlock({ blockTag: "latest" })).timestamp
-    )
     const db = d1OwnerDatabase(context.env.GUARDIAN_IDENTITY_DB)
     const requests = []
     for (const row of results) {

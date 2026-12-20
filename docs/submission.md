@@ -2,7 +2,7 @@
 
 ME Guardian for the HARBOR Hackathon 2026 by Meta Earth, group "AI, identity and data".
 
-Team name and captain's ME ID: to be filled in by the team. Submission deadline in the official requirements: December 21, 2026, 15:59 UTC.
+Team name: codexa. The captain's ME ID will be added by the team. Submission deadline in the official requirements: December 21, 2026, 15:59 UTC.
 
 ## Summary
 
@@ -32,7 +32,7 @@ Invoice redirection: an invoice says "our bank details changed, pay this new add
 
 ## How Guardian differs from a spending limit
 
-Spending limits for agents exist (Safe allowances, Zodiac Roles, Coinbase Wallet MCP budgets). They cap how much an agent spends. Guardian decides whether a specific payment to a specific supplier is authorized and leaves a public record either way: supplier payout addresses backed by the supplier's signature and versioned, policy refusals recorded on chain with a reason code, agent mandates enrolled only from an owner's ME ID-backed claim, and a public verifier for every decision. Details and sources: [README](../README.md#how-guardian-differs-from-a-spending-limit).
+Safe allowances, Zodiac Roles and Coinbase Wallet MCP provide spending controls. Zodiac Roles can also restrict addresses, functions and parameters. Guardian combines supplier address proofs and versions, recorded policy refusals, ME ID-backed agent enrollment and a public verifier. Details and sources: [README](../README.md#how-guardian-differs-from-a-spending-limit).
 ## How it uses ME Network
 
 | ME access method | Use |
@@ -104,6 +104,8 @@ On 2026-12-19 a separate MCP client agent paid on production through `guardian-a
 | Invoice with changed bank details: the model proposed the new address, the vault denied it (reason 10) | `0x7d7139d41253059550e42f5aa26a813da6759c5389382c380d2b4078d7b115f4` |
 | The owner prepared a payment; the agent found it with `list_pending_payments` and paid it with `confirm_pending_payment` | `0xc9a1c576fcb78d4702070ef31cf366c3192ed45b2928c301acfe10c445bcc048` |
 
+On 2026-12-20 Kiro CLI used Guardian's published MCP server to pay an approved invoice, submit a changed-address request that the vault denied, and confirm an owner-prepared payment. The tool transcript, transaction links and limitations of the recording are in [`evidence/assistant-mcp-session`](../evidence/assistant-mcp-session/README.md). The changed-address prompt included the expected denial.
+
 ### Arena vault (owner-only acceptance, closed to the public)
 
 | Step | Block | Transaction |
@@ -117,8 +119,7 @@ Source: `evidence/arena-acceptance-live.json`.
 
 ### Tests
 
-- `npm test`: 189 Node tests passed on 2026-12-19.
-- `npm run test:integration` and `forge test --root contracts`: run in CI (`.github/workflows/test.yml`). They were not re-run for this document.
+- Run `npm run check`, `npm run test:integration` and `forge test --root contracts` to check the submitted revision. CI runs these checks in `.github/workflows/test.yml`.
 
 ## Baseline and event-period work
 
@@ -145,11 +146,11 @@ See [`security.md`](security.md) for the full list. The ones a judge should know
 - The registry admin is a single key, not a multisig.
 - The original demo vault runs an older build (13,874 bytes against 21,162 bytes) without owner review holds.
 - The arena is built but closed.
-- OCR can misread a scan. A misread produces a denial, never a wrong payment.
+- OCR can misread an amount or supplier. The vault enforces its policy but cannot verify the intended invoice amount. Review every field.
 
 ## 4-minute demo video outline
 
-No video has been recorded. This is a plan for one, matching the app as it is.
+A captioned walkthrough was recorded locally in `.guardian/review-video/`. It uses the current public deployment and existing testnet records. The directory is ignored by git, so the video must be reviewed and made accessible separately for submission. This outline can guide a narrated version.
 
 | Time | Scene | Show |
 | --- | --- | --- |

@@ -220,7 +220,9 @@ chain each time you ask.
 | `held-expired-unclosed` | The hold reached its deadline before it was paid, so it can no longer pay. No funds moved. The vault still stores it as open until someone calls `closeExpiredHold` (anyone can; the owner console has a button). Then it becomes `held-expired`. | yes, for the agent |
 | `held-expired` | The hold reached its deadline without being paid and was closed on chain. No funds moved. | yes |
 | `expired-unsigned` | The payment was prepared but not signed before its deadline (10 minutes). Nothing was sent and no funds moved. To pay, start a new payment with a new `operationId`. | yes |
-| `reverted`, `dropped`, `replaced`, `cancelled`, `orphaned`, `ambiguous`, `failed` | The transaction did not complete as a payment | yes |
+| `expired-signed` | A signed request expired before a relayer transaction or nonce was reserved. To pay, start a new operation. | yes |
+| `reverted`, `cancelled` | The observed transaction reverted or was cancelled. Check the operation before retrying. | yes |
+| `dropped`, `replaced`, `orphaned`, `ambiguous`, `failed` | The operation needs reconciliation. Do not assume no payment occurred or create a new operation until its chain history is resolved. | yes for the client wait |
 
 `reasonCode` values include 1 vault frozen, 2 mandate revoked, 3 mandate expired, 8 payee
 not approved, 10 recipient is not the approved payout, 12 over the per-payment cap, 13 over
@@ -254,10 +256,9 @@ at `GET /api/verify/decisions/{txHash}` on the same deployment.
 ```
 
 `supplierDisplayId` is the payee ID of the approved supplier you expect the invoice to be
-from. The model proposes a payment only when the invoice shows that exact supplier ID, a
-payout address and an amount; it copies the payout address and amount from the invoice and
-the line-item description as `purpose`. If the supplier ID differs, or any of these is
-missing or unclear, the job ends `refused` with no payment data.
+from. The model is instructed to extract a payment only when the invoice shows that ID,
+a payout address and an amount. Guardian rejects a proposal whose supplier ID differs
+from the requested ID. The model can still misread invoice data, so review every field.
 
 `documentText` is at most 12,000 characters. The text is sent to Guardian's model
 provider, so use test invoices only. Each proposal counts against the vault owner's daily

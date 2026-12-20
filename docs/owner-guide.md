@@ -60,7 +60,7 @@ Limits to know:
 
 - The model reads about 3,000 characters of invoice text. A longer invoice is refused with a message. Upload only the invoice page, without terms and conditions.
 - OCR is English only and reads at most 3 pages.
-- A scan can be misread. The vault denies a payment whose address does not match the approved one, so a misread causes a false denial and never a wrong payment.
+- A scan can be misread. The vault denies a mismatching recipient, but an incorrect amount or another approved supplier can still be paid within policy. Review all fields.
 
 ## What only your wallet can do
 
@@ -92,4 +92,4 @@ The vault owner cannot be changed. If you lose the owner wallet, nobody can reco
 
 ## What Guardian records about you
 
-Guardian keeps your wallet address, your vaults, your agents' public addresses and names, your payment requests and their on-chain results. Private ME ID evidence is cleared 61 days after the check (its digest stays). Expired sessions are deleted after 7 days. Supplier signatures are deleted 90 days after their approval stops being current. Invoice proposals are deleted 90 days after their last update. Invoice files are not stored, and invoice text is not stored by the jobs Worker (only its hash). Payment records stay, because they describe public on-chain transactions. The rules are in [`data-model.md`](data-model.md).
+Guardian keeps your wallet address, your vaults, your agents' public addresses and names, your payment requests and their on-chain results. Private ME ID evidence is cleared 61 days after the check (its digest stays). Expired sessions are deleted after 7 days. Supplier signatures are deleted 90 days after their approval stops being current. Invoice proposals are deleted 90 days after their last update. Invoice files are not stored. The browser retains extracted invoice text in local storage to resume a draft until you remove the invoice or start a new payment. The jobs Worker stores only its hash. Payment records stay, because they describe public on-chain transactions. The rules are in [`data-model.md`](data-model.md).

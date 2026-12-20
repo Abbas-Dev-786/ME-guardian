@@ -84,6 +84,18 @@ export async function proposePayment({
       }
     }
     if (parsed.kind === "refused") return parsed
+    // The model is untrusted. Enforce the caller's selected supplier even if
+    // the model ignores the extraction instructions.
+    if (
+      typeof supplierDisplayId !== "string" ||
+      parsed.proposal.payeeId.toLowerCase() !== supplierDisplayId.toLowerCase()
+    )
+      return {
+        kind: "invalid_output",
+        validationErrorCode: "supplier_mismatch",
+        usage: result.usage,
+        providerRequestId: result.response?.id,
+      }
     return {
       ...parsed,
       usage: result.usage,

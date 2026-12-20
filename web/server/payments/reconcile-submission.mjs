@@ -204,56 +204,91 @@ export async function recoverByRequestHash({ db, row, client, deployment }) {
   if (row.tx_hash || !row.request_hash || row.prepared_block === null)
     return row
   const latest = await client.getBlockNumber({ cacheTime: 0 })
-  const from = BigInt(row.prepared_block)
+  let from = BigInt(row.request_scan_cursor ?? row.prepared_block)
   if (latest < from) return row
-  if (latest - from > 9999n) return row
-  const [executed, denied] = await Promise.all([
-    client.getLogs({
-      address: deployment.vault,
-      event: {
-        type: "event",
-        name: "PaymentExecuted",
-        inputs: [
-          { name: "requestHash", type: "bytes32", indexed: true },
-          { name: "payeeId", type: "bytes32", indexed: true },
-          { name: "payout", type: "address", indexed: false },
-          { name: "amount", type: "uint256", indexed: false },
-        ],
-      },
-      args: { requestHash: row.request_hash },
-      fromBlock: from,
-      toBlock: latest,
-    }),
-    client.getLogs({
-      address: deployment.vault,
-      event: {
-        type: "event",
-        name: "PaymentDenied",
-        inputs: [
-          { name: "requestHash", type: "bytes32", indexed: true },
-          { name: "agentId", type: "uint256", indexed: true },
-          { name: "reasonCode", type: "uint16", indexed: false },
-        ],
-      },
-      args: { requestHash: row.request_hash },
-      fromBlock: from,
-      toBlock: latest,
-    }),
-  ])
-  const transactions = [
-    ...new Map(
-      [...executed, ...denied].map((log) => [
-        log.transactionHash.toLowerCase(),
-        log,
-      ])
-    ).values(),
-  ]
+  let transactions = []
+  // Bound each status read while retaining progress for older operations.
+  for (let chunk = 0; chunk < 4 && from <= latest; chunk++) {
+    const to = from + 9999n < latest ? from + 9999n : latest
+    const [executed, denied, held] = await Promise.all([
+      client.getLogs({
+        address: deployment.vault,
+        event: {
+          type: "event",
+          name: "PaymentExecuted",
+          inputs: [
+            { name: "requestHash", type: "bytes32", indexed: true },
+            { name: "payeeId", type: "bytes32", indexed: true },
+            { name: "payout", type: "address", indexed: false },
+            { name: "amount", type: "uint256", indexed: false },
+          ],
+        },
+        args: { requestHash: row.request_hash },
+        fromBlock: from,
+        toBlock: to,
+      }),
+      client.getLogs({
+        address: deployment.vault,
+        event: {
+          type: "event",
+          name: "PaymentDenied",
+          inputs: [
+            { name: "requestHash", type: "bytes32", indexed: true },
+            { name: "agentId", type: "uint256", indexed: true },
+            { name: "reasonCode", type: "uint16", indexed: false },
+          ],
+        },
+        args: { requestHash: row.request_hash },
+        fromBlock: from,
+        toBlock: to,
+      }),
+      client.getLogs({
+        address: deployment.vault,
+        event: {
+          type: "event",
+          name: "PaymentHeld",
+          inputs: [
+            { name: "requestHash", type: "bytes32", indexed: true },
+            { name: "agentId", type: "uint256", indexed: true },
+            { name: "amount", type: "uint256", indexed: false },
+            { name: "deadline", type: "uint256", indexed: false },
+          ],
+        },
+        args: { requestHash: row.request_hash },
+        fromBlock: from,
+        toBlock: to,
+      }),
+    ])
+    // A finalized hold also emits PaymentExecuted for the same request. Recover
+    // the original hold and let heldOutcome locate and verify its settlement.
+    const decisions = held.length ? held : [...executed, ...denied]
+    transactions = [
+      ...new Map(
+        decisions.map((log) => [log.transactionHash.toLowerCase(), log])
+      ).values(),
+    ]
+    if (transactions.length) break
+    // Revisit recent blocks to accommodate a shallow reorganization.
+    const prepared = BigInt(row.prepared_block)
+    const next = to >= prepared + 11n ? to - 11n : prepared
+    await db
+      .prepare(
+        "UPDATE payment_operations SET request_scan_cursor=? WHERE operation_id=? AND owner_address=? AND tx_hash IS NULL AND (request_scan_cursor IS NULL OR request_scan_cursor < ?)"
+      )
+      .run(Number(next), row.operation_id, row.owner_address, Number(next))
+    from = to + 1n
+  }
   if (transactions.length > 1) {
     await db
       .prepare(
         "UPDATE payment_operations SET status='ambiguous',status_detail='Multiple on-chain decisions reference this signed request hash.',updated_at=? WHERE operation_id=? AND owner_address=?"
       )
       .run(Date.now(), row.operation_id, row.owner_address)
+    row = await db
+      .prepare(
+        "SELECT * FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(row.operation_id, row.owner_address)
   } else if (transactions.length === 1) {
     const txHash = transactions[0].transactionHash.toLowerCase()
     await db

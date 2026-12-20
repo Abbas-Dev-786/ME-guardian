@@ -39,7 +39,8 @@ test(
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const set=(input,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};
     (async()=>{try{
-      await wait(400); const inputs=document.querySelectorAll('input'); set(inputs[0],payee); set(document.querySelector('input[inputmode="decimal"]'),'0.0001');
+      await wait(400); const inputs=document.querySelectorAll('input'); set(inputs[0],payee); await wait(100); set(document.querySelector('input[inputmode="decimal"]'),'0.0001');
+      set([...document.querySelectorAll('label')].find(x=>x.textContent.includes('What is this payment for')).querySelector('input'),'Manual invoice');
       await wait(700); document.querySelector('form').requestSubmit(); await wait(100);
       const button=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Confirm payment request'));
       if(!button)throw Error('payment review did not open');button.click();

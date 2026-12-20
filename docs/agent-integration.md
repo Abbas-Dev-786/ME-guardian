@@ -13,6 +13,7 @@ The vault owner does these once, in the owner console (see the [owner guide](own
 3. Enroll the agent: enter the agent's **signing address** (the public address of its key),
    a name and how long the mandate lasts (1 to 30 days). The wallet signs the enrollment.
 4. Fund the vault with test MEC.
+5. Issue an agent credential with payment and status scopes. Both the versioned and unversioned routes require it.
 
 Guardian uses one active agent per vault. If more than one mandate is active, Guardian
 stops preparing and relaying payments until the owner revokes the extras.
@@ -28,6 +29,7 @@ import { requestPayment } from "./web/shared/agent-client.mjs"
 const result = await requestPayment({
   baseUrl: "https://guardian-verifier-staging.abbasbhp787.workers.dev",
   vault: "0xYourVault",
+  credential: process.env.AGENT_CREDENTIAL,
   account: privateKeyToAccount(process.env.AGENT_KEY),
   proposal: {
     operationId: crypto.randomUUID(), // reuse it to retry safely
@@ -39,7 +41,7 @@ const result = await requestPayment({
 })
 ```
 
-Or from a shell: `AGENT_KEY=0x… node web/scripts/agent-pay.mjs --url … --vault … --payee …
+Or from a shell: `AGENT_KEY=0x… AGENT_CREDENTIAL=gak_… node web/scripts/agent-pay.mjs --url … --vault … --payee …
 --recipient … --amount … --purpose "…"`.
 
 ### What the helper sends

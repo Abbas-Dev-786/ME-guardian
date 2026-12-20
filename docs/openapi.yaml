@@ -182,7 +182,7 @@ paths:
                       type: string
                       minLength: 1
                       maxLength: 128
-                      description: The payee ID of the approved supplier the invoice should be from. The model refuses if the invoice shows another supplier ID.
+                      description: The payee ID of the expected supplier. Guardian rejects a proposal with a different supplier ID. Review the extracted fields because the model may misread the invoice.
                     currencyLabel: { type: string, minLength: 1, maxLength: 32, examples: [MEC] }
                     decimals: { type: integer, minimum: 0, maximum: 36, examples: [18] }
       responses:
@@ -304,7 +304,7 @@ components:
         operationId: { $ref: "#/components/schemas/Uuid" }
         status:
           type: string
-          examples: [submitted, confirmed-executed, confirmed-denied, held, held-expired-unclosed, held-declined, held-expired, expired-unsigned]
+          examples: [submitted, confirmed-executed, confirmed-denied, held, held-expired-unclosed, held-declined, held-expired, expired-unsigned, expired-signed]
         transactionHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
         settlementTransactionHash:
           description: For a held payment the owner paid, the finalizeHeld transaction. transactionHash stays the held request.

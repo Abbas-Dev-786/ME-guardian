@@ -1,7 +1,7 @@
 "use client"
 
 import { ownerFetch } from "./selected-vault.mjs"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toPayeeId } from "./payee-id.mjs"
 import { InvoiceDropzone } from "./invoice-dropzone"
 import { readInvoice } from "./invoice-file.mjs"
@@ -38,6 +38,7 @@ const finalStates = new Set([
   "held-declined",
   "held-expired",
   "expired-unsigned",
+  "expired-signed",
   "reverted",
   "replaced",
   "ambiguous",
@@ -93,6 +94,7 @@ export function PaymentConsole({ address }) {
   const [invoiceScanned, setInvoiceScanned] = useState(false)
   const [modelMessage, setModelMessage] = useState("")
   const [modelJob, setModelJob] = useState(null)
+  const invoiceRevision = useRef(0)
   const storageKey = chainConfig
     ? `guardian.payment-operation.v2.${chainConfig.chainId}.${chainConfig.vault.toLowerCase()}.${address.toLowerCase()}`
     : null
@@ -106,7 +108,21 @@ export function PaymentConsole({ address }) {
   const lockedForRecovery = Boolean(operation)
   const operationFinal = operation && finalStates.has(operation.status)
 
+  function invalidateInvoiceProposal() {
+    invoiceRevision.current += 1
+    if (storageKey) localStorage.removeItem(`${storageKey}.model-job`)
+    setModelJob(null)
+    setAmount("")
+    setPurpose("")
+    setProposedRecipient(approvedRecipient)
+    setModelMessage("")
+  }
+
   async function attachInvoice(file) {
+    invalidateInvoiceProposal()
+    const revision = invoiceRevision.current
+    setInvoiceText("")
+    setInvoiceFile(null)
     setFileError("")
     setModelMessage("")
     setReadingFile(true)
@@ -115,6 +131,7 @@ export function PaymentConsole({ address }) {
       const { text, method } = await readInvoice(file, {
         onStatus: setReadStatus,
       })
+      if (revision !== invoiceRevision.current) return
       setReadStatus("")
       setInvoiceText(text)
       setInvoiceFile({ name: file.name, size: file.size })
@@ -138,6 +155,7 @@ export function PaymentConsole({ address }) {
   }
 
   function clearInvoice() {
+    invalidateInvoiceProposal()
     setInvoiceFile(null)
     setInvoiceScanned(false)
     setInvoiceText("")
@@ -146,7 +164,12 @@ export function PaymentConsole({ address }) {
   }
 
   async function extractInvoiceProposal(text = invoiceText) {
+    const revision = invoiceRevision.current
     setModelBusy(true)
+    setModelJob(null)
+    setAmount("")
+    setPurpose("")
+    setProposedRecipient(approvedRecipient)
     setModelMessage("")
     setError("")
     try {
@@ -160,11 +183,19 @@ export function PaymentConsole({ address }) {
         )
       const savedKey = `${storageKey}.model-job`
       const prior = JSON.parse(localStorage.getItem(savedKey) || "null")
-      const sameInput = prior?.documentText === text
+      const proposalInput = {
+        documentText: text,
+        supplierDisplayId: resolvedPayeeId,
+        currencyLabel: chainConfig.assetSymbol || "configured test asset",
+        decimals: Number(chainConfig.decimals),
+      }
+      const sameInput =
+        JSON.stringify(prior?.proposalInput) === JSON.stringify(proposalInput)
       const jobOperationId = sameInput ? prior.operationId : crypto.randomUUID()
       const jobDraft = {
         operationId: jobOperationId,
         documentText: text,
+        proposalInput,
       }
       localStorage.setItem(savedKey, JSON.stringify(jobDraft))
       const response = await ownerFetch("/api/owner/payment-jobs", {
@@ -172,15 +203,11 @@ export function PaymentConsole({ address }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           operationId: jobOperationId,
-          proposalInput: {
-            documentText: text,
-            supplierDisplayId: resolvedPayeeId,
-            currencyLabel: chainConfig.assetSymbol || "configured test asset",
-            decimals: Number(chainConfig.decimals),
-          },
+          proposalInput,
         }),
       })
       const result = await response.json()
+      if (revision !== invoiceRevision.current) return
       if (!response.ok) throw new Error(result.error || "Model job failed.")
       localStorage.setItem(
         savedKey,
@@ -188,13 +215,16 @@ export function PaymentConsole({ address }) {
       )
       setModelJob(result)
       if (result.status === "proposal-ready" && result.proposal) {
-        // Keep the supplier name the person typed when the model returns the
-        // same supplier; only replace it if the proposal names a different one.
         if (
           result.proposal.payeeId.toLowerCase() !==
           resolvedPayeeId.toLowerCase()
-        )
-          setPayeeId(result.proposal.payeeId)
+        ) {
+          setModelJob(null)
+          localStorage.removeItem(savedKey)
+          throw new Error(
+            "The proposal names a different supplier. Check the invoice and try again."
+          )
+        }
         setProposedRecipient(result.proposal.proposedRecipient)
         setAmount(result.proposal.amount)
         setPurpose(result.proposal.purpose)
@@ -219,7 +249,8 @@ export function PaymentConsole({ address }) {
         setModelMessage(`No payment proposal was produced (${result.status}).`)
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Model job failed.")
+      if (revision === invoiceRevision.current)
+        setError(cause instanceof Error ? cause.message : "Model job failed.")
     } finally {
       setModelBusy(false)
     }
@@ -236,6 +267,7 @@ export function PaymentConsole({ address }) {
           setAmount(saved.payload.amount || "")
           setPurpose(saved.payload.purpose || "Synthetic invoice payment")
           setOperation({
+            ...saved,
             operationId: saved.operationId,
             payload: saved.payload,
             status: saved.status || "queued",
@@ -547,12 +579,16 @@ export function PaymentConsole({ address }) {
       setOperation(next)
       localStorage.setItem(storageKey, JSON.stringify(next))
       try {
-        const modelJob = JSON.parse(
+        const savedJob = JSON.parse(
           localStorage.getItem(`${storageKey}.model-job`) || "null"
         )
-        if (modelJob?.jobId) {
+        if (
+          savedJob?.jobId &&
+          savedJob.jobId === modelJob?.jobId &&
+          modelJob.status === "proposal-ready"
+        ) {
           const linkResponse = await ownerFetch(
-            `/api/owner/payment-jobs/${modelJob.jobId}`,
+            `/api/owner/payment-jobs/${savedJob.jobId}`,
             {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
@@ -596,6 +632,14 @@ export function PaymentConsole({ address }) {
         )
       localStorage.removeItem(storageKey)
       setOperation(null)
+      invalidateInvoiceProposal()
+      setPayeeId("")
+      setApprovedRecipient("")
+      setPayeeRecord(null)
+      setProposedRecipient("")
+      setInvoiceText("")
+      setInvoiceFile(null)
+      setInvoiceScanned(false)
       setError("")
     } catch (error) {
       setError(
@@ -626,6 +670,8 @@ export function PaymentConsole({ address }) {
       "Expired: the hold reached its deadline before it was paid, so it can no longer pay and no money moved. The vault still lists it as open. Close it under Vault and limits > Advanced: owner review and held payments > Close expired hold, with the signed request hash below",
     "expired-unsigned":
       "Expired: the agent did not sign within 10 minutes. Nothing was sent and no money moved. Start a new payment to try again",
+    "expired-signed":
+      "The signed request expired before a transaction was reserved. Start a new payment to try again.",
     reverted: "Transaction reverted; no decision event",
     orphaned: "Receipt was reorganized out of the canonical chain",
     replaced: "Relayer nonce was used by a different transaction",
@@ -682,6 +728,8 @@ export function PaymentConsole({ address }) {
           onSubmit={(event) => {
             event.preventDefault()
             try {
+              if (modelBusy || readingFile)
+                throw new Error("Wait for the invoice to finish processing.")
               if (!chainConfig)
                 throw new Error("Payment configuration is unavailable.")
               if (!/^0x[0-9a-f]{64}$/i.test(resolvedPayeeId))
@@ -711,7 +759,10 @@ export function PaymentConsole({ address }) {
             Supplier
             <Input
               value={payeeId}
-              onChange={(event) => setPayeeId(event.target.value)}
+              onChange={(event) => {
+                invalidateInvoiceProposal()
+                setPayeeId(event.target.value)
+              }}
               disabled={lockedForRecovery}
               placeholder="e.g. northwind_tools"
               autoComplete="off"
@@ -801,6 +852,7 @@ export function PaymentConsole({ address }) {
                   <textarea
                     value={invoiceText}
                     onChange={(event) => {
+                      invalidateInvoiceProposal()
                       setInvoiceText(event.target.value)
                       setInvoiceFile(null)
                       setInvoiceScanned(false)

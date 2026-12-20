@@ -40,6 +40,7 @@ const FINAL = new Set([
   "held-declined",
   "held-expired",
   "expired-unsigned",
+  "expired-signed",
   "reverted",
   "replaced",
   "dropped",
@@ -237,7 +238,12 @@ export function createGuardianAgent({
     const id = String(operationId).toLowerCase();
     const { requests } = await pendingSignatures();
     const pending = requests.find((item) => item.operationId === id);
-    if (!pending) return paymentStatus(id);
+    if (!pending) {
+      const current = await paymentStatus(id);
+      if (current.status === "signed" && current.payment)
+        return requestPayment({ ...current.payment, operationId: id });
+      return current;
+    }
     const intent = checkIntent({
       typedData: pending.typedData,
       vault: vaultAddress,

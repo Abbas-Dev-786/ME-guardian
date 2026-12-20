@@ -50,6 +50,30 @@ export async function heldOutcome(
   deployment,
   { requestHash, heldBlock, settlementTxHash, confirmations }
 ) {
+  // A previously verified settlement takes precedence over a stale vault-state
+  // read. Only an affirmative reorg result permits clearing that transaction.
+  let orphanedSettlement = false
+  if (settlementTxHash) {
+    const previous = await readPaymentReceipt(
+      client,
+      deployment,
+      settlementTxHash,
+      confirmations
+    )
+    if (
+      previous.status === "confirmed-executed" &&
+      previous.requestHash?.toLowerCase() === requestHash.toLowerCase()
+    )
+      return {
+        ...OUTCOMES[EXECUTED],
+        settlementTxHash,
+        movementSource: previous.movement.source,
+      }
+    if (previous.status !== "orphaned")
+      throw new Error("Settlement evidence is temporarily unavailable")
+    orphanedSettlement = true
+    settlementTxHash = null
+  }
   const held = await client.readContract({
     address: deployment.vault,
     abi: vaultAbi,
@@ -65,10 +89,19 @@ export async function heldOutcome(
     // closeExpiredHold, so say so instead of reporting "held".
     const latest = await client.getBlock({ blockTag: "latest" })
     if (BigInt(latest.timestamp) >= BigInt(held[0].deadline))
-      return { status: "held-expired-unclosed", decision: "PaymentHeld" }
-    return { status: "held", decision: "PaymentHeld" }
+      return {
+        status: "held-expired-unclosed",
+        decision: "PaymentHeld",
+        clearSettlement: orphanedSettlement,
+      }
+    return {
+      status: "held",
+      decision: "PaymentHeld",
+      clearSettlement: orphanedSettlement,
+    }
   }
-  if (statusCode !== EXECUTED) return outcome
+  if (statusCode !== EXECUTED)
+    return { ...outcome, clearSettlement: orphanedSettlement }
 
   const settlement =
     settlementTxHash ||
@@ -76,7 +109,11 @@ export async function heldOutcome(
   if (!settlement)
     // The vault says it paid, but the paying transaction is outside the
     // search window. Report the on-chain fact without transfer evidence.
-    return { ...outcome, movementSource: "held-finalized-unlocated" }
+    return {
+      ...outcome,
+      movementSource: "held-finalized-unlocated",
+      clearSettlement: orphanedSettlement,
+    }
   const receipt = await readPaymentReceipt(
     client,
     deployment,
@@ -87,7 +124,7 @@ export async function heldOutcome(
     receipt.status !== "confirmed-executed" ||
     receipt.requestHash?.toLowerCase() !== requestHash.toLowerCase()
   )
-    return { status: "held", decision: "PaymentHeld", settlementTxHash: null }
+    throw new Error("Settlement evidence is unavailable or no longer canonical")
   return {
     ...outcome,
     settlementTxHash: settlement,

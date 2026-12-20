@@ -448,11 +448,43 @@ test(
       purpose: "Owner-prepared invoice A-2",
     });
     assert.ok(Date.parse(requests[0].expiresAt) > Date.now());
+    // Expired entries must not consume the limit before live requests are selected.
+    for (let i = 0; i < 21; i++) {
+      await db
+        .prepare(
+          `INSERT INTO payment_operations
+        (operation_id, owner_address, payload_hash, status, created_at, updated_at, chain_id, vault_address, agent_id, intent_json)
+        SELECT ?, owner_address, payload_hash, status, 0, 0, chain_id, vault_address, agent_id, json_set(intent_json, '$.deadline', '1')
+        FROM payment_operations WHERE operation_id=?`,
+        )
+        .bind(randomUUID(), ownerPrepared)
+        .run();
+    }
+    assert.deepEqual(
+      (await agentOf(A).pendingSignatures()).requests.map((r) => r.operationId),
+      [ownerPrepared],
+    );
+    await db
+      .prepare(
+        "DELETE FROM payment_operations WHERE created_at=0 AND vault_address=?",
+      )
+      .bind(A.vault.toLowerCase())
+      .run();
     assert.deepEqual(
       (await agentOf(B).pendingSignatures()).requests,
       [],
       "another tenant's agent sees nothing",
     );
+    const healthyRelayer = appEnv.GUARDIAN_RELAYER;
+    appEnv.GUARDIAN_RELAYER = {
+      fetch: async () => Response.json({ error: "down" }, { status: 503 }),
+    };
+    await rejectsWith(agentOf(A).confirmPendingSignature(ownerPrepared), 503);
+    assert.equal(
+      (await agentOf(A).paymentStatus(ownerPrepared)).status,
+      "signed",
+    );
+    appEnv.GUARDIAN_RELAYER = healthyRelayer;
     const confirmed = await agentOf(A).confirmPendingSignature(ownerPrepared);
     assert.equal(confirmed.status, "submitted", JSON.stringify(confirmed));
     await client.waitForTransactionReceipt({ hash: confirmed.transactionHash });
@@ -497,6 +529,25 @@ test(
         ownerState,
         config,
       );
+    // A signed request that never reserved a transaction expires by chain
+    // time and cannot be retried as a fresh payment under the same ID.
+    const signedExpired = randomUUID();
+    assert.equal((await ownerPrepare(signedExpired)).status, 202);
+    appEnv.GUARDIAN_RELAYER = {
+      fetch: async () => Response.json({ error: "down" }, { status: 503 }),
+    };
+    await rejectsWith(agentOf(A).confirmPendingSignature(signedExpired), 503);
+    appEnv.GUARDIAN_RELAYER = healthyRelayer;
+    await client.request({ method: "evm_increaseTime", params: [720] });
+    await client.request({ method: "anvil_mine", params: ["0x1"] });
+    assert.equal(
+      (await agentOf(A).paymentStatus(signedExpired)).status,
+      "expired-signed",
+    );
+    assert.equal(
+      (await agentOf(A).confirmPendingSignature(signedExpired)).status,
+      "expired-signed",
+    );
     const ownerStatusOf = async (operationId) =>
       (
         await getCloudflarePayment(
