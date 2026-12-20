@@ -177,7 +177,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
     {
       title: "Payment status",
       description:
-        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code. held means the owner is reviewing it; it later becomes confirmed-executed (settlementTransactionHash is the paying transaction), held-declined or held-expired; held-expired-unclosed means it passed its deadline and can no longer pay. expired-unsigned means a prepared payment was not signed before its deadline. expired-signed means it expired before a transaction or nonce was reserved.",
+        "The current status of one of this agent's payments, checked against the chain: for example submitted, confirmed-executed or confirmed-denied with a reason code. held means the owner is reviewing it; it later becomes confirmed-executed (settlementTransactionHash is the paying transaction), held-declined or held-expired; held-expired-unclosed means it passed its deadline and can no longer pay. expired-unsigned means a prepared payment was not signed before its deadline. expired-signed means a signed payment expired before a relayer nonce was reserved or a transaction sent; nothing was sent.",
       inputSchema: { operationId: uuid },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

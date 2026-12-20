@@ -95,6 +95,10 @@ export function PaymentConsole({ address }) {
   const [modelMessage, setModelMessage] = useState("")
   const [modelJob, setModelJob] = useState(null)
   const invoiceRevision = useRef(0)
+  // True while amount, purpose and recipient hold a model proposal. Only a
+  // proposal goes stale when the invoice or supplier changes; values the owner
+  // typed are kept.
+  const proposalApplied = useRef(false)
   const storageKey = chainConfig
     ? `guardian.payment-operation.v2.${chainConfig.chainId}.${chainConfig.vault.toLowerCase()}.${address.toLowerCase()}`
     : null
@@ -112,9 +116,12 @@ export function PaymentConsole({ address }) {
     invoiceRevision.current += 1
     if (storageKey) localStorage.removeItem(`${storageKey}.model-job`)
     setModelJob(null)
-    setAmount("")
-    setPurpose("")
-    setProposedRecipient(approvedRecipient)
+    if (proposalApplied.current) {
+      proposalApplied.current = false
+      setAmount("")
+      setPurpose("")
+      setProposedRecipient(approvedRecipient)
+    }
     setModelMessage("")
   }
 
@@ -167,6 +174,7 @@ export function PaymentConsole({ address }) {
     const revision = invoiceRevision.current
     setModelBusy(true)
     setModelJob(null)
+    proposalApplied.current = false
     setAmount("")
     setPurpose("")
     setProposedRecipient(approvedRecipient)
@@ -228,6 +236,7 @@ export function PaymentConsole({ address }) {
         setProposedRecipient(result.proposal.proposedRecipient)
         setAmount(result.proposal.amount)
         setPurpose(result.proposal.purpose)
+        proposalApplied.current = true
         setModelMessage(
           "Proposal extracted. Review every field before submitting."
         )
@@ -633,6 +642,10 @@ export function PaymentConsole({ address }) {
       localStorage.removeItem(storageKey)
       setOperation(null)
       invalidateInvoiceProposal()
+      // A new payment starts empty, including values restored from the saved
+      // operation, which are not a model proposal.
+      setAmount("")
+      setPurpose("")
       setPayeeId("")
       setApprovedRecipient("")
       setPayeeRecord(null)

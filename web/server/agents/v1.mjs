@@ -2,7 +2,6 @@ import { getAddress } from "viem"
 import { clientBudgetKey } from "../client-key.mjs"
 import { consumeBudget } from "../identity/lookup-budget.mjs"
 import { d1OwnerDatabase } from "../owner-state.mjs"
-import { expireIfUnsigned } from "../payments/unsigned-expiry.mjs"
 import { createChainClient } from "../vaults/access.mjs"
 import { selectedAgent } from "../vaults/agents.mjs"
 import { activeOf } from "../vaults/mandates.mjs"
@@ -259,22 +258,13 @@ export function pendingSignatures(context) {
         PENDING_LIMIT
       )
       .all()
-    // Chain time, as the vault and the signature route use. An expired row is
-    // closed as expired-unsigned so the owner sees it end.
-    const db = d1OwnerDatabase(context.env.GUARDIAN_IDENTITY_DB)
+    // The query keeps only intents whose deadline is after the latest block
+    // (chain time, as the vault and the signature route use), so expired rows
+    // never fill the limit. Expired rows are closed as expired-unsigned when
+    // their status is read.
     const requests = []
     for (const row of results) {
       const deadline = BigInt(JSON.parse(row.intent_json).deadline)
-      if (deadline <= now) {
-        await expireIfUnsigned({
-          db,
-          row,
-          client,
-          vault: access.vault,
-          chainNow: now,
-        })
-        continue
-      }
       const payload = JSON.parse(row.payload_json || "{}")
       requests.push({
         ...awaitingAgentSignature(row, context.config.chainId, access.vault),

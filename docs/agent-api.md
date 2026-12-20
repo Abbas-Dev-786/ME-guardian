@@ -220,7 +220,7 @@ chain each time you ask.
 | `held-expired-unclosed` | The hold reached its deadline before it was paid, so it can no longer pay. No funds moved. The vault still stores it as open until someone calls `closeExpiredHold` (anyone can; the owner console has a button). Then it becomes `held-expired`. | yes, for the agent |
 | `held-expired` | The hold reached its deadline without being paid and was closed on chain. No funds moved. | yes |
 | `expired-unsigned` | The payment was prepared but not signed before its deadline (10 minutes). Nothing was sent and no funds moved. To pay, start a new payment with a new `operationId`. | yes |
-| `expired-signed` | A signed request expired before a relayer transaction or nonce was reserved. To pay, start a new operation. | yes |
+| `expired-signed` | You signed, but the intent deadline passed before Guardian reserved a relayer nonce or sent a transaction. Nothing was sent and no funds moved. To pay, start a new operation. A signed payment that already holds a relayer nonce does not expire: retry it with the same `operationId`, and the vault records the outcome (reason 5 if the intent has expired). | yes |
 | `reverted`, `cancelled` | The observed transaction reverted or was cancelled. Check the operation before retrying. | yes |
 | `dropped`, `replaced`, `orphaned`, `ambiguous`, `failed` | The operation needs reconciliation. Do not assume no payment occurred or create a new operation until its chain history is resolved. | yes for the client wait |
 

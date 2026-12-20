@@ -60,7 +60,13 @@ export async function expireIfUnsigned({ db, row, client, vault, chainNow }) {
 }
 
 // A signed operation can expire only while no relayer transaction or nonce has
-// been reserved. The conditional update races safely with a relay claim.
+// been reserved. The relayer reserves a nonce in payment_relayer_state before
+// it copies relayer_nonce onto this row, and a failed relay can leave the row
+// back at "signed" with that reservation still held. Expiring it then would
+// end the only operation allowed to release the shared relayer lane, so a
+// reservation for this operation keeps it "signed": the next retry sends the
+// transaction, the vault denies it as expired and the lane is freed. The
+// conditional update races safely with a relay claim and a new reservation.
 export async function expireSignedUnbroadcast({ db, row, client, vault }) {
   if (
     row?.status !== "signed" ||
@@ -83,13 +89,16 @@ export async function expireSignedUnbroadcast({ db, row, client, vault }) {
   return (
     (await db
       .prepare(
-        "UPDATE payment_operations SET status='expired-signed',status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed' AND signature IS NOT NULL AND signed_raw_tx IS NULL AND relayer_nonce IS NULL RETURNING *"
+        "UPDATE payment_operations SET status='expired-signed',status_detail=?,updated_at=? WHERE operation_id=? AND owner_address=? AND status='signed' AND signature IS NOT NULL AND signed_raw_tx IS NULL AND relayer_nonce IS NULL " +
+          "AND NOT EXISTS (SELECT 1 FROM payment_relayer_state WHERE reserved_operation=? AND reserved_owner=?) RETURNING *"
       )
       .get(
-        "The signed request expired before a transaction was reserved.",
+        "The signed request expired before a relayer transaction or nonce was reserved. Nothing was sent.",
         Date.now(),
         row.operation_id,
-        row.owner_address
+        row.owner_address,
+        row.operation_id.toLowerCase(),
+        row.owner_address.toLowerCase()
       )) ||
     (await db
       .prepare(

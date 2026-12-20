@@ -51,8 +51,12 @@ export async function heldOutcome(
   { requestHash, heldBlock, settlementTxHash, confirmations }
 ) {
   // A previously verified settlement takes precedence over a stale vault-state
-  // read. Only an affirmative reorg result permits clearing that transaction.
-  let orphanedSettlement = false
+  // read while it still verifies. If the RPC cannot answer, or the
+  // transaction is back in a block that is still confirming, keep the last
+  // recorded result. Any other answer (reorganized out, no longer on the
+  // chain, reverted, or a different request) means the recorded transaction
+  // no longer proves payment, and the vault's own state decides below.
+  let staleSettlement = false
   if (settlementTxHash) {
     const previous = await readPaymentReceipt(
       client,
@@ -69,9 +73,9 @@ export async function heldOutcome(
         settlementTxHash,
         movementSource: previous.movement.source,
       }
-    if (previous.status !== "orphaned")
+    if (previous.status === "unavailable" || previous.status === "confirming")
       throw new Error("Settlement evidence is temporarily unavailable")
-    orphanedSettlement = true
+    staleSettlement = true
     settlementTxHash = null
   }
   const held = await client.readContract({
@@ -92,16 +96,16 @@ export async function heldOutcome(
       return {
         status: "held-expired-unclosed",
         decision: "PaymentHeld",
-        clearSettlement: orphanedSettlement,
+        clearSettlement: staleSettlement,
       }
     return {
       status: "held",
       decision: "PaymentHeld",
-      clearSettlement: orphanedSettlement,
+      clearSettlement: staleSettlement,
     }
   }
   if (statusCode !== EXECUTED)
-    return { ...outcome, clearSettlement: orphanedSettlement }
+    return { ...outcome, clearSettlement: staleSettlement }
 
   const settlement =
     settlementTxHash ||
@@ -112,7 +116,7 @@ export async function heldOutcome(
     return {
       ...outcome,
       movementSource: "held-finalized-unlocated",
-      clearSettlement: orphanedSettlement,
+      clearSettlement: staleSettlement,
     }
   const receipt = await readPaymentReceipt(
     client,
