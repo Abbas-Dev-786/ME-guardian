@@ -6,6 +6,8 @@ import {
   paymentIntentTypes,
 } from "../../shared/typed-data.mjs"
 import { createChainClient } from "../vaults/access.mjs"
+import { d1OwnerDatabase } from "../owner-state.mjs"
+import { expireIfUnsigned } from "./unsigned-expiry.mjs"
 import { settleMinedRelays } from "./relayer-queue.mjs"
 import { PaymentsPaused, paymentsPaused } from "./platform-control.mjs"
 import { deploymentFromEnvironment } from "../verification/deployment.mjs"
@@ -172,8 +174,18 @@ export async function submitAgentSignature({
     })
   )
   const latest = await client.getBlock({ blockTag: "latest" })
-  if (intent.deadline <= BigInt(latest.timestamp))
+  if (intent.deadline <= BigInt(latest.timestamp)) {
+    // Record the end of the operation, so its status stops saying it waits
+    // for a signature.
+    await expireIfUnsigned({
+      db: d1OwnerDatabase(db),
+      row,
+      client,
+      vault: deployment.vault,
+      chainNow: BigInt(latest.timestamp),
+    })
     throw new SignatureRejected("This payment intent has expired", 409)
+  }
   const mandate = await client.readContract({
     address: deployment.passportRegistry,
     abi: passportAbi,

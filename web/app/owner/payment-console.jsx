@@ -37,6 +37,7 @@ const finalStates = new Set([
   "confirmed-denied",
   "held-declined",
   "held-expired",
+  "expired-unsigned",
   "reverted",
   "replaced",
   "ambiguous",
@@ -621,6 +622,10 @@ export function PaymentConsole({ address }) {
     held: "Held for your review; no money has moved. Approve and finalize it, or decline it, under Vault and limits > Advanced: owner review and held payments, before the request expires (10 minutes after it was prepared)",
     "held-declined": "You declined the held payment; no money moved",
     "held-expired": "The hold expired before approval; no money moved",
+    "held-expired-unclosed":
+      "Expired: the hold reached its deadline before it was paid, so it can no longer pay and no money moved. The vault still lists it as open. Close it under Vault and limits > Advanced: owner review and held payments > Close expired hold, with the signed request hash below",
+    "expired-unsigned":
+      "Expired: the agent did not sign within 10 minutes. Nothing was sent and no money moved. Start a new payment to try again",
     reverted: "Transaction reverted; no decision event",
     orphaned: "Receipt was reorganized out of the canonical chain",
     replaced: "Relayer nonce was used by a different transaction",

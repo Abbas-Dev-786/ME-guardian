@@ -448,6 +448,11 @@ test(
     assert.equal((await status(expiring.operationId)).status, "held");
     await client.request({ method: "evm_increaseTime", params: [3600] });
     await client.request({ method: "evm_mine", params: [] });
+    // Past the deadline it can no longer pay, and the status says so before
+    // anyone closes it on chain.
+    const unclosed = await status(expiring.operationId);
+    assert.equal(unclosed.status, "held-expired-unclosed");
+    assert.equal(unclosed.settlementTransactionHash, null);
     await send(admin, A.vault, "GuardianVault", "closeExpiredHold", [
       (await verify(expiring.transactionHash)).requestHash,
     ]);

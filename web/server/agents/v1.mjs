@@ -2,6 +2,7 @@ import { getAddress } from "viem"
 import { clientBudgetKey } from "../client-key.mjs"
 import { consumeBudget } from "../identity/lookup-budget.mjs"
 import { d1OwnerDatabase } from "../owner-state.mjs"
+import { expireIfUnsigned } from "../payments/unsigned-expiry.mjs"
 import { createChainClient } from "../vaults/access.mjs"
 import { selectedAgent } from "../vaults/agents.mjs"
 import { activeOf } from "../vaults/mandates.mjs"
@@ -237,11 +238,12 @@ export function paymentSignature(context) {
 const PENDING_LIMIT = 20
 export function pendingSignatures(context) {
   return run(context, "payments", async (credential) => {
+    const client = clientFor(context.config, context.client)
     const access = await credentialAccess({
       env: context.env,
       config: context.config,
       credential,
-      client: clientFor(context.config, context.client),
+      client,
     })
     const { results } = await context.env.GUARDIAN_IDENTITY_DB.prepare(
       "SELECT * FROM payment_operations WHERE vault_address=? AND chain_id=? AND agent_id=? AND status='signing-requested' AND signature IS NULL AND intent_json IS NOT NULL ORDER BY created_at LIMIT ?"
@@ -253,11 +255,25 @@ export function pendingSignatures(context) {
         PENDING_LIMIT
       )
       .all()
-    const now = BigInt(Math.floor(Date.now() / 1000))
+    // Chain time, as the vault and the signature route use. An expired row is
+    // closed as expired-unsigned so the owner sees it end.
+    const now = BigInt(
+      (await client.getBlock({ blockTag: "latest" })).timestamp
+    )
+    const db = d1OwnerDatabase(context.env.GUARDIAN_IDENTITY_DB)
     const requests = []
     for (const row of results) {
       const deadline = BigInt(JSON.parse(row.intent_json).deadline)
-      if (deadline <= now) continue
+      if (deadline <= now) {
+        await expireIfUnsigned({
+          db,
+          row,
+          client,
+          vault: access.vault,
+          chainNow: now,
+        })
+        continue
+      }
       const payload = JSON.parse(row.payload_json || "{}")
       requests.push({
         ...awaitingAgentSignature(row, context.config.chainId, access.vault),

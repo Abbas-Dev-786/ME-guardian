@@ -16,6 +16,7 @@ const FINAL = [
   "confirmed-executed",
   "confirmed-denied",
   "held",
+  "held-expired-unclosed",
   "held-declined",
   "held-expired",
   "reverted",

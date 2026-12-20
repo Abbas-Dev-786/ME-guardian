@@ -304,7 +304,7 @@ components:
         operationId: { $ref: "#/components/schemas/Uuid" }
         status:
           type: string
-          examples: [submitted, confirmed-executed, confirmed-denied, held, held-declined, held-expired]
+          examples: [submitted, confirmed-executed, confirmed-denied, held, held-expired-unclosed, held-declined, held-expired, expired-unsigned]
         transactionHash: { oneOf: [{ $ref: "#/components/schemas/Hash32" }, { type: "null" }] }
         settlementTransactionHash:
           description: For a held payment the owner paid, the finalizeHeld transaction. transactionHash stays the held request.

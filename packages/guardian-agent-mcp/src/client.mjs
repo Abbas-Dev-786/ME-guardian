@@ -36,8 +36,10 @@ const FINAL = new Set([
   // minutes after it was prepared). Check again with paymentStatus for
   // confirmed-executed, held-declined or held-expired.
   "held",
+  "held-expired-unclosed",
   "held-declined",
   "held-expired",
+  "expired-unsigned",
   "reverted",
   "replaced",
   "dropped",

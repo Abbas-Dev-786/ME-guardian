@@ -25,6 +25,7 @@ import {
 } from "../vaults/mandates.mjs"
 import { readPaymentReceipt } from "../verification/payment-receipt.mjs"
 import { heldOutcome } from "./held-outcome.mjs"
+import { expireIfUnsigned } from "./unsigned-expiry.mjs"
 import {
   recoverByRequestHash,
   reconcileRelayerNonce,
@@ -335,11 +336,21 @@ export async function postCloudflarePayment(
       !row.signature &&
       access.tenant.source !== "legacy" &&
       row.payload_hash === payloadHash
-    )
-      return json(
-        awaitingAgentSignature(row, config.chainId, deployment.vault),
-        202
-      )
+    ) {
+      // Past its deadline the intent can never be signed and paid: the
+      // operation ends as expired-unsigned and is returned as final below.
+      row = await expireIfUnsigned({
+        db,
+        row,
+        client,
+        vault: deployment.vault,
+      })
+      if (row.status === "signing-requested")
+        return json(
+          awaitingAgentSignature(row, config.chainId, deployment.vault),
+          202
+        )
+    }
     if (row.payload_hash !== payloadHash)
       return json({ error: "Operation ID was used with different input." }, 409)
     if (
@@ -347,8 +358,10 @@ export async function postCloudflarePayment(
         "confirmed-executed",
         "confirmed-denied",
         "held",
+        "held-expired-unclosed",
         "held-declined",
         "held-expired",
+        "expired-unsigned",
         "reverted",
         "replaced",
         "failed",
@@ -665,6 +678,14 @@ export async function getCloudflarePayment(
         client,
         deployment,
         chainId: config.chainId,
+      })
+      // A prepared payment the agent never signed ends at its deadline
+      // instead of waiting for a signature forever.
+      row = await expireIfUnsigned({
+        db: state.db,
+        row,
+        client,
+        vault: deployment.vault,
       })
       if (
         row.tx_hash &&

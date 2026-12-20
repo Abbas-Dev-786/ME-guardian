@@ -20,7 +20,10 @@ import {
   rotateCredential,
 } from "../../web/server/agents/credentials.mjs";
 import * as v1 from "../../web/server/agents/v1.mjs";
-import { postCloudflarePayment } from "../../web/server/payments/cloudflare-owner-route.mjs";
+import {
+  getCloudflarePayment,
+  postCloudflarePayment,
+} from "../../web/server/payments/cloudflare-owner-route.mjs";
 import { d1OwnerDatabase } from "../../web/server/owner-state.mjs";
 import { readPaymentReceipt } from "../../web/server/verification/payment-receipt.mjs";
 import { createGuardianAgent } from "guardian-agent-mcp/client";
@@ -464,6 +467,117 @@ test(
       "confirmed-executed",
       "confirming again returns the status and never pays twice",
     );
+
+    // 1c. The owner prepares a payment and the agent never signs it. After
+    //     the intent deadline it ends as expired-unsigned for the agent and
+    //     the owner, nothing is sent, and a new payment for the same invoice
+    //     still works.
+    const ownerState = { db: d1OwnerDatabase(db), env: appEnv };
+    const ownerRequest = (method, { body, query = "" } = {}) =>
+      new Request(`${origin}/api/owner/payment-operations${query}`, {
+        method,
+        headers: {
+          host: new URL(origin).host,
+          origin,
+          cookie: `guardian_session=${A.token}`,
+          "x-guardian-vault": A.vault,
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    const invoiceA3 = {
+      payeeId: A.payeeId,
+      proposedRecipient: payout.address,
+      amount: "0.00000000000002",
+      purpose: "Owner-prepared invoice A-3",
+    };
+    const ownerPrepare = (operationId) =>
+      postCloudflarePayment(
+        ownerRequest("POST", { body: { operationId, ...invoiceA3 } }),
+        ownerState,
+        config,
+      );
+    const ownerStatusOf = async (operationId) =>
+      (
+        await getCloudflarePayment(
+          ownerRequest("GET", { query: `?operationId=${operationId}` }),
+          ownerState,
+          config,
+        )
+      ).json();
+    const unsigned = randomUUID();
+    const unsignedPrepared = await ownerPrepare(unsigned);
+    assert.equal(unsignedPrepared.status, 202);
+    const unsignedIntent = await unsignedPrepared.json();
+    assert.equal(unsignedIntent.status, "awaiting-agent-signature");
+    assert.equal((await agentOf(A).pendingSignatures()).requests.length, 1);
+    const balanceBeforeExpiry = await client.getBalance({
+      address: payout.address,
+    });
+    await client.request({ method: "evm_increaseTime", params: [600 + 120] });
+    await client.request({ method: "anvil_mine", params: ["0x1"] });
+    assert.deepEqual(
+      (await agentOf(A).pendingSignatures()).requests,
+      [],
+      "an expired payment is no longer offered for signing",
+    );
+    assert.equal(
+      (await agentOf(A).paymentStatus(unsigned)).status,
+      "expired-unsigned",
+    );
+    const ownerView = await ownerStatusOf(unsigned);
+    assert.equal(
+      ownerView.status,
+      "expired-unsigned",
+      JSON.stringify(ownerView),
+    );
+    assert.equal(ownerView.transactionHash, null, "nothing was sent");
+    assert.equal(
+      (await agentOf(A).confirmPendingSignature(unsigned)).status,
+      "expired-unsigned",
+      "confirming reports the end instead of waiting",
+    );
+    const resubmitted = await ownerPrepare(unsigned);
+    assert.equal(resubmitted.status, 200);
+    assert.equal(
+      (await resubmitted.json()).status,
+      "expired-unsigned",
+      "the same operation ID never offers the old intent again",
+    );
+    const lateSignature = await raw(
+      "/api/v1/agent/payment-signatures",
+      A.credential,
+      {
+        method: "POST",
+        body: {
+          requestHash: unsignedIntent.requestHash,
+          signature: `0x${"11".repeat(64)}1b`,
+        },
+      },
+    );
+    assert.equal(lateSignature.status, 404, "a late signature is refused");
+    const fresh = randomUUID();
+    assert.equal((await ownerPrepare(fresh)).status, 202);
+    const freshConfirmed = await agentOf(A).confirmPendingSignature(fresh);
+    assert.equal(
+      freshConfirmed.status,
+      "submitted",
+      JSON.stringify(freshConfirmed),
+    );
+    await client.waitForTransactionReceipt({
+      hash: freshConfirmed.transactionHash,
+    });
+    assert.equal(
+      (await agentOf(A).waitForPayment(fresh, { intervalMs: 50 })).status,
+      "confirmed-executed",
+    );
+    assert.equal(
+      (await client.getBalance({ address: payout.address })) -
+        balanceBeforeExpiry,
+      20_000n,
+      "only the new payment paid",
+    );
+    assert.equal((await ownerStatusOf(unsigned)).status, "expired-unsigned");
 
     // 2. Nothing of another tenant: status, receipt, payment, signatures.
     await rejectsWith(

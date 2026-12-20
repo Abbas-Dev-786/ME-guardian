@@ -217,7 +217,9 @@ chain each time you ask.
 | `held` | The amount is at or above the owner's review threshold; the owner must approve before the intent deadline. No funds moved yet. | yes, for the agent; check again later |
 | `confirmed-executed` after `held` | The owner approved and paid the hold. `transactionHash` stays the held request; `settlementTransactionHash` is the transaction that paid | yes |
 | `held-declined` | The owner declined the hold. No funds moved. | yes |
-| `held-expired` | The hold reached its deadline without being paid. No funds moved. | yes |
+| `held-expired-unclosed` | The hold reached its deadline before it was paid, so it can no longer pay. No funds moved. The vault still stores it as open until someone calls `closeExpiredHold` (anyone can; the owner console has a button). Then it becomes `held-expired`. | yes, for the agent |
+| `held-expired` | The hold reached its deadline without being paid and was closed on chain. No funds moved. | yes |
+| `expired-unsigned` | The payment was prepared but not signed before its deadline (10 minutes). Nothing was sent and no funds moved. To pay, start a new payment with a new `operationId`. | yes |
 | `reverted`, `dropped`, `replaced`, `cancelled`, `orphaned`, `ambiguous`, `failed` | The transaction did not complete as a payment | yes |
 
 `reasonCode` values include 1 vault frozen, 2 mandate revoked, 3 mandate expired, 8 payee

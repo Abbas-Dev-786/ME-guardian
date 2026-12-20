@@ -58,7 +58,16 @@ export async function heldOutcome(
   })
   const statusCode = Number(held[1])
   const outcome = OUTCOMES[statusCode]
-  if (!outcome) return { status: "held", decision: "PaymentHeld" }
+  if (!outcome) {
+    // A pending or approved hold past its deadline can no longer be paid:
+    // approveHeld and finalizeHeld both refuse once block.timestamp reaches
+    // it. The vault still stores it as open until someone (anyone) calls
+    // closeExpiredHold, so say so instead of reporting "held".
+    const latest = await client.getBlock({ blockTag: "latest" })
+    if (BigInt(latest.timestamp) >= BigInt(held[0].deadline))
+      return { status: "held-expired-unclosed", decision: "PaymentHeld" }
+    return { status: "held", decision: "PaymentHeld" }
+  }
   if (statusCode !== EXECUTED) return outcome
 
   const settlement =

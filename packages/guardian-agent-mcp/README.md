@@ -70,7 +70,11 @@ the same invoice was paid twice under different operation IDs, so keep the
 
 A `held` payment is waiting for the owner's review. Its status later becomes
 `confirmed-executed` (with `settlementTransactionHash`, the transaction that paid),
-`held-declined` or `held-expired`.
+`held-declined` or `held-expired`. A hold that passed its deadline without being paid shows
+`held-expired-unclosed` until it is closed on chain; it can no longer pay.
+
+A payment the owner prepared that you did not sign within 10 minutes ends as
+`expired-unsigned`. Nothing was sent. The owner prepares a new one to try again.
 
 There are no tools to change suppliers, limits or mandates. The credential cannot do
 that, and neither can the agent key.
