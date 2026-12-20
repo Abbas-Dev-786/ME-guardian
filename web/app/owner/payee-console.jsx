@@ -3,13 +3,13 @@
 import { ownerFetch } from "./selected-vault.mjs"
 import { useState } from "react"
 import {
-  decodeEventLog,
   decodeFunctionData,
   encodeFunctionData,
   getAddress,
   hashTypedData,
   recoverTypedDataAddress,
 } from "viem"
+import { eventsNamed } from "@/shared/event-logs.mjs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -250,25 +250,14 @@ export function PayeeConsole({ wallet, address }) {
       setDialogOpen(false)
       setMessage(`Approval submitted - ${hash}`)
       const receipt = await waitForConfirmation(hash, config)
-      const approvals = receipt.logs
-        .flatMap((log) => {
-          if (log.address.toLowerCase() !== draft.vault.toLowerCase()) return []
-          try {
-            return [
-              decodeEventLog({
-                abi: vaultAbi,
-                data: log.data,
-                topics: log.topics,
-                eventName: "PayeeApproved",
-              }).args,
-            ]
-          } catch {
-            return []
-          }
-        })
-        .filter(
-          (event) => event.payeeId.toLowerCase() === draft.payeeId.toLowerCase()
-        )
+      const approvals = eventsNamed({
+        logs: receipt.logs,
+        address: draft.vault,
+        abi: vaultAbi,
+        eventName: "PayeeApproved",
+      }).filter(
+        (event) => event.payeeId.toLowerCase() === draft.payeeId.toLowerCase()
+      )
       if (
         approvals.length !== 1 ||
         getAddress(approvals[0].payout) !== getAddress(draft.payoutAddress) ||

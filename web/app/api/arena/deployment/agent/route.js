@@ -1,11 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
-import {
-  createPublicClient,
-  decodeEventLog,
-  decodeFunctionData,
-  getAddress,
-  http,
-} from "viem"
+import { createPublicClient, decodeFunctionData, getAddress, http } from "viem"
+import { eventsNamed } from "@/shared/event-logs.mjs"
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { claimDigest, ME_ID_PRESENT } from "@/shared/typed-data.mjs"
 
@@ -115,23 +110,11 @@ export async function POST(request) {
         409
       )
 
-    const event = receipt.logs.flatMap((log) => {
-      if (
-        log.address.toLowerCase() !== deployment.passportRegistry.toLowerCase()
-      )
-        return []
-      try {
-        return [
-          decodeEventLog({
-            abi: passportAbi,
-            data: log.data,
-            topics: log.topics,
-            eventName: "AgentRegistered",
-          }).args,
-        ]
-      } catch {
-        return []
-      }
+    const event = eventsNamed({
+      logs: receipt.logs,
+      address: deployment.passportRegistry,
+      abi: passportAbi,
+      eventName: "AgentRegistered",
     })
     if (event.length !== 1)
       return json(

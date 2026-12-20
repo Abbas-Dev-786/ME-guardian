@@ -161,4 +161,4 @@ No video has been recorded. This is a plan for one, matching the app as it is.
 | 3:20 to 3:45 | Use of ME Network | ME ID lookup, chain 400 contracts and receipts, native MEC. Show the contract addresses above. |
 | 3:45 to 4:00 | Honest limits | Testnet, trusted attester, no audit, closed arena. Repository and live links. |
 
-Before recording, check that the vault used still has an active mandate. The original demo vault's agent 3 mandate expires 2026-12-22 05:28 UTC unless the owner re-enrolls.
+Before recording, check that the vault used still has an active mandate. The original demo vault's current mandate is agent 4, which expires 2027-01-19 06:48 UTC.

@@ -166,7 +166,7 @@ Running the full stack (local D1, identity, signer, relayer, jobs and the app) n
 - **One active agent per vault is an app rule.** The contract accepts any active mandate, and agents share the vault's caps.
 - **Any approved supplier can be paid within policy.** The vault cannot tell that an invoice was meant for a different approved supplier.
 - **Native MEC movement** is attributed from block balance changes, because the RPC gives no traces.
-- **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the current vault, which adds review holds). Its agent 3 mandate expires 2026-12-22 05:28 UTC unless the owner re-enrolls.
+- **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the current vault, which adds review holds). Its current mandate, agent 4 (enrolled 2026-12-20, replacing agent 3), expires 2027-01-19 06:48 UTC.
 - **The public arena** ("break the vault") is built but closed.
 - **OCR can misread a scan.** The vault denies a mismatching address, so a misread causes a false denial, never a wrong payment. The model reads about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
 - **Dependency advisories** come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md).

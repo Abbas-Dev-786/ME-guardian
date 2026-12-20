@@ -1,5 +1,5 @@
 import "server-only"
-import { decodeEventLog, decodeFunctionData, getAddress } from "viem"
+import { decodeFunctionData, getAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import { claimDigest } from "@/shared/typed-data.mjs"
@@ -11,6 +11,7 @@ import {
   requireOrigin,
 } from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
+import { eventsNamed } from "@/shared/event-logs.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -83,22 +84,12 @@ export async function GET(request) {
     const [vault, signer, , , claim] = call.args
     if (getAddress(vault) !== deployment.vault)
       throw new Error("Enrollment vault mismatch")
-    const registered = receipt.logs.flatMap((log) => {
-      if (
-        log.address.toLowerCase() !== deployment.passportRegistry.toLowerCase()
-      )
-        return []
-      try {
-        const event = decodeEventLog({
-          abi: passportAbi,
-          data: log.data,
-          topics: log.topics,
-          eventName: "AgentRegistered",
-        })
-        return [event.args]
-      } catch {
-        return []
-      }
+    // A replacing enrollment also emits AgentRevoked for the old mandate.
+    const registered = eventsNamed({
+      logs: receipt.logs,
+      address: deployment.passportRegistry,
+      abi: passportAbi,
+      eventName: "AgentRegistered",
     })
     if (registered.length !== 1)
       throw new Error("Expected one AgentRegistered event")

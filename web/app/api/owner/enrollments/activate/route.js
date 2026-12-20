@@ -1,5 +1,5 @@
 import "server-only"
-import { decodeEventLog, decodeFunctionData, getAddress } from "viem"
+import { decodeFunctionData, getAddress } from "viem"
 import { loadConfig } from "@/scripts/lib/config.mjs"
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import {
@@ -16,6 +16,7 @@ import {
   requireOnlyActive,
 } from "@/server/vaults/mandates.mjs"
 import { openOwnerState, saveOwnerAgentId } from "@/server/owner-state.mjs"
+import { eventsNamed } from "@/shared/event-logs.mjs"
 import { assertActiveOwnerMandate } from "@/server/owner-mandate-activation.mjs"
 
 export const runtime = "nodejs"
@@ -78,27 +79,12 @@ export async function POST(request) {
     if (getAddress(vault) !== deployment.vault)
       throw new Error("Enrollment vault mismatch")
     const agentId = BigInt(body.agentId)
-    const registration = receipt.logs
-      .flatMap((log) => {
-        if (
-          log.address.toLowerCase() !==
-          deployment.passportRegistry.toLowerCase()
-        )
-          return []
-        try {
-          return [
-            decodeEventLog({
-              abi: passportAbi,
-              data: log.data,
-              topics: log.topics,
-              eventName: "AgentRegistered",
-            }).args,
-          ]
-        } catch {
-          return []
-        }
-      })
-      .find((event) => BigInt(event.agentId) === agentId)
+    const registration = eventsNamed({
+      logs: receipt.logs,
+      address: deployment.passportRegistry,
+      abi: passportAbi,
+      eventName: "AgentRegistered",
+    }).find((event) => BigInt(event.agentId) === agentId)
     if (
       !registration ||
       getAddress(registration.owner) !== owner ||

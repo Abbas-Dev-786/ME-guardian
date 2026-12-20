@@ -25,9 +25,12 @@
     "note": "Anyone can repeat this on /demo; nothing is sent."
   },
   "enrolled": {
-    "agentId": "3",
-    "transactionHash": "0x23a7718712a3ca4d3bea6fcf589c6fc8a90a32531bff93abd43e31ddba034195",
-    "blockNumber": 5855794
+    "agentId": "4",
+    "transactionHash": "0xbfd0618b4ad5c5cdae72d4c7a03d63199c9ce488648becf0c4073fec9bcc9558",
+    "blockNumber": 5944616,
+    "mandateExpiresAt": "2027-01-19T06:48:47Z",
+    "replacedAgentId": "3",
+    "note": "Enrolled on 2026-12-20 from the owner console with a fresh Guardian claim, replacing agent 3 in the same transaction (AgentRevoked 3, AgentRegistered 4)."
   },
   "revoked": {
     "agentId": "2",
