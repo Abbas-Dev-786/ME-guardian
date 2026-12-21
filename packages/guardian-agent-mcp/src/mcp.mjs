@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { GuardianApiError } from "./client.mjs";
+import { legacyConnectionFromAgent } from "./connection.mjs";
 
 // MCP tools over the Guardian agent API v1. The server runs on the agent's own
 // machine with the agent's key and credential. It has no tool for owner
@@ -38,9 +39,38 @@ const failure = (error) => ({
   ],
 });
 
-const guarded = (work) => async (args) => {
+const loginRequired = (status = {}) => {
+  const state = status.state === "signed_out" ? undefined : status.state;
+  const value = {
+    error: "login_required",
+    message:
+      state === "expired"
+        ? "The Guardian sign-in expired. Call guardian_login to reconnect."
+        : state === "pending"
+          ? "Sign-in is waiting for approval in the browser. Call guardian_status for progress."
+          : status.reason && status.message
+            ? status.message
+            : "Call guardian_login first.",
+    ...(state ? { state } : {}),
+  };
+  return {
+    isError: true,
+    content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+    structuredContent: value,
+  };
+};
+
+// Management results carry `error` when they did not succeed.
+const managed = (value) =>
+  value && value.error ? { ...result(value), isError: true } : result(value);
+
+// Existing tools resolve the connection on every call, so a login completed
+// while the server runs takes effect without a restart.
+const makeGuarded = (connection) => (work) => async (args) => {
   try {
-    return result(await work(args));
+    const resolved = await connection.resolve();
+    if (!resolved.agent) return loginRequired(resolved.status);
+    return result(await work(args, resolved.agent));
   } catch (error) {
     return failure(error);
   }
@@ -50,8 +80,18 @@ const uuid = z.string().uuid();
 const hash32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
-export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
+// Pass `connection` (see connection.mjs). `agent` alone is still accepted and
+// is wrapped as a legacy connection.
+export function createGuardianMcpServer({
+  connection,
+  agent,
+  version = "1.0.0",
+}) {
+  if (!connection && !agent)
+    throw new Error("A connection or an agent is required");
   const server = new McpServer({ name: "guardian-agent", version });
+  const conn = connection ?? legacyConnectionFromAgent(agent);
+  const guarded = makeGuarded(conn);
 
   server.registerTool(
     "prepare_proposal",
@@ -83,7 +123,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
         currencyLabel,
         operationId,
         jobId,
-      }) => {
+      }, agent) => {
         if (jobId) return agent.getProposal(jobId);
         if (!documentText || !supplierDisplayId)
           throw new Error("documentText and supplierDisplayId are required");
@@ -135,7 +175,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
         invoiceReference,
         operationId,
         wait = true,
-      }) => {
+      }, agent) => {
         const submitted = await agent.requestPayment({
           operationId,
           invoiceReference,
@@ -159,7 +199,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    guarded(async () => {
+    guarded(async (_args, agent) => {
       const { requests } = await agent.pendingSignatures();
       return {
         requests: requests.map((item) => ({
@@ -185,7 +225,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
         openWorldHint: true,
       },
     },
-    guarded(async ({ operationId, wait = true }) => {
+    guarded(async ({ operationId, wait = true }, agent) => {
       const submitted = await agent.confirmPendingSignature(operationId);
       if (!wait || !submitted.operationId) return submitted;
       return agent.waitForPayment(submitted.operationId);
@@ -201,7 +241,7 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
       inputSchema: { operationId: uuid },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    guarded(({ operationId }) => agent.paymentStatus(operationId)),
+    guarded(({ operationId }, agent) => agent.paymentStatus(operationId)),
   );
 
   server.registerTool(
@@ -213,7 +253,72 @@ export function createGuardianMcpServer({ agent, version = "1.0.0" }) {
       inputSchema: { transactionHash: hash32 },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    guarded(({ transactionHash }) => agent.receipt(transactionHash)),
+    guarded(({ transactionHash }, agent) => agent.receipt(transactionHash)),
+  );
+
+  server.registerTool(
+    "guardian_login",
+    {
+      title: "Connect this installation to Guardian",
+      description:
+        "Starts browser sign-in for this installation. It returns at once with a verification link and a code. The owner opens the link, checks the code and signer, and approves; then call guardian_status. Show the link and code to the user and never approve on their behalf. Scopes: status (default), proposals, payments. Ask only for what is needed. A payment interrupted by sign-in is not retried automatically.",
+      inputSchema: {
+        scopes: z.array(z.enum(["status", "proposals", "payments"])).max(3).optional(),
+        deviceLabel: z.string().min(1).max(64).optional(),
+        openBrowser: z.boolean().optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ scopes, deviceLabel, openBrowser } = {}) => {
+      try {
+        return managed(
+          await conn.login({ scopes, deviceLabel, openBrowser: openBrowser === true }),
+        );
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "guardian_status",
+    {
+      title: "Guardian connection status",
+      description:
+        "Shows whether this installation is connected, the vault, signer, permissions and expiry, and sign-in progress. It never shows keys or tokens.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async () => {
+      try {
+        return managed(await conn.status());
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "guardian_logout",
+    {
+      title: "Disconnect this installation",
+      description:
+        "Signs this installation out and revokes only its own credential. The local signer key is kept. It does not revoke the on-chain mandate; that is a separate owner action.",
+      inputSchema: {},
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async () => {
+      try {
+        return managed(await conn.logout());
+      } catch (error) {
+        return failure(error);
+      }
+    },
   );
 
   return server;

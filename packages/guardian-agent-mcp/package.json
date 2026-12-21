@@ -28,7 +28,12 @@
     ".": "./src/client.mjs",
     "./client": "./src/client.mjs",
     "./request-message": "./src/request-message.mjs",
-    "./mcp": "./src/mcp.mjs"
+    "./mcp": "./src/mcp.mjs",
+    "./connection": "./src/connection.mjs",
+    "./profile": "./src/profile.mjs",
+    "./secret-store": "./src/secret-store.mjs",
+    "./pairing": "./src/pairing.mjs",
+    "./installer": "./src/installer.mjs"
   },
   "files": [
     "src",

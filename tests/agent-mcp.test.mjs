@@ -34,7 +34,7 @@ test("the client builds byte-identical request text to the server", () => {
       proposedRecipient: recipient,
       amount: "0.0001",
       purpose: 'Invoice "42"\nline two',
-      invoiceReference: 'INV "0042" ✓',
+      invoiceReference: 'INV "0042" Ã¢Å“â€œ',
       issuedAt: 1797400000,
     },
     {
@@ -44,7 +44,7 @@ test("the client builds byte-identical request text to the server", () => {
       payeeId,
       proposedRecipient: recipient.toLowerCase(),
       amount: "12",
-      purpose: "ünïcode ✓",
+      purpose: "ÃƒÂ¼nÃƒÂ¯code Ã¢Å“â€œ",
       issuedAt: 1,
     },
   ])
@@ -344,6 +344,9 @@ test(
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
       "confirm_pending_payment",
+      "guardian_login",
+      "guardian_logout",
+      "guardian_status",
       "list_pending_payments",
       "payment_status",
       "prepare_proposal",
@@ -512,4 +515,706 @@ test("the MCP server refuses to start without its configuration", async () => {
   assert.equal(run.status, 1);
   assert.match(run.stderr, /Set GUARDIAN_VAULT/);
   assert.equal(run.stdout, "", "nothing but MCP messages on stdout");
+});
+
+// ---------------------------------------------------------------------------
+// MCP login: connection manager, tools and CLI with in-memory fakes.
+// ---------------------------------------------------------------------------
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import {
+  createConnectionManager,
+  legacyEnvState,
+} from "../packages/guardian-agent-mcp/src/connection.mjs";
+import { createGuardianMcpServer } from "../packages/guardian-agent-mcp/src/mcp.mjs";
+import { main as cliMain } from "../packages/guardian-agent-mcp/src/cli.mjs";
+
+const ORIGIN = "https://guardian.example";
+const DEVICE_CODE = "DEVCODE-very-secret-0123456789";
+const HUMAN_CODE = "ABCD-1234";
+const loginUrl = `${ORIGIN}/connect/mcp?code=${HUMAN_CODE}`;
+const NOW = Date.parse("2027-01-01T00:00:00Z");
+const token = () => `gak_${"b".repeat(43)}`;
+
+function fakeStore({ persistent = true, unreadableKey = false } = {}) {
+  const store = {
+    origin: ORIGIN,
+    storageKind: persistent ? "keychain" : "memory",
+    persistent,
+    profile: null,
+    secrets: new Map(),
+    calls: { ensureSigner: 0, reads: 0 },
+    async read() {
+      store.calls.reads++;
+      return store.profile ? structuredClone(store.profile) : null;
+    },
+    async update(mutator) {
+      store.profile = mutator(
+        store.profile ? structuredClone(store.profile) : null,
+      );
+      return structuredClone(store.profile);
+    },
+    async clear() {
+      store.profile = null;
+    },
+    async getSecret(name) {
+      return store.secrets.get(name) ?? null;
+    },
+    async setSecret(name, value) {
+      store.secrets.set(name, value);
+    },
+    async deleteSecret(name) {
+      store.secrets.delete(name);
+    },
+    async ensureSigner() {
+      store.calls.ensureSigner++;
+      if (unreadableKey)
+        throw Object.assign(new Error("locked"), {
+          code: "signer_unavailable",
+        });
+      if (!store.secrets.has("agent-key"))
+        store.secrets.set("agent-key", generatePrivateKey());
+      return {
+        address: privateKeyToAccount(store.secrets.get("agent-key")).address,
+        created: false,
+      };
+    },
+    async getAccount() {
+      const key = store.secrets.get("agent-key");
+      return key ? privateKeyToAccount(key) : null;
+    },
+  };
+  return store;
+}
+
+function fakePairing({ replies = [], startError = null } = {}) {
+  const pairing = {
+    started: [],
+    exchanges: 0,
+    disconnects: [],
+    connectionError: null,
+    disconnectError: null,
+    gate: null,
+    replies,
+    async start(input) {
+      pairing.started.push(input);
+      if (startError) throw startError;
+      return {
+        deviceCode: DEVICE_CODE,
+        humanCode: HUMAN_CODE,
+        verificationUrl: loginUrl,
+        expiresAt: new Date(NOW + 600_000).toISOString(),
+        intervalSeconds: 5,
+      };
+    },
+    async exchange() {
+      pairing.exchanges++;
+      if (pairing.gate) await pairing.gate;
+      return pairing.replies.shift() ?? { status: "pending" };
+    },
+    async connection() {
+      if (pairing.connectionError) throw pairing.connectionError;
+      return { vault, chainId: 400, mandateId: "2", status: "active" };
+    },
+    async disconnect(input) {
+      pairing.disconnects.push(input);
+      if (pairing.disconnectError) throw pairing.disconnectError;
+      return { revoked: true };
+    },
+  };
+  return pairing;
+}
+
+const approved = (extra = {}) => ({
+  status: "approved",
+  credential: token(),
+  vault,
+  chainId: 400,
+  mandateId: "2",
+  scopes: ["status", "payments"],
+  credentialId: "cred-1",
+  expiresAt: new Date(NOW + 86_400_000).toISOString(),
+  ...extra,
+});
+
+function setup({
+  store = fakeStore(),
+  pairing = fakePairing(),
+  env = {},
+} = {}) {
+  const delays = [];
+  const opened = [];
+  const agentCalls = [];
+  const connection = createConnectionManager({
+    env,
+    profileStore: store,
+    pairing,
+    now: () => NOW,
+    sleep: async (ms) => {
+      delays.push(ms);
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+    openBrowser: async (url) => opened.push(url),
+    createAgent: (options) => {
+      agentCalls.push({ ...options, account: undefined });
+      return {
+        vault: options.vault,
+        paymentStatus: async (operationId) => {
+          agentCalls.push({ paymentStatus: operationId });
+          return { operationId, status: "confirmed-executed" };
+        },
+      };
+    },
+  });
+  return { store, pairing, connection, delays, opened, agentCalls };
+}
+
+async function connectClient(connection, t) {
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  const transcript = [];
+  for (const transport of [clientT, serverT]) {
+    const send = transport.send.bind(transport);
+    transport.send = (message, options) => {
+      transcript.push(JSON.stringify(message));
+      return send(message, options);
+    };
+  }
+  const server = createGuardianMcpServer({ connection, version: "9.9.9" });
+  await server.connect(serverT);
+  const client = new Client({ name: "t", version: "1.0.0" });
+  await client.connect(clientT);
+  t.after(() => client.close());
+  const call = (name, args = {}) => client.callTool({ name, arguments: args });
+  return { client, call, transcript: () => transcript.join("\n") };
+}
+
+const payArgs = { operationId: randomUUID() };
+
+test("signed out: all nine tools are listed with no network, key, browser or storage write", async (t) => {
+  const { connection, store, pairing, opened } = setup();
+  const { client } = await connectClient(connection, t);
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+    "confirm_pending_payment",
+    "guardian_login",
+    "guardian_logout",
+    "guardian_status",
+    "list_pending_payments",
+    "payment_status",
+    "prepare_proposal",
+    "request_payment",
+    "verify_receipt",
+  ]);
+  assert.equal(store.calls.ensureSigner, 0, "no key generated");
+  assert.equal(store.secrets.size, 0);
+  assert.equal(store.profile, null);
+  assert.deepEqual(
+    [pairing.started.length, pairing.exchanges, opened.length],
+    [0, 0, 0],
+  );
+  for (const tool of tools)
+    for (const forbidden of [
+      "origin",
+      "vault",
+      "credential",
+      "key",
+      "baseUrl",
+      "url",
+    ])
+      assert.ok(
+        !Object.keys(tool.inputSchema.properties ?? {}).some(
+          (name) => name.toLowerCase() === forbidden.toLowerCase(),
+        ),
+        `${tool.name} must not accept ${forbidden}`,
+      );
+});
+
+test("signed out: protected tools return a structured login_required error", async (t) => {
+  const { connection, store, pairing } = setup();
+  const { call } = await connectClient(connection, t);
+  const calls = [
+    ["payment_status", payArgs],
+    ["list_pending_payments", {}],
+    ["verify_receipt", { transactionHash: `0x${"ab".repeat(32)}` }],
+    ["confirm_pending_payment", payArgs],
+    ["prepare_proposal", { documentText: "x", supplierDisplayId: payeeId }],
+    [
+      "request_payment",
+      {
+        payeeId,
+        recipient,
+        amount: "1",
+        purpose: "x",
+        invoiceReference: "I1",
+        operationId: randomUUID(),
+      },
+    ],
+  ];
+  for (const [name, args] of calls) {
+    const result = await call(name, args);
+    assert.equal(result.isError, true, name);
+    assert.equal(result.structuredContent.error, "login_required", name);
+    assert.equal(
+      result.structuredContent.message,
+      "Call guardian_login first.",
+    );
+  }
+  assert.equal(store.calls.ensureSigner, 0);
+  assert.equal(pairing.started.length, 0);
+});
+
+test("partial legacy variables fail naming what is missing and never fall back to a profile", async (t) => {
+  const store = fakeStore();
+  store.profile = {
+    version: 1,
+    state: "connected",
+    origin: ORIGIN,
+    chainId: 400,
+    vault,
+    mandateId: "2",
+    signer: zeroAddress,
+    scopes: ["status"],
+    credentialId: "c",
+    expiresAt: new Date(NOW + 1e9).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  };
+  store.secrets.set("credential", token());
+  for (const [env, missing] of [
+    [
+      { GUARDIAN_URL: ORIGIN },
+      ["GUARDIAN_VAULT", "GUARDIAN_CREDENTIAL", "GUARDIAN_AGENT_KEY"],
+    ],
+    [
+      {
+        GUARDIAN_CREDENTIAL: credential,
+        GUARDIAN_VAULT: vault,
+        GUARDIAN_URL: ORIGIN,
+      },
+      ["GUARDIAN_AGENT_KEY"],
+    ],
+    [
+      {
+        GUARDIAN_VAULT: vault,
+        GUARDIAN_URL: ORIGIN,
+        GUARDIAN_AGENT_KEY_FILE: "/nope",
+      },
+      ["GUARDIAN_CREDENTIAL"],
+    ],
+  ]) {
+    const { connection } = setup({ store, env });
+    await assert.rejects(
+      connection.resolve(),
+      (error) =>
+        missing.every((name) => error.message.includes(name)) &&
+        /^Set /.test(error.message),
+    );
+    const { call } = await connectClient(connection, t);
+    const result = await call("payment_status", payArgs);
+    assert.equal(result.isError, true);
+    for (const name of missing)
+      assert.match(result.content[0].text, new RegExp(name));
+    const login = await call("guardian_login", {});
+    assert.equal(login.isError, true, "login refuses in a broken legacy setup");
+  }
+  assert.equal(store.calls.reads, 0, "the stored profile was never consulted");
+  assert.equal(legacyEnvState({}).mode, "none");
+});
+
+test("login returns pending at once, reuses the attempt, polls with backoff and slow_down, then works without a restart", async (t) => {
+  const store = fakeStore();
+  const pairing = fakePairing({
+    replies: [{ status: "pending" }, { status: "slow_down" }, approved()],
+  });
+  let release;
+  pairing.gate = new Promise((resolve) => (release = resolve));
+  const { connection, delays, opened, agentCalls } = setup({ store, pairing });
+  const { call, transcript } = await connectClient(connection, t);
+
+  assert.equal(
+    (await call("payment_status", payArgs)).structuredContent.error,
+    "login_required",
+  );
+  const first = await call("guardian_login", { scopes: ["payments"] });
+  assert.equal(first.isError, undefined);
+  assert.deepEqual(
+    {
+      ...first.structuredContent,
+      message: undefined,
+      expiresAt: undefined,
+      signer: undefined,
+    },
+    {
+      state: "pending",
+      verificationUrl: loginUrl,
+      humanCode: HUMAN_CODE,
+      signer: undefined,
+      expiresAt: undefined,
+      browserOpened: false,
+      message: undefined,
+    },
+  );
+  assert.match(first.structuredContent.signer, /^0x[0-9a-fA-F]{40}$/);
+  assert.deepEqual(opened, [], "no browser unless asked");
+  assert.deepEqual(pairing.started[0].scopes, ["status", "payments"]);
+  assert.deepEqual(Object.keys(pairing.started[0]).sort(), [
+    "deviceLabel",
+    "scopes",
+    "signer",
+  ]);
+
+  const again = await call("guardian_login", {});
+  assert.equal(again.structuredContent.humanCode, HUMAN_CODE);
+  assert.equal(again.structuredContent.reused, true);
+  assert.equal(pairing.started.length, 1, "pending attempt reused");
+  assert.equal(store.calls.ensureSigner, 1);
+
+  const pending = await call("guardian_status");
+  assert.equal(pending.structuredContent.state, "pending");
+  assert.equal(
+    (await call("payment_status", payArgs)).structuredContent.state,
+    "pending",
+  );
+
+  release();
+  const outcome = await connection.waitForLogin();
+  assert.equal(outcome.state, "connected");
+  assert.deepEqual(
+    delays,
+    [5000, 6000, 11000],
+    "backoff grows and slow_down adds more",
+  );
+  assert.equal(store.secrets.get("credential"), token());
+  assert.doesNotMatch(JSON.stringify(store.profile), /gak_/);
+  assert.equal(store.profile.state, "connected");
+
+  const paid = await call("payment_status", payArgs);
+  assert.equal(paid.isError, undefined, JSON.stringify(paid));
+  assert.equal(paid.structuredContent.status, "confirmed-executed");
+  assert.equal(agentCalls.find((c) => c.credential).credential, token());
+  assert.equal(agentCalls.find((c) => c.credential).baseUrl, ORIGIN);
+
+  const status = (await call("guardian_status")).structuredContent;
+  assert.equal(status.state, "connected");
+  assert.equal(status.vault, vault);
+  assert.deepEqual(status.storage, { kind: "keychain", persistent: true });
+  assert.equal(status.live.valid, true);
+
+  const logout = (await call("guardian_logout")).structuredContent;
+  assert.equal(logout.remoteRevocation, "revoked");
+  const all = transcript();
+  assert.doesNotMatch(all, /gak_/, "no token in the transcript");
+  assert.doesNotMatch(
+    all,
+    new RegExp(DEVICE_CODE),
+    "no device code in the transcript",
+  );
+  assert.ok(
+    !all.includes(store.secrets.get("agent-key").slice(2)),
+    "no key in the transcript",
+  );
+});
+
+test("login can open the browser only when asked, and stops polling on denied or expired", async (t) => {
+  for (const finalStatus of ["denied", "expired"]) {
+    const pairing = fakePairing({
+      replies: [{ status: "pending" }, { status: finalStatus }],
+    });
+    const { connection, opened, store } = setup({ pairing });
+    const { call } = await connectClient(connection, t);
+    await call("guardian_login", { openBrowser: true });
+    assert.deepEqual(opened, [loginUrl]);
+    const outcome = await connection.waitForLogin();
+    assert.equal(outcome.state, finalStatus);
+    assert.equal(pairing.exchanges, 2, "polling stopped");
+    assert.equal(store.secrets.has("credential"), false);
+    assert.equal(store.profile.state, "signed_out");
+    const status = (await call("guardian_status")).structuredContent;
+    assert.equal(status.state, "signed_out");
+    assert.equal(status.lastLogin.state, finalStatus);
+    const blocked = await call("payment_status", payArgs);
+    assert.equal(blocked.structuredContent.error, "login_required");
+  }
+});
+
+test("pairing 404 or 501 reports pairing_unavailable and leaves nothing pending", async (t) => {
+  const startError = Object.assign(new Error("not found"), {
+    code: "pairing_unavailable",
+    status: 404,
+  });
+  const { connection, store } = setup({ pairing: fakePairing({ startError }) });
+  const { call } = await connectClient(connection, t);
+  const result = await call("guardian_login", {});
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.error, "pairing_unavailable");
+  assert.equal(store.profile, null);
+});
+
+test("an unreadable stored key is never replaced", async (t) => {
+  const store = fakeStore({ unreadableKey: true });
+  const { connection, pairing } = setup({ store });
+  const { call } = await connectClient(connection, t);
+  const result = await call("guardian_login", {});
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.error, "signer_unavailable");
+  assert.equal(pairing.started.length, 0);
+  assert.equal(store.secrets.size, 0);
+});
+
+test("memory-only storage is reported in login and status", async (t) => {
+  const store = fakeStore({ persistent: false });
+  const { connection } = setup({
+    store,
+    pairing: fakePairing({ replies: [approved()] }),
+  });
+  const { call } = await connectClient(connection, t);
+  const login = (await call("guardian_login", {})).structuredContent;
+  assert.match(login.storageWarning, /memory/);
+  assert.match(login.storageWarning, /re-paired/);
+  await connection.waitForLogin();
+  const status = (await call("guardian_status")).structuredContent;
+  assert.match(status.storageWarning, /re-paired/);
+  assert.deepEqual(status.storage, { kind: "memory", persistent: false });
+});
+
+test("logout is idempotent; offline it disables local use at once and reports pending revocation", async (t) => {
+  const store = fakeStore();
+  const pairing = fakePairing({ replies: [approved()] });
+  const { connection } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+
+  const noop = (await call("guardian_logout")).structuredContent;
+  assert.equal(noop.alreadySignedOut, true);
+
+  await call("guardian_login", {});
+  await connection.waitForLogin();
+  assert.equal((await call("payment_status", payArgs)).isError, undefined);
+  const signer = store.secrets.get("agent-key");
+
+  pairing.disconnectError = Object.assign(new Error("offline"), {
+    code: "network",
+  });
+  const out = (await call("guardian_logout")).structuredContent;
+  assert.equal(out.remoteRevocation, "pending");
+  assert.match(out.note, /on-chain mandate/);
+  assert.equal(store.secrets.has("credential"), false);
+  assert.equal(store.secrets.get("agent-key"), signer, "signer kept");
+  assert.equal(pairing.disconnects[0].credential, token());
+  assert.equal(
+    (await call("payment_status", payArgs)).structuredContent.error,
+    "login_required",
+  );
+
+  const second = (await call("guardian_logout")).structuredContent;
+  assert.equal(second.alreadySignedOut, true);
+  assert.equal(pairing.disconnects.length, 1);
+});
+
+test("status reports an unreachable live check as data, and an expired profile as expired", async (t) => {
+  const store = fakeStore();
+  const pairing = fakePairing({ replies: [approved()] });
+  const { connection } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+  await call("guardian_login", {});
+  await connection.waitForLogin();
+  pairing.connectionError = Object.assign(new Error("down"), {
+    code: "network",
+  });
+  const offline = await call("guardian_status");
+  assert.equal(offline.isError, undefined);
+  assert.equal(offline.structuredContent.live, "unreachable");
+  assert.equal(offline.structuredContent.state, "connected");
+
+  store.profile.expiresAt = new Date(NOW - 1000).toISOString();
+  const expired = await call("guardian_status");
+  assert.equal(expired.structuredContent.state, "expired");
+  const blocked = await call("payment_status", payArgs);
+  assert.equal(blocked.structuredContent.error, "login_required");
+  assert.equal(blocked.structuredContent.state, "expired");
+});
+
+test("tool arguments cannot choose the origin, vault, credential or key", async (t) => {
+  const pairing = fakePairing({ replies: [approved()] });
+  const { connection, agentCalls } = setup({ pairing });
+  const { call } = await connectClient(connection, t);
+  const evil = {
+    origin: "https://evil.example",
+    baseUrl: "https://evil.example",
+    vault: "0x9999999999999999999999999999999999999999",
+    credential: `gak_${"z".repeat(43)}`,
+    key: `0x${"1".repeat(64)}`,
+  };
+  const login = (await call("guardian_login", { ...evil, scopes: ["status"] }))
+    .structuredContent;
+  assert.equal(login.state, "pending");
+  assert.deepEqual(Object.keys(pairing.started[0]).sort(), [
+    "deviceLabel",
+    "scopes",
+    "signer",
+  ]);
+  await connection.waitForLogin();
+  const status = (await call("guardian_status", evil)).structuredContent;
+  assert.equal(status.origin, ORIGIN);
+  assert.equal(status.vault, vault);
+  await call("payment_status", { ...payArgs, ...evil });
+  const made = agentCalls.find((c) => c.credential);
+  assert.equal(made.baseUrl, ORIGIN);
+  assert.equal(made.vault, vault);
+  assert.equal(made.credential, token());
+  assert.deepEqual(
+    agentCalls.find((c) => c.paymentStatus),
+    { paymentStatus: payArgs.operationId },
+  );
+});
+
+test("the CLI login command prints the link to stdout; serve prints only MCP messages", async () => {
+  const store = fakeStore();
+  const pairing = fakePairing({ replies: [{ status: "pending" }, approved()] });
+  const out = [];
+  const err = [];
+  const io = {
+    stdout: { write: (s) => out.push(s) },
+    stderr: { write: (s) => err.push(s) },
+    stdin: { isTTY: false },
+  };
+  const code = await cliMain(
+    [
+      "login",
+      "--origin",
+      ORIGIN,
+      "--scopes",
+      "status,payments",
+      "--no-browser",
+    ],
+    {
+      env: {},
+      io,
+      deps: {
+        profileStore: store,
+        pairingClient: pairing,
+        sleep: async () => {},
+        now: () => NOW,
+        isInteractive: () => false,
+        noSignalHandlers: true,
+        openBrowser: async () => assert.fail("no browser"),
+      },
+    },
+  );
+  const text = out.join("");
+  assert.equal(code, 0, err.join(""));
+  assert.ok(text.includes(loginUrl) && text.includes(HUMAN_CODE));
+  assert.doesNotMatch(text + err.join(""), new RegExp(`${DEVICE_CODE}|gak_`));
+
+  // Serve mode with an empty profile directory: stdout stays empty.
+  const dir = mkdtempSync(join(tmpdir(), "guardian-mcp-"));
+  try {
+    const run = spawnSync(
+      process.execPath,
+      ["packages/guardian-agent-mcp/src/cli.mjs", "serve"],
+      {
+        env: {
+          PATH: process.env.PATH || "",
+          SYSTEMROOT: process.env.SYSTEMROOT || "",
+          HOME: dir,
+          USERPROFILE: dir,
+          APPDATA: dir,
+          XDG_CONFIG_HOME: dir,
+        },
+        input: "",
+        encoding: "utf8",
+        timeout: 20000,
+      },
+    );
+    assert.equal(run.stdout, "");
+    assert.equal(
+      readdirSync(dir).length,
+      0,
+      "serving signed out wrote nothing",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test(
+  "the real CLI starts signed out over stdio and lists every tool",
+  { timeout: 60000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "guardian-mcp-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ["packages/guardian-agent-mcp/src/cli.mjs"],
+      env: {
+        PATH: process.env.PATH || "",
+        SYSTEMROOT: process.env.SYSTEMROOT || "",
+        HOME: dir,
+        USERPROFILE: dir,
+        APPDATA: dir,
+        XDG_CONFIG_HOME: dir,
+      },
+      stderr: "pipe",
+    });
+    const client = new Client({ name: "guardian-test", version: "1.0.0" });
+    await client.connect(transport);
+    t.after(() => client.close());
+    const { tools } = await client.listTools();
+    assert.equal(tools.length, 9);
+    const blocked = await client.callTool({
+      name: "payment_status",
+      arguments: payArgs,
+    });
+    assert.equal(blocked.isError, true);
+    assert.equal(blocked.structuredContent.error, "login_required");
+    const status = await client.callTool({
+      name: "guardian_status",
+      arguments: {},
+    });
+    assert.equal(status.structuredContent.state, "signed_out");
+    assert.equal(readdirSync(dir).length, 0, "no key or profile was written");
+  },
+);
+
+test("the CLI refuses a partly configured legacy environment", () => {
+  const run = spawnSync(
+    process.execPath,
+    ["packages/guardian-agent-mcp/src/cli.mjs"],
+    {
+      env: {
+        PATH: process.env.PATH || "",
+        GUARDIAN_URL: "https://g.example",
+        GUARDIAN_VAULT: vault,
+        GUARDIAN_CREDENTIAL: credential,
+      },
+      encoding: "utf8",
+      timeout: 20000,
+    },
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /GUARDIAN_AGENT_KEY/);
+  assert.equal(run.stdout, "");
+});
+
+test("an agent passed directly still works as a legacy connection", async (t) => {
+  const agent = {
+    vault,
+    paymentStatus: async (id) => ({ operationId: id, status: "submitted" }),
+  };
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await createGuardianMcpServer({ agent }).connect(serverT);
+  const client = new Client({ name: "t", version: "1.0.0" });
+  await client.connect(clientT);
+  t.after(() => client.close());
+  const ok = await client.callTool({
+    name: "payment_status",
+    arguments: payArgs,
+  });
+  assert.equal(ok.structuredContent.status, "submitted");
+  const logout = await client.callTool({
+    name: "guardian_logout",
+    arguments: {},
+  });
+  assert.equal(logout.isError, true);
 });

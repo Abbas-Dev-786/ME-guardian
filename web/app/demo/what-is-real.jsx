@@ -14,7 +14,8 @@ const linkClass =
 // docs/security.md (item 8) or a file under evidence/.
 const rows = [
   {
-    title: "14 policy checks enforced by the GuardianVault contract on chain 400",
+    title:
+      "14 policy checks enforced by the GuardianVault contract on chain 400",
     detail:
       "The vault runs the checks in a fixed order and records PaymentDenied with a reason code. The three recorded runs used the original demo vault, an older build without owner review holds.",
     links: [

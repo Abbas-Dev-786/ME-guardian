@@ -49,7 +49,7 @@ export function RecordedRuns() {
           return (
             <li
               key={scenario.id}
-              className={`rounded-2xl border bg-white p-5 sm:p-6 ${lead ? "border-[#214c40] border-2" : "border-[#cfd9d0]"}`}
+              className={`rounded-2xl border bg-white p-5 sm:p-6 ${lead ? "border-2 border-[#214c40]" : "border-[#cfd9d0]"}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <h3

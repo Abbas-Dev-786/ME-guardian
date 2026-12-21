@@ -4,6 +4,49 @@ Your agent keeps its own signing key. Guardian never holds it and cannot sign fo
 Guardian checks the agent's signatures, prepares payments against your vault's rules, and
 relays them. Your vault's limits and approved suppliers decide whether a payment runs.
 
+## Connect through the MCP server
+
+The MCP server in [`packages/guardian-agent-mcp`](../packages/guardian-agent-mcp/README.md)
+is the easiest way to use these routes from a coding harness. Its README has the full
+steps. In short:
+
+1. **Install** with `npx -y guardian-agent-mcp@<released-version> install`. It previews
+   the exact config change for Claude Code (project `.mcp.json`), Cursor, Kiro or Codex,
+   merges only Guardian's entry and writes only after you confirm with `--yes`. It never
+   runs during `npm install`. Prefer personal scope: a project file can be edited by
+   anyone with write access to the repository and could choose your signer or backend.
+   For Claude Code personal scope, run `claude mcp add --scope user` yourself (see the
+   README). Any other client is manual-only.
+2. **Start signed out.** With no Guardian environment variables and no saved
+   connection, the server starts and lists its tools. Payment tools answer
+   `login_required`. Nothing opens a browser, creates a key or contacts Guardian.
+3. **`login`, `status`, `logout`** (CLI commands or the `guardian_login`,
+   `guardian_status`, `guardian_logout` tools) pair this installation through the
+   browser, show the connection and disconnect it.
+
+What works today:
+
+- **Legacy environment setup still works.** If `GUARDIAN_URL`, `GUARDIAN_VAULT`,
+  `GUARDIAN_CREDENTIAL` and an agent key are all set, the server behaves as before and
+  never switches to a saved connection. Partial settings are an error that names the
+  missing variables.
+- **Server-side pairing is not available yet.** The pairing endpoints arrive in a later
+  phase. Until they exist, `login` reports `pairing_unavailable` and nothing is
+  connected. Use the credential steps below to pay.
+
+Storage and security boundaries:
+
+- The agent key and the credential token live in the operating system's secret store.
+  Only non-secret metadata (state, origin, vault, signer address, scopes, expiry) is a
+  file in your user application-data folder. Nothing goes in the workspace, the harness
+  config, tool arguments or logs.
+- If no secret store is available, secrets stay in memory for the session, `login` and
+  `status` say so, and you must pair again after a restart. Plaintext is never written.
+- The Guardian origin is taken only from `--origin`, `GUARDIAN_URL` or the default,
+  never from a tool argument, invoice or chat text.
+- Code running as your user on the same machine can use a signer you have authorized,
+  within the mandate's limits. `guardian_logout` revokes this installation's credential
+  only. It does **not** revoke the on-chain mandate; the owner does that separately.
 ## Before the agent can pay
 
 The vault owner does these once, in the owner console (see the [owner guide](owner-guide.md)):
