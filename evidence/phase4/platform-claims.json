@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-16T16:20:18.608Z",
+  "checkedAt": "2026-12-21T07:14:07.442Z",
   "rpc": "https://beta-hub-8545.explorer-testnet.me",
   "chainId": 400,
   "checks": [
@@ -27,9 +27,10 @@
       "pass": true
     },
     {
-      "claim": "set-1: factory deploys only the current vault build",
+      "claim": "set-1: factory deploys only the manifest's vault build, which is a known build",
       "pass": true,
-      "vaultCreationCodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd"
+      "vaultCreationCodeHash": "0x6c5a465625248d8bd00eb7f912a99374aa4bbaba23c15dc2fbf54333c8f835bd",
+      "current": false
     },
     {
       "claim": "set-1: passport and identity registries point at each other",
@@ -55,6 +56,49 @@
       "pass": true
     },
     {
+      "claim": "set-2: factory bytecode matches the manifest",
+      "pass": true,
+      "factory": "0x903fcF9F3F4b4613Dcc9B57CfDf1F4EC86069Cb0"
+    },
+    {
+      "claim": "set-2: the factory was deployed at the manifest's deploy block",
+      "pass": true,
+      "deployBlock": 5962484
+    },
+    {
+      "claim": "set-2: factory is bound to the set's passport registry",
+      "pass": true
+    },
+    {
+      "claim": "set-2: factory deploys only the manifest's vault build, which is a known build",
+      "pass": true,
+      "vaultCreationCodeHash": "0x57a80c5545e34055993bcffe21da4a7f6105d8b5ce9deee491b1a75cc302dda3",
+      "current": true
+    },
+    {
+      "claim": "set-2: passport and identity registries point at each other",
+      "pass": true
+    },
+    {
+      "claim": "set-2: registry admin is the recorded single admin key (D6)",
+      "pass": true,
+      "admin": "0x413f530F6f5b4c0cB10f460F2Cb2D71dea5CEac8"
+    },
+    {
+      "claim": "set-2: the claim issuer is registered",
+      "pass": true,
+      "issuer": "0xD37183Af82A1F6b216e49bA9d325a638ec4AE5e0",
+      "epoch": "1"
+    },
+    {
+      "claim": "set-2: admin and issuer are different keys",
+      "pass": true
+    },
+    {
+      "claim": "set-2: the issuer's current epoch is not quarantined",
+      "pass": true
+    },
+    {
       "claim": "original vault bytecode matches the manifest",
       "pass": true,
       "vault": "0x660d0E2046A8c76e05C742BB55405cf84b98453b"
@@ -74,6 +118,10 @@
   ],
   "observed": {
     "set-1": {
+      "identityRegistryRuntimeHash": "0x69fec27c0465ddc685352e986ee48785ad19ed7878235203f1c2b8aec1efff80",
+      "passportRegistryRuntimeHash": "0x5bfe744e90d2235e035938f54d43f94a2ec2e0c270dcab131dbd84f0b9483dc5"
+    },
+    "set-2": {
       "identityRegistryRuntimeHash": "0x69fec27c0465ddc685352e986ee48785ad19ed7878235203f1c2b8aec1efff80",
       "passportRegistryRuntimeHash": "0x5bfe744e90d2235e035938f54d43f94a2ec2e0c270dcab131dbd84f0b9483dc5"
     }
