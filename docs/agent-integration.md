@@ -10,7 +10,7 @@ The MCP server in [`packages/guardian-agent-mcp`](../packages/guardian-agent-mcp
 is the easiest way to use these routes from a coding harness. Its README has the full
 steps. In short:
 
-1. **Install** with `npx -y guardian-agent-mcp@<released-version> install`. It previews
+1. **Install** with `npx -y guardian-agent-mcp@3.1.0 install`. It previews
    the exact config change for Claude Code (project `.mcp.json`), Cursor, Kiro or Codex,
    merges only Guardian's entry and writes only after you confirm with `--yes`. It never
    runs during `npm install`. Prefer personal scope: a project file can be edited by

@@ -10,8 +10,7 @@ and sends only signatures to Guardian. Guardian never holds the key.
 ## Use it from an MCP client
 
 > **Release status.** The install, sign-in and signed-out startup described first need
-> version 3.1.0 or later (written `<released-version>` below; replace it with the version
-> you install once 3.1.0 is published). 3.0.0 still needs the credentials in the
+> version 3.1.0 or later. 3.0.0 still needs the credentials in the
 > environment at startup (see [Legacy environment setup](#legacy-environment-setup)).
 > **Browser pairing is switched on per deployment.** The Guardian server ships the pairing
 > endpoints turned off. Until the operator sets `GUARDIAN_MCP_PAIRING=enabled`, `login`
@@ -22,9 +21,9 @@ and sends only signatures to Guardian. Guardian never holds the key.
 Preview first. Nothing is written until you confirm.
 
 ```sh
-npx -y guardian-agent-mcp@<released-version> install            # detect harnesses, preview the diff
-npx -y guardian-agent-mcp@<released-version> install --yes      # write after reviewing
-npx -y guardian-agent-mcp@<released-version> uninstall          # remove only Guardian's entry
+npx -y guardian-agent-mcp@3.1.0 install            # detect harnesses, preview the diff
+npx -y guardian-agent-mcp@3.1.0 install --yes      # write after reviewing
+npx -y guardian-agent-mcp@3.1.0 uninstall          # remove only Guardian's entry
 ```
 
 The installer edits only the `guardian` entry. It keeps your other servers, key order,
@@ -33,7 +32,7 @@ touch a file that is not valid JSON. It never runs during `npm install`; the pac
 no install scripts. The entry it writes is:
 
 ```json
-{ "command": "npx", "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"] }
+{ "command": "npx", "args": ["-y", "guardian-agent-mcp@3.1.0", "serve"] }
 ```
 
 **Choose personal scope.** A project file can be edited by anyone who controls the
@@ -47,7 +46,7 @@ vendor's documentation; the sources are listed in `src/installer.mjs`.
 
 | Harness | Personal scope | Project scope | Format |
 | --- | --- | --- | --- |
-| Claude Code | Run `claude mcp add --scope user guardian -- npx -y guardian-agent-mcp@<released-version> serve`. The file is `~/.claude.json`, which Claude Code manages itself; the installer does not edit it. | `.mcp.json` in the project root. Claude Code asks you to approve it. | JSON, top-level `mcpServers` |
+| Claude Code | Run `claude mcp add --scope user guardian -- npx -y guardian-agent-mcp@3.1.0 serve`. The file is `~/.claude.json`, which Claude Code manages itself; the installer does not edit it. | `.mcp.json` in the project root. Claude Code asks you to approve it. | JSON, top-level `mcpServers` |
 | Cursor | `~/.cursor/mcp.json` | `.cursor/mcp.json` | JSON, top-level `mcpServers` |
 | Kiro | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` (wins over the user file) | JSON, top-level `mcpServers` |
 | Codex | `~/.codex/config.toml` | `.codex/config.toml` (trusted projects only) | TOML, `[mcp_servers.guardian]` |
@@ -62,18 +61,21 @@ JSON harnesses (Cursor, Kiro, Claude Code `.mcp.json`):
   "mcpServers": {
     "guardian": {
       "command": "npx",
-      "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+      "args": ["-y", "guardian-agent-mcp@3.1.0", "serve"]
     }
   }
 }
 ```
+
+Cursor documents `"type": "stdio"` as required for local command servers, so its entry also has
+that field (the installer adds it): `"guardian": { "type": "stdio", "command": "npx", "args": [...] }`.
 
 Codex:
 
 ```toml
 [mcp_servers.guardian]
 command = "npx"
-args = ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+args = ["-y", "guardian-agent-mcp@3.1.0", "serve"]
 ```
 
 Other clients that start stdio servers can use the same `command` and `args`. They are
@@ -85,9 +87,9 @@ Run these in a terminal, or ask the agent to call the matching tools (`guardian_
 `guardian_status`, `guardian_logout`):
 
 ```sh
-npx -y guardian-agent-mcp@<released-version> login [--origin URL] [--scopes status,proposals,payments] [--no-browser]
-npx -y guardian-agent-mcp@<released-version> status [--json]
-npx -y guardian-agent-mcp@<released-version> logout
+npx -y guardian-agent-mcp@3.1.0 login [--origin URL] [--scopes status,proposals,payments] [--no-browser]
+npx -y guardian-agent-mcp@3.1.0 status [--json]
+npx -y guardian-agent-mcp@3.1.0 logout
 ```
 
 - **Signed-out start.** With no Guardian environment variables and no saved connection,
