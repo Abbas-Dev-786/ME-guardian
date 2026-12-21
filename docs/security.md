@@ -1,4 +1,4 @@
-# Security
+ The web scope is unconfirmed pending provider confirmation (the CLI check requests `user_info`, the web adapter requests none), and the option stays hidden until a real launch handoff exists.# Security
 
 > Testnet only. No real funds. The contracts and operations have not been independently audited.
 

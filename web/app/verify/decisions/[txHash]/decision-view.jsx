@@ -1,4 +1,4 @@
-import reasonCodes from "@/shared/reason-codes.json" with { type: "json" }
+import { describeReason } from "@/shared/reason-codes.mjs"
 import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
 import { CircleCheck, CircleX, Clock3 } from "lucide-react"
 import Link from "next/link"
@@ -45,9 +45,14 @@ function formatCount(value) {
 }
 
 function displayReason(code) {
+  const { label, meaning } = describeReason(code)
   return (
-    reasonCodes.codes.find((item) => item.code === code)?.meaning ||
-    "No denial reason was recorded."
+    <>
+      {label && (
+        <span className="mr-2 font-mono text-xs font-semibold">{label}</span>
+      )}
+      {meaning}
+    </>
   )
 }
 

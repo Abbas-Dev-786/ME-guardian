@@ -10,7 +10,7 @@ Built for the [HARBOR Hackathon 2026](https://www.mec.me/en-US/hackathon/harbor)
 | Guided demo (no wallet) | https://guardian-verifier.abbasbhp787.workers.dev/demo |
 | Public verifier (no wallet) | https://guardian-verifier.abbasbhp787.workers.dev/verify |
 | Agent MCP server | [`guardian-agent-mcp`](https://www.npmjs.com/package/guardian-agent-mcp) on npm |
-| Agent HTTP API | [`docs/agent-api.md`](docs/agent-api.md), [`docs/openapi.yaml`](docs/openapi.yaml) |
+| Agent HTTP API | [`docs/agent-api.md`](docs/agent-api.md), [`docs/openapi.yaml`](docs/openapi.yaml), live at [`/openapi.yaml`](https://guardian-verifier.abbasbhp787.workers.dev/openapi.yaml) |
 | All documentation | [`docs/README.md`](docs/README.md) |
 
 ## The problem

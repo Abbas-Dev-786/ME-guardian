@@ -5,9 +5,9 @@ import { clientBudgetKey } from "../client-key.mjs"
 import { consumeBudget } from "../identity/lookup-budget.mjs"
 import { AccessError, requireOrigin } from "../vaults/access.mjs"
 import {
-  FIXTURE_ENVIRONMENT,
   ProviderError,
   createProvider,
+  launchReady,
   mePassCallbackUrl,
   mePassSettings,
 } from "./provider.mjs"
@@ -34,7 +34,6 @@ export const POLL_SECONDS = 3
 export const COOKIE = "guardian_me_pass"
 export const RESUME_PATHS = ["/owner", "/connect/mcp"]
 const CLAIM_MS = 30_000
-const MAX_RETRIES = 3
 const MAX_LIVE_ATTEMPTS = 1000
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 const COOKIE_PATTERN = new RegExp(
@@ -91,6 +90,13 @@ async function limit(db, key, now, max) {
   throw new Failure(429, "rate_limited", "Too many requests", { retryAfter })
 }
 
+// A fresh clock read for steps that follow an awaited provider call. Tests may
+// inject context.clock; otherwise it matches the request's now.
+const freshNow = (context) =>
+  typeof context.clock === "function"
+    ? context.clock()
+    : (context.now ?? Date.now())
+
 const globalKey = (name) => `${name}:${"0".repeat(63)}1`
 
 function unavailable() {
@@ -101,7 +107,7 @@ function unavailable() {
 // launch source until the provider documents the method.
 function launchFor(context, settings, authCode) {
   if (typeof context.launch === "function") return context.launch(authCode)
-  if (settings.environment === FIXTURE_ENVIRONMENT)
+  if (launchReady(settings))
     return {
       kind: "fixture",
       value: null,
@@ -127,6 +133,7 @@ async function guarded(context, work, { feature = true } = {}) {
     const env = context.env ?? {}
     const settings = mePassSettings(env, {
       allowFixture: context.allowFixture === true,
+      ...(context.environments ? { environments: context.environments } : {}),
     })
     const available = settings !== null && mePassCallbackUrl(context.config)
     if (feature && !available) throw unavailable()
@@ -283,19 +290,40 @@ export function startMePass(context) {
 
 // ---- callback --------------------------------------------------------------
 
-const TRUE = new Set(["true", "1", "success", "ok"])
-const FALSE = new Set(["false", "0", ""])
+// The provider documents string outcomes: result is success or fail and
+// cancelResult is manualCancel or timeOutCancel. The Boolean forms below are
+// the explicit fixture spellings and nothing else is accepted. `used` only says
+// whether the QR code was used; it never decides the outcome by itself.
+const RESULT = {
+  success: "success",
+  true: "success",
+  fail: "fail",
+  false: "fail",
+}
+const CANCEL = {
+  manualCancel: "manual",
+  true: "manual",
+  timeOutCancel: "timeout",
+  false: null,
+}
+const USED = { true: true, false: false }
 
-function flag(value) {
-  if (value === undefined) return undefined
-  const text = value.toLowerCase()
-  if (TRUE.has(text)) return true
-  if (FALSE.has(text)) return false
-  return null // unknown value
+// Maps a documented value, or undefined for an absent or empty field. An
+// unknown value returns INVALID.
+const INVALID = Symbol("invalid")
+function field(values, name, table) {
+  const value = values.get(name)
+  if (value === undefined || value === "") return undefined
+  return Object.hasOwn(table, value) ? table[value] : INVALID
 }
 
 // Tolerant parsing ("&&code=" and empty pairs are fine), strict meaning:
-// repeated names, unknown values and success+cancel are all rejected.
+// repeated names, unknown values and contradictory fields are all rejected.
+//
+//   result=success, used=true, token, no cancellation -> { outcome: "success" }
+//   result=fail, no cancellation                       -> { outcome: "failed" }
+//   cancelResult=manualCancel, no or failed result     -> { outcome: "cancelled" }
+//   cancelResult=timeOutCancel, no or failed result    -> { outcome: "expired" }
 export function parseCallback(url) {
   const raw = url.search
   if (raw.length > 4096) return null
@@ -310,13 +338,16 @@ export function parseCallback(url) {
   }
   const code = values.get("code")
   if (!code || !CODE_PARAM.test(code)) return null
-  const result = flag(values.get("result"))
-  const cancel = flag(values.get("cancelResult"))
-  const used = flag(values.get("used"))
-  if (result === null || cancel === null || used === null) return null
-  if (result && cancel) return null
-  if (cancel) return { code, outcome: "cancelled" }
-  if (!result) return null
+  const result = field(values, "result", RESULT)
+  const cancel = field(values, "cancelResult", CANCEL)
+  const used = field(values, "used", USED)
+  if (result === INVALID || cancel === INVALID || used === INVALID) return null
+  if (cancel) {
+    if (result === "success") return null
+    return { code, outcome: cancel === "manual" ? "cancelled" : "expired" }
+  }
+  if (result === "fail") return { code, outcome: "failed" }
+  if (result !== "success" || used !== true) return null
   const accessToken = values.get("accessToken")
   if (!accessToken || !TOKEN_PARAM.test(accessToken)) return null
   return { code, outcome: "success", accessToken }
@@ -343,7 +374,7 @@ export function mePassCallback(context) {
     }
     const row = await db
       .prepare(
-        "SELECT attempt_id, state, expires_at, claimed_at, retry_count FROM me_pass_attempts WHERE auth_code_hash = ?"
+        "SELECT attempt_id, state, expires_at, claimed_at FROM me_pass_attempts WHERE auth_code_hash = ?"
       )
       .bind(codeDigest(parsed.code))
       .first()
@@ -356,27 +387,68 @@ export function mePassCallback(context) {
       )
       return plain("unknown", 404)
     }
-    // Late, closed, finished and duplicate deliveries change nothing.
+    // Late, closed, finished and duplicate deliveries change nothing. Every
+    // update below also re-checks the state, so a competing delivery that
+    // lands in between cannot be overwritten.
     if (Number(row.expires_at) <= now) return plain("ok")
 
+    const closePending = (sql, ...args) =>
+      db
+        .prepare(
+          sql + " WHERE attempt_id = ? AND state = 'pending' AND expires_at > ?"
+        )
+        .bind(...args, row.attempt_id, now)
+        .run()
+
     if (parsed.outcome === "cancelled") {
+      await closePending(
+        "UPDATE me_pass_attempts SET state = 'cancelled', updated_at = ?, completed_at = ?",
+        now,
+        now
+      )
+      return plain("ok")
+    }
+    if (parsed.outcome === "failed") {
+      await closePending(
+        "UPDATE me_pass_attempts SET state = 'failed', updated_at = ?, completed_at = ?",
+        now,
+        now
+      )
+      return plain("ok")
+    }
+    if (parsed.outcome === "expired") {
+      // The provider says the attempt timed out. There is no expired state:
+      // moving the expiry to now lets the status route derive it.
+      await closePending(
+        "UPDATE me_pass_attempts SET expires_at = ?, updated_at = ?",
+        now,
+        now
+      )
+      return plain("ok")
+    }
+
+    // A claim older than CLAIM_MS belongs to a delivery that may have sent the
+    // token and then died. Whether the provider accepts a token twice is
+    // unconfirmed, so the attempt ends instead of exchanging again.
+    if (row.state === "processing" && Number(row.claimed_at) < now - CLAIM_MS) {
       await db
         .prepare(
-          "UPDATE me_pass_attempts SET state = 'cancelled', updated_at = ?, completed_at = ? WHERE attempt_id = ? AND state = 'pending' AND expires_at > ?"
+          "UPDATE me_pass_attempts SET state = 'failed', claim_id = NULL, completed_at = ?, updated_at = ? " +
+            "WHERE attempt_id = ? AND state = 'processing' AND claimed_at < ? AND expires_at > ?"
         )
-        .bind(now, now, row.attempt_id, now)
+        .bind(now, now, row.attempt_id, now - CLAIM_MS, now)
         .run()
       return plain("ok")
     }
 
-    // Exactly one delivery wins the claim and calls the provider.
+    // Exactly one delivery wins the claim and calls the provider, once.
     const claimId = random(16).toString("hex")
     const claim = await db
       .prepare(
         "UPDATE me_pass_attempts SET state = 'processing', claim_id = ?, claimed_at = ?, updated_at = ? " +
-          "WHERE attempt_id = ? AND expires_at > ? AND (state = 'pending' OR (state = 'processing' AND claimed_at < ?))"
+          "WHERE attempt_id = ? AND expires_at > ? AND state = 'pending'"
       )
-      .bind(claimId, now, now, row.attempt_id, now, now - CLAIM_MS)
+      .bind(claimId, now, now, row.attempt_id, now)
       .run()
     if (claim.meta.changes !== 1) return plain("ok")
 
@@ -388,45 +460,55 @@ export function mePassCallback(context) {
         )
         .bind(...args, row.attempt_id, claimId)
         .run()
-    try {
-      const { address } = await providerFor(context, settings).userAuthInfo(
-        parsed.accessToken
-      )
-      await finish(
-        "UPDATE me_pass_attempts SET state = 'authorized', address = ?, completed_at = ?, updated_at = ?, claim_id = NULL",
-        address,
-        now,
-        now
-      )
-      return plain("ok")
-    } catch (error) {
-      if (!(error instanceof ProviderError)) {
-        await finish(
-          "UPDATE me_pass_attempts SET state = 'pending', claim_id = NULL, updated_at = ?",
-          now
-        )
-        throw error
-      }
-      console.error("ME Pass provider:", error.code)
-      if (error.retryable && Number(row.retry_count) < MAX_RETRIES) {
-        // Back to pending with one more try used; the provider's retry of
-        // the callback gets another go.
-        await finish(
-          "UPDATE me_pass_attempts SET state = 'pending', claim_id = NULL, retry_count = retry_count + 1, updated_at = ?",
-          now
-        )
-        return plain("retry", 503)
-      }
-      await finish(
+    const fail = () =>
+      finish(
         "UPDATE me_pass_attempts SET state = 'failed', claim_id = NULL, completed_at = ?, updated_at = ?",
         now,
         now
       )
-      return plain("ok")
+    let address
+    try {
+      ;({ address } = await providerFor(context, settings).userAuthInfo(
+        parsed.accessToken
+      ))
+    } catch (error) {
+      // Any failure after the token was sent is indeterminate (the provider
+      // may have consumed it), so the token is never sent again. The owner
+      // starts a fresh attempt.
+      if (error instanceof ProviderError)
+        console.error("ME Pass provider:", error.code)
+      await fail().catch(() => {})
+      if (error instanceof ProviderError) return plain("ok")
+      throw error
     }
+    try {
+      // The provider call took time. Read the clock again: a result that
+      // arrives after the deadline must not persist an address.
+      const done = freshNow(context)
+      const saved = await db
+        .prepare(
+          "UPDATE me_pass_attempts SET state = 'authorized', address = ?, completed_at = ?, updated_at = ?, claim_id = NULL " +
+            "WHERE attempt_id = ? AND claim_id = ? AND state = 'processing' AND expires_at > ?"
+        )
+        .bind(address, done, done, row.attempt_id, claimId, done)
+        .run()
+      if (saved.meta.changes !== 1)
+        // Expired in flight: back to pending with no address; status then
+        // reports expired and later deliveries are ignored.
+        await db
+          .prepare(
+            "UPDATE me_pass_attempts SET state = 'pending', address = NULL, claim_id = NULL, updated_at = ? " +
+              "WHERE attempt_id = ? AND claim_id = ? AND state = 'processing'"
+          )
+          .bind(done, row.attempt_id, claimId)
+          .run()
+    } catch (error) {
+      await fail().catch(() => {})
+      throw error
+    }
+    return plain("ok")
   })
 }
-
 // ---- status ----------------------------------------------------------------
 
 async function ownAttempt(db, request) {

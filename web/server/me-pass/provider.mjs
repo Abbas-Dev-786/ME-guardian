@@ -16,6 +16,9 @@ import { createDecipheriv, createHmac, randomBytes } from "node:crypto"
 export const AUTH_PATH = "/customer/openWeb/app/auth"
 export const FIXTURE_ENVIRONMENT = "fixture"
 export const FIXTURE_BASE_URL = "https://me-pass.fixture.invalid"
+// UNCONFIRMED: the web scope is empty while the CLI check requests "user_info".
+// The minimum grant is pending provider confirmation; do not change it
+// without that confirmation.
 export const DEFAULT_SCOPE = ""
 export const REQUEST_TIMEOUT_MS = 5000
 const MAX_BODY = 16 * 1024
@@ -29,12 +32,36 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/
 const ZERO_ADDRESS = /^0x0{40}$/
 const AUTH_CODE = /^[\x21-\x7e]{8,512}$/
 
+// Provider business codes kept as a sanitized diagnostic on ProviderError.
+// An explicit allowlist: the documented parameter and application codes plus
+// the documented authorization codes (Authorization API, section 8). Bare
+// numbers, undocumented codes (such as CUSTOMER20015) and any message text
+// are not kept.
+export const PROVIDER_CODES = Object.freeze(
+  new Set([
+    "CUSTOMER00001",
+    "CUSTOMER30001",
+    "CUSTOMER30002",
+    "CUSTOMER30003",
+    "CUSTOMER20010",
+    "CUSTOMER20011",
+    "CUSTOMER20012",
+    "CUSTOMER20013",
+    "CUSTOMER20014",
+    "CUSTOMER20016",
+    "CUSTOMER20020",
+    "CUSTOMER20021",
+  ])
+)
+
 export class ProviderError extends Error {
-  constructor(code, { retryable = false } = {}) {
+  // providerCode: an allowlisted provider business code, diagnostics only.
+  constructor(code, { retryable = false, providerCode } = {}) {
     super(code)
     this.name = "ProviderError"
     this.code = code
     this.retryable = retryable
+    if (providerCode !== undefined) this.providerCode = providerCode
   }
 }
 
@@ -75,13 +102,16 @@ export function decryptUserInfo(hex, secretKey) {
 
 // Settings. Returns null unless the feature is on and complete. The result
 // never goes to a browser.
-export function mePassSettings(env, { allowFixture = false } = {}) {
+export function mePassSettings(
+  env,
+  { allowFixture = false, environments = PROVIDER_ENVIRONMENTS } = {}
+) {
   if (!env || env.GUARDIAN_ME_PASS_ENABLED !== "true") return null
   const environment = String(env.GUARDIAN_ME_PASS_ENVIRONMENT ?? "")
   const baseUrl =
-    Object.hasOwn(PROVIDER_ENVIRONMENTS, environment) &&
-    typeof PROVIDER_ENVIRONMENTS[environment] === "string"
-      ? PROVIDER_ENVIRONMENTS[environment]
+    Object.hasOwn(environments, environment) &&
+    typeof environments[environment] === "string"
+      ? environments[environment]
       : allowFixture && environment === FIXTURE_ENVIRONMENT
         ? FIXTURE_BASE_URL
         : null
@@ -113,9 +143,21 @@ export function mePassCallbackUrl(config) {
   }
 }
 
-// True only when the feature is on, configured and has an HTTPS callback.
-export const mePassAvailable = (env, config, options) =>
-  mePassSettings(env, options) !== null && mePassCallbackUrl(config) !== null
+// Only the test fixture can hand off today: the real launch format is unknown.
+// Keep in step with launchFor in attempts.mjs.
+export const launchReady = (settings) =>
+  settings?.environment === FIXTURE_ENVIRONMENT
+
+// True only when the feature is on, configured, has an HTTPS callback and a
+// launch handoff exists. A configured gateway alone is not enough.
+export const mePassAvailable = (env, config, options) => {
+  const settings = mePassSettings(env, options)
+  return (
+    settings !== null &&
+    launchReady(settings) &&
+    mePassCallbackUrl(config) !== null
+  )
+}
 
 // One JSON call to the provider. `path` may carry a query string; it is used
 // for the request only and never appears in an error.
@@ -150,7 +192,13 @@ async function call(settings, fetchImpl, method, path, body, timeoutMs) {
     throw new ProviderError("bad_response", { retryable: true })
   }
   if (!json || typeof json !== "object") throw new ProviderError("bad_response")
-  if (String(json.code) !== "200") throw new ProviderError("provider_rejected")
+  if (String(json.code) !== "200") {
+    const providerCode = String(json.code)
+    throw new ProviderError(
+      "provider_rejected",
+      PROVIDER_CODES.has(providerCode) ? { providerCode } : {}
+    )
+  }
   return json.data
 }
 
@@ -195,7 +243,21 @@ export function createProvider(
         seconds <= 0
       )
         throw new ProviderError("bad_response")
-      return { authCode: data.authCode, expiresInMs: seconds * 1000 }
+      // The lifetime is the returned seconds, capped by the earlier valid
+      // expireTime (epoch ms) when present. Malformed or past values fail.
+      let expiresInMs = seconds * 1000
+      if (data.expireTime !== undefined && data.expireTime !== null) {
+        const expireAt = Number(data.expireTime)
+        const remaining = expireAt - now()
+        if (
+          typeof data.expireTime === "boolean" ||
+          !Number.isSafeInteger(expireAt) ||
+          remaining <= 0
+        )
+          throw new ProviderError("bad_response")
+        expiresInMs = Math.min(expiresInMs, remaining)
+      }
+      return { authCode: data.authCode, expiresInMs }
     },
     // Exchanges the callback's accessToken (sent as the `code` argument) for
     // the validated address. Returns { address } in lowercase and nothing else.

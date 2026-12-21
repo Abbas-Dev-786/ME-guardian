@@ -75,7 +75,11 @@ function fakeProvider() {
         code: "200",
         message: "ok",
         timestamp: 1,
-        data: { authCode, expireTime: 1, authCodeExpireSeconds: 300 },
+        data: {
+          authCode,
+          expireTime: p.expireTime ?? Date.now() + 300_000,
+          authCodeExpireSeconds: p.seconds ?? 300,
+        },
       });
     }
     if (path.endsWith("/userAuthInfo")) {
@@ -524,7 +528,6 @@ test("ambiguous or malformed callbacks are rejected and cause no provider call",
     `accessToken=${token}&code=${code}&result=true&used=sometimes`,
     `code=${code}&result=true`,
     `accessToken=${token}&code=${code}`,
-    `accessToken=${token}&code=${code}&result=false`,
     `accessToken=${token}&code=${code}&code=${code}&result=true`,
     `accessToken=${token}&code=short&result=true`,
     "",
@@ -535,65 +538,23 @@ test("ambiguous or malformed callbacks are rejected and cause no provider call",
   assert.equal((await (await h.status(cookie)).json()).state, "pending");
   // Unknown provider code.
   assert.equal(
-    (await h.callback(`accessToken=${token}&code=NOSUCHCODE1&result=true`))
-      .status,
+    (
+      await h.callback(
+        `accessToken=${token}&code=NOSUCHCODE1&used=true&result=true`,
+      )
+    ).status,
     404,
   );
   // The documented `&&code=` shape is accepted.
   assert.deepEqual(
     parseCallback(
       new URL(
-        `${ORIGIN}/cb?accessToken=T&&code=ABCDEFGH&used=false&result=true&cancelResult=false`,
+        `${ORIGIN}/cb?accessToken=T&&code=ABCDEFGH&used=true&result=true&cancelResult=false`,
       ),
     ),
     { code: "ABCDEFGH", outcome: "success", accessToken: "T" },
   );
   assert.equal((await h.ok(code, token)).status, 200);
-  assert.equal((await (await h.status(cookie)).json()).state, "authorized");
-});
-
-test("transient provider failures allow bounded retries, then fail", async (t) => {
-  const h = await harness(t);
-  const { cookie, code } = await h.begin();
-  const token = h.provider.grant();
-  h.provider.failures.push("throw");
-  assert.equal((await h.ok(code, token)).status, 503);
-  assert.equal((await (await h.status(cookie)).json()).state, "pending");
-  h.provider.failures.push(502);
-  assert.equal((await h.ok(code, token)).status, 503);
-  assert.equal((await h.ok(code, token)).status, 200);
-  assert.equal((await (await h.status(cookie)).json()).state, "authorized");
-
-  const bounded = await harness(t);
-  const started = await bounded.begin();
-  const tok = bounded.provider.grant();
-  const statuses = [];
-  for (let i = 0; i < 6; i++) {
-    bounded.provider.failures.push("throw");
-    statuses.push((await bounded.ok(started.code, tok)).status);
-  }
-  assert.deepEqual(statuses.slice(0, 4), [503, 503, 503, 200]);
-  assert.equal(
-    (await (await bounded.status(started.cookie)).json()).state,
-    "failed",
-  );
-});
-
-test("a stale processing claim is reclaimable but a fresh one is not", async (t) => {
-  const h = await harness(t);
-  const { cookie, code } = await h.begin();
-  await h.db
-    .prepare(
-      "UPDATE me_pass_attempts SET state='processing', claim_id='x', claimed_at=?",
-    )
-    .bind(h.clock - 1000)
-    .run();
-  const token = h.provider.grant();
-  assert.equal((await h.ok(code, token)).status, 200);
-  assert.equal(h.provider.userCalls().length, 0);
-  h.clock += 31_000;
-  assert.equal((await h.ok(code, token)).status, 200);
-  assert.equal(h.provider.userCalls().length, 1);
   assert.equal((await (await h.status(cookie)).json()).state, "authorized");
 });
 
@@ -871,4 +832,547 @@ test("retention deletes ME Pass attempts one day after expiry", async (t) => {
   assert.equal((await run(expires + 1000)).mePassAttempts, 0);
   assert.equal((await run(expires + 86_400_000 + 1000)).mePassAttempts, 1);
   assert.equal((await h.dump()).me_pass_attempts.length, 0);
+});
+
+// ---- callback parser and transitions (plan/ME-PASS-CONTRACT.md section 2) ----
+
+const parse = (query) =>
+  parseCallback(new URL(`${ORIGIN}/api/me-pass/callback?${query}`));
+const CODE = "ABCDEFGH1234";
+
+test("parser: documented string outcomes", () => {
+  assert.deepEqual(
+    parse(`accessToken=T&&code=${CODE}&used=true&result=success`),
+    { code: CODE, outcome: "success", accessToken: "T" },
+  );
+  assert.deepEqual(parse(`code=${CODE}&result=fail`), {
+    code: CODE,
+    outcome: "failed",
+  });
+  assert.deepEqual(
+    parse(`code=${CODE}&result=fail&cancelResult=manualCancel`),
+    {
+      code: CODE,
+      outcome: "cancelled",
+    },
+  );
+  assert.deepEqual(parse(`code=${CODE}&cancelResult=manualCancel`), {
+    code: CODE,
+    outcome: "cancelled",
+  });
+  assert.deepEqual(parse(`code=${CODE}&cancelResult=timeOutCancel`), {
+    code: CODE,
+    outcome: "expired",
+  });
+  assert.deepEqual(
+    parse(`code=${CODE}&used=false&result=fail&cancelResult=timeOutCancel`),
+    { code: CODE, outcome: "expired" },
+  );
+  // Explicit Boolean fixtures keep working.
+  assert.equal(
+    parse(`accessToken=T&code=${CODE}&used=true&result=true&cancelResult=false`)
+      .outcome,
+    "success",
+  );
+  assert.equal(
+    parse(`code=${CODE}&used=false&result=false&cancelResult=true`).outcome,
+    "cancelled",
+  );
+});
+
+test("parser: ambiguous, incomplete and undocumented callbacks are rejected", () => {
+  const bad = [
+    // success with any cancellation
+    `accessToken=T&code=${CODE}&used=true&result=success&cancelResult=manualCancel`,
+    `accessToken=T&code=${CODE}&used=true&result=success&cancelResult=timeOutCancel`,
+    `accessToken=T&code=${CODE}&used=true&result=true&cancelResult=true`,
+    // success with used false or missing
+    `accessToken=T&code=${CODE}&used=false&result=success`,
+    `accessToken=T&code=${CODE}&used=false&result=true`,
+    `accessToken=T&code=${CODE}&used=&result=success`,
+    `accessToken=T&code=${CODE}&result=success`,
+    // success without a token
+    `code=${CODE}&used=true&result=success`,
+    `accessToken=&code=${CODE}&used=true&result=success`,
+    // nothing decisive
+    `code=${CODE}`,
+    `code=${CODE}&used=true`,
+    `code=${CODE}&cancelResult=false`,
+    // duplicate names
+    `accessToken=T&accessToken=U&code=${CODE}&used=true&result=success`,
+    `accessToken=T&code=${CODE}&used=true&used=true&result=success`,
+    `code=${CODE}&result=fail&result=fail`,
+    `code=${CODE}&cancelResult=manualCancel&cancelResult=manualCancel`,
+    // unknown values and aliases the provider does not document
+    `accessToken=T&code=${CODE}&used=true&result=ok`,
+    `accessToken=T&code=${CODE}&used=1&result=success`,
+    `accessToken=T&code=${CODE}&used=yes&result=success`,
+    `accessToken=T&code=${CODE}&used=true&result=1`,
+    `accessToken=T&code=${CODE}&used=true&result=SUCCESS`,
+    `code=${CODE}&result=fail&cancelResult=cancel`,
+    `code=${CODE}&result=0`,
+    `code=${CODE}&cancelResult=1`,
+    `code=${CODE}&result=fail&used=maybe`,
+  ];
+  for (const query of bad) assert.equal(parse(query), null, query);
+});
+
+test("callback outcomes: success exchanges once, the rest never exchange", async (t) => {
+  const cases = [
+    ["fail", "result=fail", "failed", false],
+    [
+      "fail, boolean",
+      "used=false&result=false&cancelResult=false",
+      "failed",
+      false,
+    ],
+    ["manual cancel", "cancelResult=manualCancel", "cancelled", false],
+    [
+      "manual cancel after fail",
+      "result=fail&cancelResult=manualCancel",
+      "cancelled",
+      false,
+    ],
+    ["timeout", "cancelResult=timeOutCancel", "expired", false],
+    [
+      "timeout after fail",
+      "result=fail&cancelResult=timeOutCancel",
+      "expired",
+      false,
+    ],
+    ["success", "used=true&result=success", "authorized", true],
+  ];
+  for (const [name, query, state, exchanges] of cases) {
+    const h = await harness(t);
+    const { cookie, code } = await h.begin();
+    const token = h.provider.grant();
+    const before = await h.dump();
+    const response = await h.callback(
+      `accessToken=${token}&&code=${code}&${query}`,
+    );
+    assert.equal(response.status, 200, name);
+    assert.equal(h.provider.userCalls().length, exchanges ? 1 : 0, name);
+    const view = await (await h.status(cookie)).json();
+    assert.equal(view.state, state, name);
+    assert.equal(
+      view.address,
+      exchanges ? getAddress(WALLET) : undefined,
+      name,
+    );
+    const after = await h.dump();
+    for (const table of Object.keys(after))
+      if (!["me_pass_attempts", "identity_lookup_budget"].includes(table))
+        assert.deepEqual(after[table], before[table], `${name}: ${table}`);
+    // Later deliveries of any kind keep the terminal state and never exchange.
+    for (const again of [
+      `accessToken=${token}&code=${code}&used=true&result=success`,
+      `code=${code}&result=fail`,
+      `code=${code}&cancelResult=manualCancel`,
+      `code=${code}&cancelResult=timeOutCancel`,
+    ])
+      assert.equal((await h.callback(again)).status, 200, name);
+    assert.equal(h.provider.userCalls().length, exchanges ? 1 : 0, name);
+    assert.equal((await (await h.status(cookie)).json()).state, state, name);
+  }
+});
+
+test("timeout callback sets expires_at to now; other states are untouched", async (t) => {
+  const h = await harness(t);
+  const { cookie, code } = await h.begin();
+  const [{ expires_at: original }] = (await h.dump()).me_pass_attempts;
+  h.clock += 5000;
+  await h.callback(`code=${code}&cancelResult=timeOutCancel`);
+  const [row] = (await h.dump()).me_pass_attempts;
+  assert.equal(row.state, "pending");
+  assert.equal(row.expires_at, h.clock);
+  assert.ok(row.expires_at < original);
+  assert.equal((await (await h.status(cookie)).json()).state, "expired");
+  // A success after the expiry is late: no exchange, nothing recorded.
+  h.clock += 1;
+  await h.ok(code, h.provider.grant());
+  assert.equal(h.provider.userCalls().length, 0);
+  assert.equal((await h.dump()).me_pass_attempts[0].address, null);
+
+  // An authorized or cancelled attempt keeps its expiry and state.
+  for (const first of ["success", "cancel"]) {
+    const g = await harness(t);
+    const started = await g.begin();
+    const [{ expires_at: expiry }] = (await g.dump()).me_pass_attempts;
+    if (first === "success") await g.ok(started.code, g.provider.grant());
+    else await g.callback(`code=${started.code}&cancelResult=manualCancel`);
+    await g.callback(`code=${started.code}&cancelResult=timeOutCancel`);
+    const [kept] = (await g.dump()).me_pass_attempts;
+    assert.equal(kept.expires_at, expiry, first);
+    assert.equal(
+      (await (await g.status(started.cookie)).json()).state,
+      first === "success" ? "authorized" : "cancelled",
+    );
+  }
+});
+
+test("invalid combinations change nothing and never exchange", async (t) => {
+  const h = await harness(t);
+  const { cookie, code } = await h.begin();
+  const token = h.provider.grant();
+  const before = await h.dump();
+  const bad = [
+    `accessToken=${token}&code=${code}&used=true&result=success&cancelResult=manualCancel`,
+    `accessToken=${token}&code=${code}&used=true&result=success&cancelResult=timeOutCancel`,
+    `accessToken=${token}&code=${code}&used=false&result=success`,
+    `accessToken=${token}&code=${code}&result=success`,
+    `code=${code}&used=true&result=success`,
+    `accessToken=${token}&accessToken=${token}&code=${code}&used=true&result=success`,
+    `accessToken=${token}&code=${code}&used=true&result=success&result=success`,
+    `accessToken=${token}&code=${code}&used=true&result=done`,
+    `code=${code}&cancelResult=cancelled`,
+  ];
+  for (const query of bad)
+    assert.equal((await h.callback(query)).status, 400, query);
+  assert.equal(h.provider.userCalls().length, 0);
+  const after = await h.dump();
+  assert.deepEqual(after.me_pass_attempts, before.me_pass_attempts);
+  assert.equal((await (await h.status(cookie)).json()).state, "pending");
+  // An unknown code with a decisive outcome is 404 and changes nothing.
+  for (const query of [
+    "result=fail",
+    "cancelResult=manualCancel",
+    "cancelResult=timeOutCancel",
+  ])
+    assert.equal((await h.callback(`code=NOSUCHCODE1&${query}`)).status, 404);
+  assert.deepEqual((await h.dump()).me_pass_attempts, before.me_pass_attempts);
+});
+
+test("simultaneous deliveries cause one exchange and one terminal state", async (t) => {
+  const h = await harness(t);
+  const { cookie, code } = await h.begin();
+  const token = h.provider.grant();
+  const responses = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      h.callback(`accessToken=${token}&code=${code}&used=true&result=success`),
+    ),
+  );
+  for (const response of responses) assert.equal(response.status, 200);
+  assert.equal(h.provider.userCalls().length, 1);
+  assert.equal((await (await h.status(cookie)).json()).state, "authorized");
+
+  // Success racing a cancellation and a failure: at most one exchange and
+  // one terminal state that stays put.
+  const mixed = await harness(t);
+  const started = await mixed.begin();
+  const grant = mixed.provider.grant();
+  await Promise.all([
+    mixed.callback(
+      `accessToken=${grant}&code=${started.code}&used=true&result=success`,
+    ),
+    mixed.callback(`code=${started.code}&cancelResult=manualCancel`),
+    mixed.callback(`code=${started.code}&result=fail`),
+    mixed.callback(
+      `accessToken=${grant}&code=${started.code}&used=true&result=success`,
+    ),
+  ]);
+  assert.ok(mixed.provider.userCalls().length <= 1);
+  const [row] = (await mixed.dump()).me_pass_attempts;
+  assert.ok(
+    ["authorized", "cancelled", "failed"].includes(row.state),
+    row.state,
+  );
+  assert.equal(row.address === null, row.state !== "authorized");
+  await mixed.ok(started.code, grant);
+  await mixed.callback(`code=${started.code}&cancelResult=manualCancel`);
+  assert.equal((await mixed.dump()).me_pass_attempts[0].state, row.state);
+  assert.ok(mixed.provider.userCalls().length <= 1);
+});
+
+test("callbacks ignore browser cookies; other browsers stay pending", async (t) => {
+  const h = await harness(t);
+  const a = await h.begin();
+  const b = await h.begin();
+  const token = h.provider.grant();
+  // A callback for B's code sent with A's cookie still concerns only B.
+  await h.callback(
+    `accessToken=${token}&code=${b.code}&used=true&result=success`,
+    {
+      cookie: a.cookie,
+    },
+  );
+  assert.equal((await (await h.status(b.cookie)).json()).state, "authorized");
+  const seenByA = await (await h.status(a.cookie)).json();
+  assert.equal(seenByA.state, "pending");
+  assert.equal(seenByA.address, undefined);
+  // A cancel or timeout for B's code does not touch A.
+  await h.callback(`code=${b.code}&cancelResult=timeOutCancel`);
+  assert.equal((await (await h.status(a.cookie)).json()).state, "pending");
+  assert.equal(h.provider.userCalls().length, 1);
+});
+
+test("an uncertain exchange ends the attempt; the token is never sent twice", async (t) => {
+  const failures = [
+    ["network error", "throw"],
+    ["gateway 502", 502],
+    ["service 503", 503],
+    ["rate limit 429", 429],
+  ];
+  for (const [name, failure] of failures) {
+    const h = await harness(t);
+    const { cookie, code } = await h.begin();
+    const token = h.provider.grant();
+    h.provider.failures.push(failure);
+    assert.equal((await h.ok(code, token)).status, 200, name);
+    assert.equal(h.provider.userCalls().length, 1, name);
+    assert.equal((await (await h.status(cookie)).json()).state, "failed", name);
+    // The provider's own retries cannot reuse the token.
+    for (let i = 0; i < 4; i++)
+      assert.equal((await h.ok(code, token)).status, 200);
+    assert.equal(h.provider.userCalls().length, 1, name);
+    const [row] = (await h.dump()).me_pass_attempts;
+    assert.equal(row.state, "failed", name);
+    assert.equal(row.address, null, name);
+    // A fresh attempt works.
+    const next = await h.begin();
+    await h.ok(next.code, h.provider.grant());
+    assert.equal(
+      (await (await h.status(next.cookie)).json()).state,
+      "authorized",
+      name,
+    );
+  }
+  // A malformed response is indeterminate too.
+  const h = await harness(t);
+  const { cookie, code } = await h.begin();
+  const token = h.provider.grant();
+  const real = h.provider.fetch;
+  h.provider.fetch = async (url, init) =>
+    String(url).includes("userAuthInfo")
+      ? (h.provider.calls.push({ url: String(url) }), new Response("<html>"))
+      : real(url, init);
+  await h.ok(code, token);
+  await h.ok(code, token);
+  assert.equal(h.provider.userCalls().length, 1);
+  assert.equal((await (await h.status(cookie)).json()).state, "failed");
+});
+
+test("a stale processing claim is failed, never exchanged again", async (t) => {
+  const h = await harness(t);
+  const { cookie, code } = await h.begin();
+  await h.db
+    .prepare(
+      "UPDATE me_pass_attempts SET state='processing', claim_id='x', claimed_at=?",
+    )
+    .bind(h.clock - 1000)
+    .run();
+  const token = h.provider.grant();
+  // A fresh claim: another delivery is mid-exchange, so this one does nothing.
+  assert.equal((await h.ok(code, token)).status, 200);
+  assert.equal(h.provider.userCalls().length, 0);
+  assert.equal((await h.dump()).me_pass_attempts[0].state, "processing");
+  // A stale claim may have consumed the token: end the attempt instead.
+  h.clock += 31_000;
+  assert.equal((await h.ok(code, token)).status, 200);
+  assert.equal(h.provider.userCalls().length, 0);
+  assert.equal((await (await h.status(cookie)).json()).state, "failed");
+  assert.equal((await h.dump()).me_pass_attempts[0].address, null);
+  await h.ok(code, token);
+  assert.equal(h.provider.userCalls().length, 0);
+});
+
+test("userAuthInfo scope: null, absent and empty are the same only for an empty request", async () => {
+  const settings = mePassSettings(ENV, { allowFixture: true });
+  const reply = (info) => async () =>
+    Response.json({ code: "200", data: encrypt(info) });
+  const base = { appCode: APP, address: WALLET, names: "N", phone: "1" };
+  const run = (requested, scope, extra = {}) => {
+    const info = { ...base, ...extra };
+    if (scope !== undefined) info.scope = scope;
+    return createProvider(settings, {
+      fetch: reply(info),
+      scope: requested,
+    }).userAuthInfo("tok");
+  };
+  // Empty request: null, absent and "" are accepted; a grant is not.
+  for (const granted of [null, undefined, ""])
+    assert.deepEqual(await run("", granted), { address: WALLET });
+  for (const granted of ["profile", 0, false, [], {}])
+    await assert.rejects(run("", granted), { code: "scope_mismatch" });
+  // Nonempty request: a missing grant is never accepted.
+  for (const granted of [null, undefined, "", "other", "profile ", ["profile"]])
+    await assert.rejects(run("profile", granted), { code: "scope_mismatch" });
+  assert.deepEqual(await run("profile", "profile"), { address: WALLET });
+  // Personal fields never leave the adapter.
+  assert.deepEqual(Object.keys(await run("", "")), ["address"]);
+});
+
+test("userAuthInfo: the access token is the code argument and errors hide it", async () => {
+  const settings = mePassSettings(ENV, { allowFixture: true });
+  const urls = [];
+  const provider = createProvider(settings, {
+    fetch: async (url) => {
+      urls.push(String(url));
+      return Response.json({
+        code: "200",
+        data: encrypt({ appCode: "other", scope: "", address: WALLET }),
+      });
+    },
+  });
+  const token = "a b&c=d/secret";
+  await assert.rejects(provider.userAuthInfo(token), (error) => {
+    assert.equal(error.code, "app_mismatch");
+    assert.ok(!error.message.includes("secret"));
+    assert.ok(!JSON.stringify(error).includes("secret"));
+    return true;
+  });
+  assert.equal(urls.length, 1);
+  assert.equal(new URL(urls[0]).searchParams.get("code"), token);
+  assert.equal([...new URL(urls[0]).searchParams.keys()].join(), "code");
+});
+
+test("a token exchange that finishes after expiry never persists an address", async (t) => {
+  const h = await harness(t);
+  const { cookie, code, body } = await h.begin();
+  const expiresAt = Date.parse(body.expiresAt);
+  const token = h.provider.grant();
+  const inner = h.provider.fetch;
+  // The provider answers only after the attempt's deadline has passed.
+  h.provider.fetch = async (url, init) => {
+    const response = await inner(url, init);
+    if (String(url).includes("userAuthInfo")) h.clock = expiresAt + 1;
+    return response;
+  };
+  h.clock = expiresAt - 1000;
+  const response = await h.callback(
+    `accessToken=${token}&&code=${code}&used=true&result=success`,
+    { extra: { clock: () => h.clock } },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(h.provider.userCalls().length, 1);
+  const rows = (await h.dump()).me_pass_attempts;
+  assert.equal(rows[0].address, null);
+  assert.notEqual(rows[0].state, "authorized");
+  assert.equal(rows[0].claim_id, null);
+  const view = await (await h.status(cookie)).json();
+  assert.equal(view.state, "expired");
+  assert.equal(view.address, undefined);
+  // A repeat delivery cannot exchange again.
+  await h.callback(
+    `accessToken=${token}&code=${code}&used=true&result=success`,
+  );
+  assert.equal(h.provider.userCalls().length, 1);
+});
+
+test("deadlines: 120 s lifetime, earlier absolute expireTime and delayed polling", async (t) => {
+  // Start uses min(Guardian cap, provider lifetime).
+  const h = await harness(t);
+  h.provider.seconds = 120;
+  const first = await h.begin();
+  const expiresAt = Date.parse(first.body.expiresAt);
+  assert.equal(expiresAt, T0 + 120_000);
+  assert.match(
+    (await h.start()).headers.get("set-cookie") ?? "",
+    /Max-Age=120/,
+  );
+  // Polling just before the deadline still sees pending, then expired.
+  h.clock = expiresAt - 1;
+  assert.equal((await (await h.status(first.cookie)).json()).state, "pending");
+  h.clock = expiresAt + 3_000;
+  const late = await (await h.status(first.cookie)).json();
+  assert.equal(late.state, "expired");
+  assert.equal(late.expiresAt, first.body.expiresAt);
+  // A callback after the deadline exchanges nothing.
+  await h.ok(first.code, h.provider.grant());
+  assert.equal(h.provider.userCalls().length, 0);
+
+  // An earlier absolute expireTime wins over a longer lifetime.
+  const h2 = await harness(t);
+  h2.provider.seconds = 300;
+  h2.provider.expireTime = Date.now() + 90_000;
+  const second = await h2.begin();
+  const span = Date.parse(second.body.expiresAt) - T0;
+  assert.ok(span > 85_000 && span <= 90_000, `span ${span}`);
+
+  // The Guardian cap applies to a long provider lifetime.
+  const h3 = await harness(t);
+  h3.provider.seconds = 3600;
+  h3.provider.expireTime = Date.now() + 3_600_000;
+  assert.equal(Date.parse((await h3.begin()).body.expiresAt), T0 + 10 * MINUTE);
+});
+
+test("scope: a missing grant or a mismatched returned scope fails for '' and 'user_info'", async () => {
+  const settings = mePassSettings(ENV, { allowFixture: true });
+  const run = (requested, info) =>
+    createProvider(settings, {
+      scope: requested,
+      fetch: async () => Response.json({ code: "200", data: encrypt(info) }),
+    }).userAuthInfo("tok");
+  const base = { appCode: APP, address: WALLET };
+  // user_info requested: no grant, empty grant or another scope are rejected.
+  for (const scope of [undefined, null, "", "profile", "user_info "])
+    await assert.rejects(
+      run("user_info", scope === undefined ? base : { ...base, scope }),
+      { code: "scope_mismatch" },
+    );
+  assert.deepEqual(await run("user_info", { ...base, scope: "user_info" }), {
+    address: WALLET,
+  });
+  // Empty requested: a returned user_info grant is a mismatch.
+  await assert.rejects(run("", { ...base, scope: "user_info" }), {
+    code: "scope_mismatch",
+  });
+  assert.deepEqual(await run("", base), { address: WALLET });
+});
+
+test("mePassAvailable stays false when launchFor has no real handoff", () => {
+  const config = { origin: ORIGIN };
+  // Injected allowlist, never the real PROVIDER_ENVIRONMENTS.
+  const environments = { staging: "https://gateway.example.test/api" };
+  const env = { ...ENV, GUARDIAN_ME_PASS_ENVIRONMENT: "staging" };
+  assert.ok(mePassSettings(env, { environments }), "gateway is configured");
+  assert.equal(mePassAvailable(env, config, { environments }), false);
+  assert.equal(mePassAvailable(env, config), false);
+  assert.deepEqual(PROVIDER_ENVIRONMENTS, {});
+  // Only the test fixture can hand off.
+  assert.equal(mePassAvailable(ENV, config, { allowFixture: true }), true);
+  assert.equal(mePassAvailable(ENV, config), false);
+});
+
+test("start fails closed for a configured gateway without a launch handoff", async (t) => {
+  // Injected allowlist, never the real PROVIDER_ENVIRONMENTS.
+  const environments = { staging: "https://gateway.example.test/api" };
+  const h = await harness(t, {
+    env: { ...ENV, GUARDIAN_ME_PASS_ENVIRONMENT: "staging" },
+  });
+  const extra = { allowFixture: false, environments };
+  assert.ok(mePassSettings(h.env, { environments }), "gateway is configured");
+  assert.equal(
+    mePassAvailable(h.env, h.config, { environments, allowFixture: false }),
+    false,
+  );
+  const response = await h.start("/owner", { extra });
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).code, "me_pass_unavailable");
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal(h.provider.calls.length, 0, "no createMiniappAuthCode request");
+  const rows = await h.db
+    .prepare("SELECT count(*) AS n FROM me_pass_attempts")
+    .first();
+  assert.equal(Number(rows.n), 0);
+
+  // Control: the same injected allowlist is honoured, so the 404 above comes
+  // from the missing handoff. With a real handoff the start proceeds.
+  const launch = () => ({
+    kind: "link",
+    value: "https://gateway.example.test/open",
+    instructions: "Open the app.",
+  });
+  const ok = await h.start("/owner", { extra: { ...extra, launch } });
+  assert.equal(ok.status, 200);
+  assert.equal(h.provider.calls.length, 1);
+});
+
+test("start still works for the fixture environment when allowFixture is true", async (t) => {
+  const h = await harness(t);
+  const response = await h.start("/owner", {
+    extra: { allowFixture: true, environments: {} },
+  });
+  assert.equal(response.status, 200);
+  assert.ok(response.headers.get("set-cookie"));
+  assert.equal(h.provider.calls.length, 1);
 });
