@@ -2,21 +2,27 @@
 
 **Implement on `feat/me-pass-mcp` and open a pull request into `main`. Never implement, commit or push this work directly on `main`.**
 
-This branch starts from `11098b9`, which includes the MCP login merge. The older `feat/me-pass` branch predates that merge and contains a differently cased plan. Keep one file at `plan/ME-pass.md`. Check `git status --short --branch` and `git branch --show-current` before editing or committing. On a new checkout, fetch and track the feature branch if published. Otherwise create it from current `origin/main` with `git switch -c feat/me-pass-mcp origin/main`. Preserve unrelated local changes.
+## Agent handoff
+
+**Resume at [section 4 of the handoff](ME-PASS-CONTRACT.md#4-conditions-for-staging).** Sections 1–3 are complete in the working tree. ME Pass issued a code in a live CLI check. A real user has yet to complete the phone and callback flow.
+
+1. Check `git status --short --branch` on `feat/me-pass-mcp`. Work continues on top of `0d22918`. Preserve uncommitted changes, including the new [issuance CLI](../scripts/test-me-pass-auth.mjs) and [offline tests](../tests/me-pass-auth.test.mjs). A fresh checkout of that commit alone lacks these files.
+2. Review the documented provider error codes, expiry handling and the difference between the CLI and web scopes. Keep the signed check offline by default. Do not issue another live code just to reproduce the previous run.
+3. Confirm the partner phone handoff and the test environment. Verify callback authenticity and token binding before enabling real login. Keep the wallet-only flow available while waiting. Do not invent QR content, deploy, contact support or edit the console as part of this local review.
 
 ## 1. Release decision
 
 **Keep Guardian's existing install and browser pairing experience.** Add an optional **Check account with ME Pass** action to the browser wallet step shared by `/connect/mcp` and `/owner`. It helps the owner choose the right wallet and catch a mismatch before approving a device. Limit the link to the current browser attempt. Owners can skip it, use their usual EVM wallet and return to their coding harness.
 
-**ME Guardian is registered for Authorized Login.** The public application lookup succeeded. Keep `GUARDIAN_ME_PASS_ENABLED=false` until the signed request, desktop handoff and callback have been verified together. Wallet-only login remains available.
+**ME Guardian is registered for Authorized Login.** Keep `GUARDIAN_ME_PASS_ENABLED=false` in production until the signed request, desktop handoff and callback have been verified together. Wallet-only login remains available.
 
 ### Provider verification on 21 December 2026
 
 | Check | Result |
 | --- | --- |
 | [Live application lookup](https://mepassportal-open.mec.me/api/portal/customer/openWeb/app/auth/getAppAuthorizeInfo?appCode=AU202612211488&language=en_US) | HTTP 200 and business code `"200"` returned `ME Guardian`, `appCode=AU202612211488` and `type=AUTHORIZATION`. This read-only check required no secret. |
-| API gateway | `https://mepassportal-open.mec.me/api/portal` worked for the lookup. Guardian's adapter appends `/customer/openWeb/app/auth` once. Signed code creation and token exchange remain untested on this gateway. |
-| Testing access | The lookup confirms registration. A successful signed `createMiniappAuthCode` response is still needed to verify code issuance for this application and environment. |
+| API gateway | `https://mepassportal-open.mec.me/api/portal` supports the application lookup and signed issuance for this registration. The adapter appends `/customer/openWeb/app/auth` once. A tokenless `GET /userAuthInfo` returned HTTP 400 for missing `code`. A real token exchange remains untested. |
+| Signed issuance | The implementing agent reported `mode=live`, `status=issued`, `lifetime_seconds=120` and exit 0 with scope `user_info`. The single-use code was discarded. Use the returned expiry for each attempt. Neither the observed 120 seconds nor the 300-second documentation example is a fixed lifetime. |
 | Test environment | The [operating guide](https://mepassportal-open.mec.me/en-US/docs/article_1) links to the [UAT portal](https://me-open-portal.meuat.xyz/zh-TW). It timed out during the check. The testnet authorization API host remains unconfirmed. ME Hub chain 400 identifies the blockchain only. |
 | Desktop handoff | The [Authorization API](https://mepassportal-open.mec.me/en-US/docs/article_5) describes an authorization code and refers to QR use. The partner QR payload or launch URL remains undocumented. The developer login QR is specific to the portal. |
 | Guardian callback | The local GET handler exists. An empty GET to the deployed URL below returned HTTP 404 with HTML. Deployment, console registration and callback delivery remain unverified. |
@@ -41,46 +47,39 @@ ME Pass support confirmed testnet access. The [Mini Program JSBridge guide, sect
 
 ## 2. What already works
 
-Baseline reviewed against the code at `11098b9` and package `guardian-agent-mcp` 3.1.0. Reuse these pieces.
+The workspace at `0d22918` contains `guardian-agent-mcp` 3.1.1. Reuse the existing install, pairing, consent and payment flows. Verify the registry version separately before testing a published package.
 
-1. **Install.** The local stdio package supports Codex, Cursor, Kiro and Claude Code. For example, run `npx -y guardian-agent-mcp@3.1.0 install --harness codex --scope personal` on a test profile. The package keeps a signer per Guardian origin in the local secret store. Surface the existing warning when storage is memory-only. Preserve legacy environment configuration.
+1. **Install.** The local stdio package supports Codex, Cursor, Kiro and Claude Code. For local CLI testing, run `node packages/guardian-agent-mcp/src/cli.mjs --help` and use an isolated test profile. The package keeps a signer per Guardian origin in the local secret store. Surface the existing warning when storage is memory-only. Preserve legacy environment configuration.
 2. **Start.** The harness calls `guardian_login`. The default scope is `status`. Request `proposals` to prepare proposals and `payments` to request payments, only when needed. `POST /api/mcp/pair/start` returns a human code, a verification URL and a private device code. Only the human code and verification URL belong in the user-facing flow alongside the public signer. The client polls `POST /api/mcp/pair/exchange` using the server interval.
 3. **Verify.** `web/app/connect/mcp/page.jsx` passes `/connect/mcp?code=XXXX-XXXX` to `connect-flow.jsx`. `WalletChallenge` verifies the wallet, then renders `ConsentFlow` through `afterVault`. The signed-in owner looks up the request at `GET /api/owner/mcp/attempt`. Preserve the existing vault picker, ME ID check and enrollment with `initialSigner={attempt.signer}` for new devices.
 4. **Decide.** Compare the human code and agent signer with the harness. Select an eligible factory vault with the exact signer as its sole active mandate. The owner can deny or explicitly approve a subset of requested scopes. Keep `status` required, additional scopes unchecked and duration capped by the mandate and 30 days. Submit through `POST /api/owner/mcp/decision`.
 5. **Return to the harness.** The MCP signs the exchange challenge locally and receives the scoped `gak_` credential. Check `guardian_status` and its live status. Use `vault_summary`, `supplier_status`, `prepare_proposal`, `request_payment`, `list_pending_payments`, `confirm_pending_payment`, `payment_status` and `verify_receipt` as authorized. Never retry a payment automatically after login.
 6. **Disconnect.** `guardian_logout` clears local access and attempts remote revocation while keeping the signer. The owner can revoke credentials in Connected Agents on `/owner`. On-chain mandate revocation remains a separate action.
 
-### Working tree checks on 21 December 2026
+### Working tree verification on 21 December 2026
+
+The offline CLI and combined focused suite were rerun during handoff review. All 121 tests passed with no skips. The live issuance result and full check below come from the implementation report.
 
 | Test files | Observed result |
 | --- | --- |
-| `tests/me-pass.test.mjs` and `tests/me-pass-ui.test.mjs` | 40 passed with simulated provider responses. Real phone authorization remains untested. |
-| `tests/agent-mcp.test.mjs` | 20 passed, 15 failed across upgrades, login recovery and credential reconciliation. The initial run stalled after failures. The isolated rerun used `--test-force-exit` to collect counts. Verify normal exit after fixes. |
-| `tests/integration/mcp-login.test.mjs` | The upgrade and subsequent mandate revocation scenarios failed. They share setup, so rerun both after fixing the upgrade before diagnosing revocation independently. |
+| `tests/me-pass*.test.mjs` | 74 passed across the issuance CLI, server and UI tests with simulated provider responses. |
+| `tests/agent-mcp.test.mjs` and `tests/integration/mcp-login.test.mjs` | 47 passed, including scope upgrade, restart and mandate revocation. |
+| `npm run check` | Implementing agent reported exit 0 with 557 of 557 unit tests passing. The focused suites overlap this count. |
 
-**Release remains blocked** until the MCP regressions pass and the live authorization checks in section 5 succeed.
+The [callback acceptance matrix](ME-PASS-CONTRACT.md#2-correct-the-callback-parser) now has test coverage for documented strings and conflicting inputs. Real callback delivery, returned address format, token exchange and a completed phone login still require staging evidence.
 
 ### Earlier baseline at `11098b9`
 
 - 180 focused tests and 12 integration tests passed. The local D1 and Anvil scenarios exercised pairing, reads, proposal payment, retry protection, receipt verification, changed payout refusal, holds, restart, logout and mandate revocation. The integration harness supplies an owner session, in-memory secret storage and simulated model responses.
 - The npm registry returned 3.1.0. The deployed `/connect/mcp` returned 200, an empty start request returned 400 `invalid_request` and the connection endpoint without a credential returned 401. These checks stop before wallet approval. A live harness pairing and real ME Pass device test remain outstanding.
 
-## 3. Verify the MCP permission upgrade before release
+## 3. Preserve the MCP permission upgrade fix
 
-**Reproduced on the 3.1.0 baseline independently of ME Pass.** The original happy path requested all three scopes at once. The two-step regression now exists in `tests/integration/mcp-login.test.mjs` and exercises the following sequence.
+**Fixed locally in 3.1.1.** Keep the regression in `tests/integration/mcp-login.test.mjs`. Reopen the MCP code only if the following acceptance checks fail.
 
 1. Pair a clean profile with `status` only. Approve it and verify live status is active.
 2. Call `guardian_login` with `["status", "payments"]` on that profile. Approve both for the same signer.
-3. The exchange completes on the server, but the client reports `cancelled`. The profile still says `connected` with `status` and its credential is missing. After restarting, `guardian_status` reports `signed_out` while default `guardian_login` reports “Already connected.”
-
-**Cause.** In `packages/guardian-agent-mcp/src/connection.mjs`, `login()` retains the unexpired connected profile without recording the new pending attempt. `complete()` writes the credential before checking for a matching pending attempt, then deletes it when that check fails. The early return in `login()` also overrides a signed-out result from `resolve()`.
-
-- [x] Add the two-step regression to the integration suite and focused cases in `tests/agent-mcp.test.mjs` for approval, reduced scope, denial, cancellation, expiry, storage failure, competing processes and logout during exchange.
-- [ ] Track pending upgrades separately from active access. Check attempt ownership under the profile lock, stage new credentials by ID and switch the active reference only on success. Clean up only the losing attempt's secrets. Invalidate cached clients. Preserve valid prior access on denial and reconcile credentials that were issued but never saved.
-- [ ] Report “Already connected” only for a usable connection. Test a missing credential after restart, signer mismatch and revoked access. Distinguish unreachable service from revocation. Require a fresh decision for new permissions.
-- [ ] Verify a successful upgrade survives restart with the same signer and exactly the granted scopes. Confirm no payment is submitted during recovery. Publish and retest the corrected package before advertising in-session upgrades.
-
-**Temporary recovery tested locally.** Run `guardian_logout`, then start a fresh `guardian_login` with the required scopes and approve again. Verify the signer and live status. Check Connected Agents and revoke stale entries. When the secret was already lost, logout reported `not_needed` for remote revocation, so local logout alone cannot prove old credentials were revoked.
+3. Confirm the upgrade survives restart with exactly the granted scopes. Denial preserves valid prior access. Missing or revoked credentials must never produce a false “Already connected” result. An upgrade or recovery must never submit a payment automatically.
 
 ## 4. Complete the optional account check
 
@@ -112,7 +111,8 @@ The local adapter is in [provider.mjs](../web/server/me-pass/provider.mjs). [att
 - [x] Add [0032_me_pass_attempts.sql](../web/migrations/0032_me_pass_attempts.sql) and cleanup in `web/server/retention.mjs`. Keep browser and provider code digests in a separate table. Deployment of this migration remains a staging task.
 - [ ] Keep **three codes separate**. The MCP human `code` stays on `/connect/mcp`. The provider's callback `code` belongs solely to the ME Pass attempt. The private MCP device code stays with the local client and pairing API. Never pass MCP details to ME Pass or forward the provider callback URL to a browser. Preserve the original Guardian tab and poll there. Allow only `/owner` or `/connect/mcp` as resume destinations.
 - [ ] Use the documented server request signing and response handling. Redact query strings from inbound callbacks and outbound user information requests at the edge, Worker and error reporter. Use private, non-cacheable responses. Never persist raw tokens, raw ME IDs, names, phone numbers or email. Never send provider data to the model, CLI or MCP profile.
-- [ ] Confirm callback success, `used`, `result` and `cancelResult` semantics with the provider. The example mixes success and cancellation. Reject ambiguous combinations. Handle duplicate deliveries idempotently, allow bounded retries on transient failures and reject late callbacks for closed attempts.
+- [x] Parse documented callback strings, reject ambiguous outcomes and allow at most one `userAuthInfo` call per attempt. Exchange errors end the attempt. Require a new attempt after an uncertain result.
+- [ ] Confirm callback authenticity, token binding, observed success and cancellation combinations, and whether the provider permits token reuse. Keep the current single-exchange policy while these details remain open.
 
 **Exit check** — Two browsers cannot read each other's results. An ME Pass callback alone creates no `owner_sessions` row, pairing decision, agent credential or transaction.
 
@@ -133,7 +133,7 @@ The local adapter is in [provider.mjs](../web/server/me-pass/provider.mjs). [att
 ### Verify real authorization in order
 
 1. **Prepare staging.** Confirm the authorized environment for this app, apply migration `0032_me_pass_attempts.sql`, deploy the callback route and verify query redaction. Check the response body with the feature off. A Guardian JSON `me_pass_unavailable` response distinguishes the disabled handler from an HTML 404. Register the matching callback from section 1.
-2. **Test issuance server-side.** Use the provider adapter in an isolated staging check with the confirmed gateway and Worker secret. Send a signed `POST /customer/openWeb/app/auth/createMiniappAuthCode`. Require business code `"200"`, a single-use `authCode` and positive `authCodeExpireSeconds`. Record the result and lifetime only. `CUSTOMER30001` indicates an unknown application, `CUSTOMER30002` a signature failure and `CUSTOMER30003` unavailable authorization. Do not expose an unsigned or test-only launch route.
+2. **Match the registration to staging.** The [isolated check](ME-PASS-CONTRACT.md#1-build-the-issuance-check) already succeeded on the fixed gateway. If staging differs, confirm its host and credentials before adding an explicit allowlisted target. Never send the current secret to a guessed host. Keep the CLI separate from the web flow.
 3. **Confirm the phone handoff.** Obtain the partner QR payload or launch URL from an official example or [ME Pass technical support](https://mepassportal-open.mec.me/en-US/tech-support/contact-us). Implement it in `launchFor` and add the confirmed environment to the allowlist. Ensure the UI stays hidden if either is missing. Then enable only staging and start a fresh attempt.
 4. **Complete one real login.** Verify the callback code matches that attempt. Use the callback's `accessToken` as the `code` argument of `GET /customer/openWeb/app/auth/userAuthInfo`. Verify app code, minimum scope, address format and binding to the issued code. Test cancellation, duplicate delivery and expiry. Record sanitized outcomes. Keep production disabled if the binding or success signal is ambiguous.
 5. **Verify the return to MCP.** Confirm that only the initiating browser receives the hint. Complete the wallet signature, explicit owner consent and local signer challenge. Check live status from the same harness. Repeat with ME Pass skipped.
@@ -151,10 +151,10 @@ Run the following matrix with the optional feature off and on where applicable.
 | Independent revocation | Disconnect ME Pass, log out of MCP, revoke through Connected Agents and revoke the mandate in separate runs. Check each has only the intended effect. |
 | Rollback | Disable ME Pass, expire pending attempts and ignore late callbacks. Preserve wallet pairing, valid agent connections and receipt verification. A disabled MCP pairing flag must still block new pairings. |
 
-Run from the repository root. The focused tests below cover the review baseline. Build the contracts and web app before running integration tests.
+Run from the repository root. Build the contracts and web app before running integration tests.
 
 ```powershell
-node --test tests/me-pass.test.mjs tests/me-pass-ui.test.mjs
+node --test tests/me-pass*.test.mjs
 node --test tests/agent-mcp*.test.mjs tests/mcp-*.test.mjs tests/agent-credentials.test.mjs tests/agent-read-routes.test.mjs tests/connected-agents.test.mjs tests/retention.test.mjs tests/wallet-providers.test.mjs tests/me-address.test.mjs tests/cloudflare-identity-http.test.mjs
 npm run check
 forge build --root contracts
