@@ -3,6 +3,20 @@ import { checkChain, loadConfig } from "@/scripts/lib/config.mjs"
 
 export const runtime = "nodejs"
 
+// Public network details a wallet needs to add the chain. Only a plain HTTPS
+// RPC URL without credentials or a query string is shared.
+function walletNetwork(config) {
+  const rpc = new URL(config.rpcUrl)
+  if (rpc.protocol !== "https:" || rpc.username || rpc.password || rpc.search) {
+    return undefined
+  }
+  return {
+    chainName: "ME Hub testnet",
+    rpcUrl: rpc.href,
+    nativeCurrency: { name: "MEC", symbol: "MEC", decimals: 18 },
+  }
+}
+
 export async function GET() {
   try {
     const config = loadConfig()
@@ -45,6 +59,7 @@ export async function GET() {
         chainId: config.chainId,
         confirmations: config.confirmations,
         checkpoint: { number: result.number, hash: result.hash },
+        walletNetwork: walletNetwork(config),
       },
       { headers: { "Cache-Control": "no-store" } }
     )

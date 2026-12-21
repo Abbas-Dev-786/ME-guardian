@@ -33,6 +33,8 @@ export function WalletChallenge({ children }) {
       ? vaultChoice.vault
       : ""
   const version = useRef(0)
+  // The wallet fires chainChanged when this page asks it to switch network.
+  const connecting = useRef(false)
 
   useEffect(() => {
     return subscribeWalletProviders(window, (candidate) => {
@@ -54,6 +56,7 @@ export function WalletChallenge({ children }) {
   useEffect(() => {
     if (!wallet?.on) return
     const reset = () => {
+      if (connecting.current) return
       version.current += 1
       setVerifiedAddress("")
       setAssociation(null)
@@ -73,6 +76,7 @@ export function WalletChallenge({ children }) {
       return
     }
     setBusy(true)
+    connecting.current = true
     setMessage("")
     setAssociation(null)
     try {
@@ -128,6 +132,7 @@ export function WalletChallenge({ children }) {
         error instanceof Error ? error.message : "Wallet connection failed."
       )
     } finally {
+      connecting.current = false
       setBusy(false)
     }
   }

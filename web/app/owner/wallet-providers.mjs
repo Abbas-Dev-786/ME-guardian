@@ -31,11 +31,73 @@ export function subscribeWalletProviders(browser, onProvider) {
     browser.removeEventListener("eip6963:announceProvider", announced)
 }
 
-export async function verifyWalletNetwork(provider, chainId, checkpoint) {
-  const currentChain = await provider.request({ method: "eth_chainId" })
+async function loadWalletNetwork() {
+  const response = await fetch("/api/owner/challenges", { cache: "no-store" })
+  if (!response.ok) return undefined
+  return (await response.json()).walletNetwork
+}
+
+// Asks the wallet to move to the ME testnet. If the wallet does not know the
+// chain yet, offers to add it with the public network details from the server.
+// The block checkpoint check that follows still proves the wallet reached the
+// intended network.
+async function switchToChain(provider, chainId, getNetwork) {
+  const hexId = `0x${BigInt(chainId).toString(16)}`
+  try {
+    await provider.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: hexId }],
+    })
+    return
+  } catch (error) {
+    const unknownChain =
+      error?.code === 4902 || error?.data?.originalError?.code === 4902
+    if (!unknownChain) {
+      if (error?.code === 4001) {
+        throw new Error("Network switch was cancelled in the wallet.")
+      }
+      // Some wallets report an unknown chain with a generic code. Try adding it.
+      if (error?.code !== -32603) return
+    }
+  }
+  const network = await getNetwork()
+  if (!network?.rpcUrl) return
+  await provider.request({
+    method: "wallet_addEthereumChain",
+    params: [
+      {
+        chainId: hexId,
+        chainName: network.chainName,
+        rpcUrls: [network.rpcUrl],
+        nativeCurrency: network.nativeCurrency,
+      },
+    ],
+  })
+}
+
+export async function verifyWalletNetwork(
+  provider,
+  chainId,
+  checkpoint,
+  getNetwork = loadWalletNetwork
+) {
+  let currentChain = await provider.request({ method: "eth_chainId" })
+  if (BigInt(currentChain) !== BigInt(chainId)) {
+    try {
+      await switchToChain(provider, chainId, getNetwork)
+    } catch (error) {
+      if (error?.code === 4001) {
+        throw new Error(
+          "Adding the ME testnet network was cancelled in the wallet."
+        )
+      }
+      if (error instanceof Error && /cancelled/.test(error.message)) throw error
+    }
+    currentChain = await provider.request({ method: "eth_chainId" })
+  }
   if (BigInt(currentChain) !== BigInt(chainId)) {
     throw new Error(
-      `Your wallet is on chain ${BigInt(currentChain)}. Select the ME testnet network using the DevRel RPC, then connect again.`
+      `Your wallet is on chain ${BigInt(currentChain)}. Approve the switch to the ME testnet (chain ${BigInt(chainId)}) in your wallet, or add the network manually, then connect again.`
     )
   }
   const block = await provider.request({
