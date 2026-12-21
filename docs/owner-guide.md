@@ -36,6 +36,8 @@ The signed proof is bound to your vault and expires at its deadline. An approval
 
 The list shows every mandate on your vault with its state, recent requests and outcomes, and a **Revoke** button. Guardian pays only when exactly one mandate is active. If more than one is active, it stops preparing payments until you revoke the extras. An active mandate can still pay through a direct contract call until it is revoked.
 
+**Connect a coding agent (MCP).** The tab has a step-by-step guide with copyable commands: add Guardian to Codex, Cursor, Kiro or Claude Code (`npx -y guardian-agent-mcp@3.1.1 install`), sign in from the agent (`login`), approve the device on `/connect/mcp`, and disconnect (`logout`) or revoke it from the connected agents list. You paste no keys or tokens; the agent keeps its own key.
+
 **Enroll an agent** (needs a successful ME ID check):
 
 1. Choose **Mandate lasts**: 1, 7, 14 or 30 days.
