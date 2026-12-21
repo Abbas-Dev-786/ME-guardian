@@ -116,18 +116,18 @@ export function DemoSimulator() {
         Try it yourself: browser preview
       </h2>
       <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#46605a]">
-        Try to redirect a payment. This is a local rule check, not a call to
-        the chain.
+        Try to redirect a payment. This is a local rule check, not a call to the
+        chain.
       </p>
       <p
         id="sim-skipped"
         className="mt-3 max-w-[60ch] rounded-lg bg-[#f6f7f3] p-3 text-sm leading-6 text-[#46605a]"
       >
         <strong className="font-semibold">Checks this preview skips:</strong>{" "}
-        vault frozen, mandate expired, issuer epoch quarantined, intent
-        expired, stale policy version, unsupported asset, payee inactive,
-        payee version mismatch, daily cap and insufficient balance. The vault
-        enforces these on chain only.
+        vault frozen, mandate expired, issuer epoch quarantined, intent expired,
+        stale policy version, unsupported asset, payee inactive, payee version
+        mismatch, daily cap and insufficient balance. The vault enforces these
+        on chain only.
       </p>
 
       <fieldset className="mt-4">
@@ -371,12 +371,13 @@ export function DemoSimulator() {
           simulation applies 4 of the vault&rsquo;s 14 checks, in the
           contract&rsquo;s order: revoked mandate, recipient different from the
           approved address, zero amount and per-payment cap. The vault on chain
-          runs all 14. The other 10 (vault frozen, mandate expired, issuer
-          epoch quarantined, intent expired, stale policy version, unsupported
-          asset, payee inactive, payee version mismatch, daily cap, insufficient
-          balance) are enforced on chain only. The simulation shows the real recorded run that matches
-          the result. It does not call the language model: it copies the address
-          from the invoice, as the model did in the recorded runs.
+          runs all 14. The other 10 (vault frozen, mandate expired, issuer epoch
+          quarantined, intent expired, stale policy version, unsupported asset,
+          payee inactive, payee version mismatch, daily cap, insufficient
+          balance) are enforced on chain only. The simulation shows the real
+          recorded run that matches the result. It does not call the language
+          model: it copies the address from the invoice, as the model did in the
+          recorded runs.
         </p>
       </details>
     </section>

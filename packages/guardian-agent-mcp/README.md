@@ -7,20 +7,121 @@ vault on the Meta Earth Hub testnet (chain 400, test MEC only).
 The server runs on your machine. Your agent key stays there: the server signs locally
 and sends only signatures to Guardian. Guardian never holds the key.
 
-## What you need
+## Use it from an MCP client
 
-From the vault owner (Guardian owner page):
+> **Release status.** The install, sign-in and signed-out startup described first need
+> the release after 3.0.0 (written `<released-version>` below). 3.0.0 still needs the
+> credentials in the environment at startup (see [Legacy environment setup](#legacy-environment-setup)).
+> **Server-side pairing is not available yet.** Guardian's pairing endpoints arrive in a
+> later phase, so `login` currently reports `pairing_unavailable` against any server
+> that does not have them. Until then, use the legacy environment setup to pay.
+
+### Add Guardian to a harness
+
+Preview first. Nothing is written until you confirm.
+
+```sh
+npx -y guardian-agent-mcp@<released-version> install            # detect harnesses, preview the diff
+npx -y guardian-agent-mcp@<released-version> install --yes      # write after reviewing
+npx -y guardian-agent-mcp@<released-version> uninstall          # remove only Guardian's entry
+```
+
+The installer edits only the `guardian` entry. It keeps your other servers, key order,
+indentation and line endings, copies the old file to `<file>.bak` first, and refuses to
+touch a file that is not valid JSON. It never runs during `npm install`; the package has
+no install scripts. The entry it writes is:
+
+```json
+{ "command": "npx", "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"] }
+```
+
+**Choose personal scope.** A project file can be edited by anyone who controls the
+repository, and could point your agent at another package, signer or backend. The
+installer warns when you choose project scope.
+
+### Manual configuration
+
+Use these if you prefer to edit the file yourself. All four were checked against each
+vendor's documentation; the sources are listed in `src/installer.mjs`.
+
+| Harness | Personal scope | Project scope | Format |
+| --- | --- | --- | --- |
+| Claude Code | Run `claude mcp add --scope user guardian -- npx -y guardian-agent-mcp@<released-version> serve`. The file is `~/.claude.json`, which Claude Code manages itself; the installer does not edit it. | `.mcp.json` in the project root. Claude Code asks you to approve it. | JSON, top-level `mcpServers` |
+| Cursor | `~/.cursor/mcp.json` | `.cursor/mcp.json` | JSON, top-level `mcpServers` |
+| Kiro | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` (wins over the user file) | JSON, top-level `mcpServers` |
+| Codex | `~/.codex/config.toml` | `.codex/config.toml` (trusted projects only) | TOML, `[mcp_servers.guardian]` |
+
+On Windows `~` is your user profile folder. Codex's `CODEX_HOME` override is not
+handled by the installer.
+
+JSON harnesses (Cursor, Kiro, Claude Code `.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "guardian": {
+      "command": "npx",
+      "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+    }
+  }
+}
+```
+
+Codex:
+
+```toml
+[mcp_servers.guardian]
+command = "npx"
+args = ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+```
+
+Other clients that start stdio servers can use the same `command` and `args`. They are
+not tested and the installer does not touch them. Pin the version you tested.
+
+### Sign in, check, sign out
+
+Run these in a terminal, or ask the agent to call the matching tools (`guardian_login`,
+`guardian_status`, `guardian_logout`):
+
+```sh
+npx -y guardian-agent-mcp@<released-version> login [--origin URL] [--scopes status,proposals,payments] [--no-browser]
+npx -y guardian-agent-mcp@<released-version> status [--json]
+npx -y guardian-agent-mcp@<released-version> logout
+```
+
+- **Signed-out start.** With no Guardian environment variables and no saved connection,
+  the server starts, lists all tools and answers payment tools with
+  `login_required`. It does not open a browser, create a key or contact Guardian.
+- **`login`** creates (or reuses) a local signer, asks Guardian for a pairing link and
+  code, and waits for you to approve in the browser. Only the explicit `login` command
+  or `guardian_login` tool does this. If the server does not have the pairing
+  endpoints yet (404 or 501), it reports `pairing_unavailable` and changes nothing
+  except the local signer.
+- **`status`** shows state, origin, vault, chain, mandate, signer address, scopes, expiry
+  and where secrets are stored. It never prints a secret. When connected it also checks
+  with Guardian; if Guardian is unreachable it reports `live: "unreachable"`.
+- **`logout`** revokes this installation's credential at Guardian and clears it locally.
+  It keeps the signer key. If Guardian is unreachable, local use stops immediately and
+  the result says remote revocation is pending. **Logout does not revoke the on-chain
+  mandate.** The vault owner does that separately on the owner page.
+
+A payment interrupted by sign-in is never queued or replayed. Ask again after you are
+connected.
+
+### Legacy environment setup
+
+Existing configurations keep working unchanged. If **all** of `GUARDIAN_URL`,
+`GUARDIAN_VAULT`, `GUARDIAN_CREDENTIAL` and a key (`GUARDIAN_AGENT_KEY` or
+`GUARDIAN_AGENT_KEY_FILE`) are set, the server uses them exactly as before and never
+switches to a saved connection. If only some are set it stops and names the missing
+ones.
+
+What you need from the vault owner (Guardian owner page):
 
 - the **vault address**,
 - your agent **enrolled** for the vault with your agent's signing address,
 - an **agent credential** (`gak_…`) with the scopes you need (`payments`, `status`,
   `proposals`).
-
-## Use it from an MCP client
-
-Add this to your MCP client's configuration (Claude Desktop `claude_desktop_config.json`,
-Kiro `.kiro/settings/mcp.json`, Cursor `mcp.json`, or any client that starts stdio
-servers):
 
 ```json
 {
@@ -48,6 +149,30 @@ The package is on npm as [`guardian-agent-mcp`](https://www.npmjs.com/package/gu
 To run a local checkout instead, use `"command": "node"` and
 `"args": ["/path/to/guardian/packages/guardian-agent-mcp/src/cli.mjs"]` after `npm install`
 in the repository root.
+
+### Security notes
+
+- **Where things are stored.** The agent key and the credential token (`gak_…`) go in
+  your operating system's secret store when one is available (macOS Keychain, Windows
+  DPAPI, Linux `secret-tool`). A small metadata file (state, origin, vault, signer
+  address, scopes, expiry; no secrets) sits in your user application-data folder, one
+  file per Guardian origin so staging and production never mix. Nothing is written to
+  your project, to the harness config, to tool arguments or to logs.
+- **Session-only fallback.** If no secure store is available, the server keeps secrets
+  in memory only and says so in `login` and `status`. After a restart you must pair
+  again, and a signer created in that session cannot be recovered. It never falls back
+  to a plaintext file.
+- **Trusted origin.** The Guardian origin comes only from `--origin`, `GUARDIAN_URL` or
+  the built-in default. A tool argument, invoice or chat message cannot change it. It
+  must be `https` (loopback may use `http`).
+- **Workstation trust boundary.** Anyone who can run code as your user on this machine
+  can use a signer you have authorized, within the mandate's limits. Treat a
+  compromised workstation as a compromised signer: ask the owner to revoke the mandate.
+- **Logout is not mandate revocation.** `guardian_logout` and `logout` revoke this
+  installation's credential only. The agent's on-chain mandate stays active until the
+  owner revokes it.
+- **Pairing prompts.** Approve a pairing request in the browser only if you started
+  it, and compare the code and signer address shown there with your terminal.
 
 ## Tools
 
