@@ -31,6 +31,7 @@ test("a held receipt never says the payment executed", async () => {
     outputModule.exports,
     requireFromWeb,
   );
+  const settlementHash = `0x${"bc".repeat(32)}`;
   const html = outputModule.exports.render({
     status: "held",
     decision: "PaymentHeld",
@@ -43,7 +44,10 @@ test("a held receipt never says the payment executed", async () => {
       proposedRecipient: `0x${"33".repeat(20)}`,
     },
     movement: { verified: true, source: "confirmed-held-no-transfer" },
+    settlement: { transactionHash: settlementHash },
   });
   assert.match(html, /held this request for owner review/i);
+  assert.match(html, /Later payment settlement/);
+  assert.match(html, new RegExp(`/verify/decisions/${settlementHash}`));
   assert.doesNotMatch(html, /emitted a confirmed PaymentExecuted event/);
 });

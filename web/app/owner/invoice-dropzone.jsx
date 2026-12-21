@@ -134,7 +134,14 @@ export function InvoiceDropzone({
       )}
 
       <p className="text-xs text-[#46605a]">
-        The file is read in your browser. Only its text is sent to the AI model.
+        The invoice file stays in your browser. Extracted text is sent to
+        Guardian and its configured AI provider. The editable draft stays in
+        this tab for up to 24 hours and is removed when the tab closes.
+      </p>
+      <p className="text-xs text-[#46605a]">
+        The model request accepts up to 3,500 encoded bytes, usually fewer than
+        3,500 characters. Long invoices may need to be shortened to the invoice
+        pages.
       </p>
       {status && (
         <p role="status" className="text-sm text-[#2f5d41]">

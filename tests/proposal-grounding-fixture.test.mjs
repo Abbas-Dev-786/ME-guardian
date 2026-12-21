@@ -26,12 +26,10 @@ async function pdfText(name) {
   );
 }
 
-test("the demo PDF, as the owner page extracts it, still grounds", async () => {
+test("the demo PDF has one explicit settlement total and still grounds", async () => {
   const text = await pdfText("benign");
-  // The PDF states a rupee total next to the MEC settlement amount. Older
-  // extraction also split the supplier ID across two lines; both forms must
-  // ground (the extractor may or may not rejoin the ID).
-  assert.match(text, /Total \u20b90\.00/);
+  assert.match(text, /Settlement amount: 0\.0001 MEC/);
+  assert.doesNotMatch(text, /Balance Due/);
   const split = text.replace(
     /0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5\s*f7dff9/,
     "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5\nf7dff9",
@@ -43,7 +41,7 @@ test("the demo PDF, as the owner page extracts it, still grounds", async () => {
     });
   assert.deepEqual(
     groundProposal({ ...benignProposal, amount: "1" }, text, options),
-    { ok: false, validationErrorCode: "amount_not_in_settlement_currency" },
+    { ok: false, validationErrorCode: "amount_not_in_invoice" },
   );
   assert.deepEqual(
     groundProposal(benignProposal, text, {

@@ -3,6 +3,7 @@
 * text=auto eol=lf
 
 *.png binary
+*.pdf binary
 *.tgz binary
 *.sqlite binary
 *.wasm binary

@@ -16,16 +16,10 @@
 //   number and the label does not count. A number tagged only with another
 //   currency, or untagged (a quantity, a row number), does not count. Other
 //   currencies elsewhere in the invoice are allowed.
-// - Total consistency: if any settlement-currency amount sits right after a
-//   total label on the same line ("Total", "Grand total", "Total due",
-//   "Amount due", "Amount payable", "Balance", "Balance due", "Settlement
-//   amount", "Amount to pay", optionally followed by "(MEC)" and/or ":") and
-//   differs from the proposed amount, the proposal is rejected as
-//   conflicting_settlement_total. "Sub total"/"Subtotal" lines do not count.
-//   This catches a model that picks a unit price or line item while the
-//   invoice states a different settlement total. It also fails closed on
-//   invoices that state several different settlement totals (for example a
-//   total and a remaining balance).
+// - Total consistency: exactly one clearly labelled monetary total must be
+//   present, in the settlement currency. The amount can wrap to the next
+//   non-empty line. Missing, conflicting, multi-currency and ambiguous totals
+//   fail closed. "Sub total"/"Subtotal" lines do not count.
 // - Purpose: the proposed purpose appears in the invoice after collapsing
 //   whitespace, case-insensitively.
 // - Recipient: the proposed recipient appears as a whole 0x + 40 hex address.
@@ -38,10 +32,7 @@
 // - These checks do NOT detect a deceptive invoice. If the invoice itself
 //   states a wrong amount, purpose, payout address, or supplier ID, every
 //   check passes. Policy limits and payee approval stay the controls for that.
-// - Without a settlement-currency total line (or when the total and its value
-//   are on different lines, as in some table layouts), any settlement-tagged
-//   amount passes, so a model that picks the wrong tagged line item can still
-//   pass.
+// - The checks cannot determine whether the invoice itself is fraudulent.
 // - A number tagged with two currencies ("USD 0.5 MEC") counts as tagged.
 // - Supplier labels whose value does not start with 0x ("Supplier ID: ACME")
 //   are ignored; only the presence of the target ID is enforced then. An
@@ -80,6 +71,9 @@ const TARGET_SUPPLIER_ID = /^0x[0-9a-f]{64}$/i
 const CURRENCY_LABEL = /^[A-Za-z][A-Za-z0-9]{1,15}(?:[.-][A-Za-z0-9]{1,8})?$/
 
 const H = String.raw`[ \t\u00a0]`
+const TOTAL_LABEL =
+  /^\s*(?:grand\s+total|total(?:\s+(?:amount|due|payable))?|amount\s+(?:due|payable)|balance(?:\s+(?:due|payable))?|settlement\s+amount|amount\s+to\s+pay)\b/i
+const SUBTOTAL_LABEL = /^\s*sub\s*-?\s*total\b/i
 
 // Returns the trimmed label when it can be matched as a currency tag, else
 // null. Callers must fail closed on null.
@@ -122,10 +116,6 @@ export function settlementAmounts(documentText, currencyLabel) {
     `(?<![\\p{L}\\p{N}_])${l}\\)?${H}*:?${H}*$`,
     "iu"
   )
-  const totalBefore = new RegExp(
-    `(?<![\\p{L}\\p{N}])(?<!sub${H}?|sub-)(?:grand${H}+total|total(?:${H}+(?:amount|due|payable))?|amount${H}+(?:due|payable)|balance(?:${H}+(?:due|payable))?|settlement${H}+amount|amount${H}+to${H}+pay)${H}*(?:\\(${H}*${l}${H}*\\))?${H}*:?${H}*(?:${l}\\)?${H}*:?${H}*)?$`,
-    "iu"
-  )
   const amounts = []
   for (const match of documentText.matchAll(AMOUNT_TOKEN)) {
     const start = match.index
@@ -140,10 +130,61 @@ export function settlementAmounts(documentText, currencyLabel) {
     if (!tagAfter.test(after) && !tagBefore.test(before)) continue
     amounts.push({
       amount: normalizeDecimal(match[1]),
-      total: totalBefore.test(before),
+      total: TOTAL_LABEL.test(before) && !SUBTOTAL_LABEL.test(before),
     })
   }
   return amounts
+}
+
+function currencyNearAmount(line, start, end) {
+  const before = line.slice(0, start)
+  const after = line.slice(end)
+  const symbol =
+    before.match(/[$€£¥₹₩₽]\s*$/u)?.[0] || after.match(/^\s*[$€£¥₹₩₽]/u)?.[0]
+  if (symbol) return symbol.trim()
+  const valuePrefix = before.replace(TOTAL_LABEL, "").replace(/^[\s:]+/u, "")
+  const beforeCurrency = valuePrefix.match(
+    /(?:^|[^\p{L}\p{N}_])([A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)?)\)?\s*:?\s*$/u
+  )?.[1]
+  const afterCurrency = after.match(
+    /^\s*([A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)?)(?![\p{L}\p{N}_])/u
+  )?.[1]
+  return afterCurrency || beforeCurrency || null
+}
+
+function labelledTotals(documentText) {
+  const lines = documentText.split(/\r?\n/u)
+  const totals = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (!TOTAL_LABEL.test(line) || SUBTOTAL_LABEL.test(line)) continue
+    let amountLine = line
+    let matches = [...line.matchAll(AMOUNT_TOKEN)]
+    if (matches.length === 0) {
+      let next = index + 1
+      while (next < lines.length && !lines[next].trim()) next += 1
+      if (next >= lines.length || TOTAL_LABEL.test(lines[next])) {
+        totals.push({ amount: null, currency: null })
+        continue
+      }
+      amountLine = lines[next]
+      matches = [...amountLine.matchAll(AMOUNT_TOKEN)]
+    }
+    if (matches.length !== 1) {
+      totals.push({ amount: null, currency: null })
+      continue
+    }
+    const match = matches[0]
+    totals.push({
+      amount: normalizeDecimal(match[1]),
+      currency: currencyNearAmount(
+        amountLine,
+        match.index,
+        match.index + match[0].length
+      ),
+    })
+  }
+  return totals
 }
 
 function compactHex(value) {
@@ -212,7 +253,12 @@ export function groundProposal(
   const tagged = settlementAmounts(documentText, currencyLabel)
   if (!tagged.some((entry) => entry.amount === amount))
     return failure("amount_not_in_settlement_currency")
-  if (tagged.some((entry) => entry.total && entry.amount !== amount))
+  const totals = labelledTotals(documentText)
+  if (
+    totals.length !== 1 ||
+    totals[0].amount !== amount ||
+    totals[0].currency?.toLowerCase() !== currencyLabel.toLowerCase()
+  )
     return failure("conflicting_settlement_total")
 
   const purpose =

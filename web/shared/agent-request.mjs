@@ -55,5 +55,11 @@ export function invoiceReferenceProblem(value) {
 // The form references are matched in: Unicode NFKC, trimmed, runs of
 // whitespace as one space, lower case. "INV 0042" and " inv  0042" match.
 export function normalizeInvoiceReference(value) {
-  return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase()
+  // Invoice references are often copied from PDFs with separators inserted
+  // inconsistently. Compatibility-normalize, then disregard separators so
+  // INV-42, INV 42 and INV42 reserve the same invoice.
+  return value
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-US")
+    .replace(/[^\p{L}\p{N}]/gu, "")
 }

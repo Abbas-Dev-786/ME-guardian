@@ -129,12 +129,46 @@ export async function verifyPaymentReceipt(transactionHash, options = {}) {
             deployment,
             env
           )) || deployment
-        const evidence = await readPaymentReceipt(
+        let evidence = await readPaymentReceipt(
           client,
           resolved,
           transactionHash,
           config.confirmations
         )
+        if (evidence.status === "held" && env.GUARDIAN_IDENTITY_DB) {
+          try {
+            const operation = await env.GUARDIAN_IDENTITY_DB.prepare(
+              `SELECT settlement_tx_hash FROM payment_operations
+               WHERE lower(tx_hash)=lower(?) AND lower(request_hash)=lower(?) LIMIT 1`
+            )
+              .bind(transactionHash, evidence.requestHash)
+              .first()
+            if (operation?.settlement_tx_hash) {
+              const settlement = await readPaymentReceipt(
+                client,
+                resolved,
+                operation.settlement_tx_hash,
+                config.confirmations
+              )
+              if (
+                settlement.status === "confirmed-executed" &&
+                settlement.requestHash?.toLowerCase() ===
+                  evidence.requestHash.toLowerCase()
+              ) {
+                evidence = {
+                  ...evidence,
+                  settlement: {
+                    transactionHash: operation.settlement_tx_hash,
+                    movement: settlement.movement,
+                  },
+                }
+              }
+            }
+          } catch {
+            // Keep the original held record verifiable if its private operation
+            // database or later settlement receipt is unavailable.
+          }
+        }
         return backup ? { ...evidence, readSource: "backup" } : evidence
       },
     })

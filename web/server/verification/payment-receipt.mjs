@@ -296,10 +296,12 @@ export async function readPaymentReceipt(
         BigInt(decision.args.agentId) !== BigInt(intent.agentId)) ||
       (decision.name === "PaymentHeld" &&
         (BigInt(decision.args.agentId) !== BigInt(intent.agentId) ||
+          BigInt(context.args.policyVersion) !== BigInt(intent.policyVersion) ||
           BigInt(decision.args.amount) !== BigInt(intent.amount) ||
           BigInt(decision.args.deadline) !== BigInt(intent.deadline))) ||
       (decision.name === "PaymentExecuted" &&
         (BigInt(context.args.payeeVersion) !== BigInt(intent.payeeVersion) ||
+          BigInt(context.args.policyVersion) !== BigInt(intent.policyVersion) ||
           decision.args.payeeId.toLowerCase() !==
             intent.payeeId.toLowerCase() ||
           decision.args.payout.toLowerCase() !==

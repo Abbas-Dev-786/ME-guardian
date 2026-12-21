@@ -25,7 +25,7 @@ const steps = [
 const differences = [
   {
     title: "To whom, not only how much",
-    text: "A spending limit caps the amount. Guardian pays only a supplier address the supplier signed for and you approved, and a changed address is a new version.",
+    text: "The vault enforces the payout address you approved and your spending limits. Guardian's trusted identity service checks the supplier's signed proof when that payee record is created.",
   },
   {
     title: "Refusals are public records",

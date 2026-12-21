@@ -74,7 +74,7 @@ test("accepts amounts tagged with the settlement currency as exact decimals", ()
     ["Total (MEC): 1,000.50", "1000.50"],
     ["Total: 1,234,567 MEC", "1234567"],
     ["Settlement amount: 0.0001 MEC", "0.0001"],
-    ["Fee 0.25\tMEC", "0.25"],
+    ["Total 0.25\tMEC", "0.25"],
   ];
   for (const [line, amount] of cases)
     assert.deepEqual(
@@ -128,6 +128,29 @@ test("rejects a USD invoice settled in MEC", () => {
   );
 });
 
+test("requires one unambiguous settlement total and catches wrapped or foreign totals", () => {
+  for (const [text, amount] of [
+    [invoice("Line item: 0.0002 MEC\nTotal due:\n0.0001 MEC"), "0.0002"],
+    [invoice("Tax: 0.0001 MEC\nTotal due: 0.0001 USD"), "0.0001"],
+    [invoice("Service: 0.0001 MEC"), "0.0001"],
+    [invoice("Total due: 0.0001 MEC\nBalance due: 0.0001 MEC"), "0.0001"],
+  ])
+    assert.deepEqual(
+      groundProposal(proposal({ amount }), text, options),
+      fails("conflicting_settlement_total"),
+      text,
+    );
+
+  assert.deepEqual(
+    groundProposal(
+      proposal({ amount: "0.0001" }),
+      invoice("Line item: 0.0002 MEC\nTotal due:\n0.0001 MEC"),
+      options,
+    ),
+    { ok: true },
+  );
+});
+
 test("rejects a tagged amount that differs from the stated settlement total", () => {
   const unitPrice = invoice("4 x 0.125 MEC\nAmount due: 0.5 MEC");
   assert.deepEqual(
@@ -161,7 +184,7 @@ test("rejects a tagged amount that differs from the stated settlement total", ()
 test("allows other currencies elsewhere when the settlement amount is explicit", () => {
   const text = invoice(
     "Settlement amount: 0.0001 MEC",
-    "Sub Total 0.00\nTotal \u20b90.00\nBalance Due \u20b90.00",
+    "Sub Total 0.00\nTax: 0.00 USD",
   );
   assert.deepEqual(
     groundProposal(proposal({ amount: "0.0001" }), text, options),

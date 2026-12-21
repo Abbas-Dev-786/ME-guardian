@@ -1,7 +1,7 @@
 "use client"
 
 import { ownerFetch } from "./selected-vault.mjs"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toPayeeId } from "./payee-id.mjs"
 import {
   decodeEventLog,
@@ -124,6 +124,7 @@ export function VaultControls({
   const [dailyInput, setDailyInput] = useState("")
   const [reviewThresholdInput, setReviewThresholdInput] = useState("")
   const [heldHash, setHeldHash] = useState("")
+  const heldDetailsRef = useRef(null)
   const [recoveryRecipient, setRecoveryRecipient] = useState("")
   const [recoveryAmount, setRecoveryAmount] = useState("")
   const [payeeId, setPayeeId] = useState("")
@@ -132,27 +133,73 @@ export function VaultControls({
   const [pending, setPending] = useState(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  const loadState = useCallback(async () => {
-    const params = new URLSearchParams()
-    if (/^0x[0-9a-f]{64}$/i.test(resolvedPayeeId))
-      params.set("payeeId", resolvedPayeeId)
-    if (/^0x[0-9a-f]{64}$/i.test(heldHash.trim()))
-      params.set("heldHash", heldHash.trim())
-    const endpoint = new URL(stateEndpoint, window.location.origin)
-    for (const [key, value] of params) endpoint.searchParams.set(key, value)
-    const response = await ownerFetch(endpoint, {
-      cache: "no-store",
-    })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error || "Vault state unavailable")
-    setState(result)
-    setPayee(result.payee || null)
-    setPerTxInput(shortAmount(result.perTxCap, result.assetDecimals))
-    setDailyInput(shortAmount(result.dailyCap, result.assetDecimals))
-    setReviewThresholdInput(
-      shortAmount(result.reviewThreshold || "0", result.assetDecimals)
-    )
-  }, [heldHash, resolvedPayeeId, stateEndpoint])
+  const loadState = useCallback(
+    async (requestHash = heldHash) => {
+      const params = new URLSearchParams()
+      if (/^0x[0-9a-f]{64}$/i.test(resolvedPayeeId))
+        params.set("payeeId", resolvedPayeeId)
+      if (/^0x[0-9a-f]{64}$/i.test(requestHash.trim()))
+        params.set("heldHash", requestHash.trim())
+      const endpoint = new URL(stateEndpoint, window.location.origin)
+      for (const [key, value] of params) endpoint.searchParams.set(key, value)
+      const response = await ownerFetch(endpoint, {
+        cache: "no-store",
+      })
+      const result = await response.json()
+      if (!response.ok)
+        throw new Error(result.error || "Vault state unavailable")
+      setState(result)
+      setPayee(result.payee || null)
+      setPerTxInput(shortAmount(result.perTxCap, result.assetDecimals))
+      setDailyInput(shortAmount(result.dailyCap, result.assetDecimals))
+      setReviewThresholdInput(
+        shortAmount(result.reviewThreshold || "0", result.assetDecimals)
+      )
+    },
+    [heldHash, resolvedPayeeId, stateEndpoint]
+  )
+
+  const reviewHeldOperation = useCallback(
+    async (payment) => {
+      setBusy(true)
+      setError("")
+      setMessage("")
+      try {
+        const response = await ownerFetch(
+          `/api/owner/payment-operations?operationId=${encodeURIComponent(payment.operationId)}`,
+          { cache: "no-store" }
+        )
+        const result = await response.json()
+        if (!response.ok)
+          throw new Error(result.error || "Payment status unavailable")
+        if (!result.requestHash) {
+          await loadState()
+          setMessage(
+            "This payment has no confirmed hold request yet. Its status has been refreshed."
+          )
+          return
+        }
+        setHeldHash(result.requestHash)
+        await loadState(result.requestHash)
+        if (heldDetailsRef.current) heldDetailsRef.current.open = true
+        heldDetailsRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        })
+        if (!["held", "held-expired-unclosed"].includes(result.status))
+          setMessage(`Payment status refreshed: ${result.status}.`)
+      } catch (reviewError) {
+        setError(
+          reviewError instanceof Error
+            ? reviewError.message
+            : "Payment status unavailable."
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+    [loadState]
+  )
 
   useEffect(() => {
     let active = true
@@ -186,6 +233,12 @@ export function VaultControls({
         timeZoneName: "short",
       })
     : "—"
+
+  const heldDeadlinePassed = Boolean(
+    state?.heldPayment &&
+    state?.source &&
+    BigInt(state.source.timestamp) >= BigInt(state.heldPayment.intent.deadline)
+  )
 
   function queueTransaction({
     title,
@@ -605,6 +658,60 @@ export function VaultControls({
         The daily limit resets at midnight UTC. Next reset: {utcReset}. Pending
         and denied requests do not count as spend.
       </p>
+      {state.heldPayments?.length > 0 && (
+        <div className="rounded-xl border border-[#e2d6b8] bg-[#fffdf7] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-semibold text-[#463d29]">
+                Payment review inbox
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-[#746b56]">
+                Check submitted payments and review requests held by the vault.
+              </p>
+            </div>
+            <Badge variant="outline" className="border-[#dfd2b1] bg-white">
+              {state.heldPayments.length} open
+            </Badge>
+          </div>
+          <ul className="mt-4 space-y-3">
+            {state.heldPayments.map((payment) => (
+              <li
+                key={payment.operationId}
+                className="flex flex-col gap-3 rounded-lg border border-[#eee6d4] bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#263e2d]">
+                    {payment.invoiceReference || "Invoice payment"} ·{" "}
+                    {payment.status.replaceAll("-", " ")}
+                  </p>
+                  <p className="mt-1 text-xs text-[#66737D]">
+                    {payment.amount} {state.assetSymbol}
+                    {payment.purpose ? ` · ${payment.purpose}` : ""}
+                  </p>
+                  {payment.transactionHash && (
+                    <a
+                      className="mt-1 inline-block text-xs text-[#315e3c] underline underline-offset-2"
+                      href={`/verify/decisions/${payment.transactionHash}`}
+                    >
+                      View request record
+                    </a>
+                  )}
+                </div>
+                <Button
+                  disabled={busy}
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => reviewHeldOperation(payment)}
+                >
+                  {payment.status === "submitted"
+                    ? "Check and review"
+                    : "Review payment"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="rounded-xl border border-[#e0e7dd] bg-white p-5">
         <h3 className="text-base font-semibold text-[#263e2d]">
           Fund the vault
@@ -789,7 +896,10 @@ export function VaultControls({
         </Button>
       </div>
 
-      <details className="rounded-xl border border-[#d5e0d7] bg-white p-5">
+      <details
+        ref={heldDetailsRef}
+        className="scroll-mt-6 rounded-xl border border-[#d5e0d7] bg-white p-5"
+      >
         <summary className="cursor-pointer text-base font-semibold text-[#263e2d]">
           Advanced: owner review and held payments
         </summary>
@@ -893,31 +1003,33 @@ export function VaultControls({
                   </div>
                 </dl>
                 <div className="flex flex-wrap gap-2">
-                  {state.heldPayment.status === "pending" && (
-                    <>
+                  {state.heldPayment.status === "pending" &&
+                    !heldDeadlinePassed && (
+                      <>
+                        <Button
+                          disabled={busy}
+                          onClick={() => prepare("held-approve")}
+                        >
+                          Review approval
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => prepare("held-decline")}
+                        >
+                          Review decline
+                        </Button>
+                      </>
+                    )}
+                  {state.heldPayment.status === "approved" &&
+                    !heldDeadlinePassed && (
                       <Button
                         disabled={busy}
-                        onClick={() => prepare("held-approve")}
+                        onClick={() => prepare("held-finalize")}
                       >
-                        Review approval
+                        Review finalization
                       </Button>
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => prepare("held-decline")}
-                      >
-                        Review decline
-                      </Button>
-                    </>
-                  )}
-                  {state.heldPayment.status === "approved" && (
-                    <Button
-                      disabled={busy}
-                      onClick={() => prepare("held-finalize")}
-                    >
-                      Review finalization
-                    </Button>
-                  )}
+                    )}
                   {["pending", "approved"].includes(state.heldPayment.status) &&
                     BigInt(state.source.timestamp) >=
                       BigInt(state.heldPayment.intent.deadline) && (

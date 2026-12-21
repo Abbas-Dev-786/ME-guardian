@@ -131,6 +131,29 @@ export function proposalPayloadHash(proposal) {
 // supplier and normalized reference. Stored as payment_operations.invoice_key
 // (migration 0027).
 export function invoiceKey({ chainId, vault, payeeId, invoiceReference }) {
+  const oldNormalization = invoiceReference
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+  return createHash("sha256")
+    .update(
+      [
+        Number(chainId),
+        vault.toLowerCase(),
+        payeeId.toLowerCase(),
+        oldNormalization,
+      ].join("|")
+    )
+    .digest("hex")
+}
+
+export function canonicalInvoiceKey({
+  chainId,
+  vault,
+  payeeId,
+  invoiceReference,
+}) {
   return createHash("sha256")
     .update(
       [
@@ -164,12 +187,59 @@ const releasedArgs = (legacy, now) => {
 }
 
 // The operation that holds `key`, if any.
-export async function invoiceHolder(db, key, { legacy = false, now }) {
-  return db
+export async function invoiceHolder(
+  db,
+  key,
+  { canonicalKey = null, legacy = false, now, scope = null }
+) {
+  const holder = await db
     .prepare(
-      `SELECT operation_id,status FROM payment_operations WHERE invoice_key=? AND NOT ${RELEASED_INVOICE} ORDER BY created_at LIMIT 1`
+      `SELECT operation_id,status FROM payment_operations WHERE (invoice_key=? OR canonical_invoice_key=?) AND NOT ${RELEASED_INVOICE} ORDER BY created_at LIMIT 1`
     )
-    .get(key, ...releasedArgs(legacy, now))
+    .get(key, canonicalKey, ...releasedArgs(legacy, now))
+  if (holder || !scope || !canonicalKey) return holder
+
+  // Rows written before migration 0030 have only the old separator-sensitive
+  // hash. Recover their reference from the stored proposal and apply the new
+  // normalization so punctuation changes cannot make a paid invoice reusable.
+  let cursor = ""
+  for (;;) {
+    const result = await db
+      .prepare(
+        `SELECT operation_id,status,payload_json FROM payment_operations
+         WHERE owner_address=? AND chain_id=? AND lower(vault_address)=lower(?)
+           AND lower(json_extract(payload_json,'$.payeeId'))=lower(?)
+           AND invoice_key IS NOT NULL AND canonical_invoice_key IS NULL
+           AND operation_id>? AND NOT ${RELEASED_INVOICE}
+         ORDER BY operation_id LIMIT 250`
+      )
+      .all(
+        scope.owner.toLowerCase(),
+        scope.chainId,
+        scope.vault,
+        scope.payeeId,
+        cursor,
+        ...releasedArgs(legacy, now)
+      )
+    const rows = result?.results || []
+    for (const row of rows) {
+      cursor = row.operation_id
+      try {
+        const payload = JSON.parse(row.payload_json)
+        if (
+          typeof payload.invoiceReference === "string" &&
+          canonicalInvoiceKey({
+            ...scope,
+            invoiceReference: payload.invoiceReference,
+          }) === canonicalKey
+        )
+          return row
+      } catch {
+        // Ignore malformed legacy payloads; they cannot prove a duplicate.
+      }
+    }
+    if (rows.length < 250) return null
+  }
 }
 
 async function body(request) {
@@ -326,6 +396,7 @@ export async function insertOperation(
     scope.legacy ? 1 : 0,
     limit,
   ]
+  const canonicalKey = scope.canonicalInvoiceKey ?? scope.invoiceKey
   if (!scope.invoiceKey)
     return db
       .prepare(
@@ -343,13 +414,13 @@ export async function insertOperation(
         vault,
         ...capArgs
       )
-  // With an invoice key the same statement refuses the insert while another
-  // operation holds that invoice, so two concurrent requests cannot both pass.
+  // Both keys are checked atomically. invoice_key preserves duplicate checks
+  // for operations written before separator folding was introduced.
   return db
     .prepare(
-      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address,invoice_key)
-    SELECT ?,?,?,'queued',?,?,?,?,? WHERE ${cap}
-    AND NOT EXISTS (SELECT 1 FROM payment_operations WHERE invoice_key=? AND NOT ${RELEASED_INVOICE})
+      `INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address,invoice_key,canonical_invoice_key)
+    SELECT ?,?,?,'queued',?,?,?,?,?,? WHERE ${cap}
+    AND NOT EXISTS (SELECT 1 FROM payment_operations WHERE (invoice_key=? OR canonical_invoice_key=?) AND NOT ${RELEASED_INVOICE})
     ON CONFLICT(operation_id,owner_address) DO NOTHING`
     )
     .run(
@@ -361,8 +432,10 @@ export async function insertOperation(
       scope.chainId,
       vault,
       scope.invoiceKey,
+      canonicalKey,
       ...capArgs,
       scope.invoiceKey,
+      canonicalKey,
       ...releasedArgs(scope.legacy, now)
     )
 }
@@ -423,16 +496,44 @@ export async function postCloudflarePayment(
         .get(operationId, ownerKey))
     )
       throw new ProposalRejected(INVOICE_REFERENCE_REQUIRED)
-    const key =
+    const invoiceScope =
       proposal.invoiceReference === undefined
         ? null
-        : invoiceKey({
+        : {
             chainId: config.chainId,
             vault: access.vault,
             payeeId: proposal.payeeId,
             invoiceReference: proposal.invoiceReference,
-          })
+          }
+    const key = invoiceScope ? invoiceKey(invoiceScope) : null
+    const canonicalKey = invoiceScope ? canonicalInvoiceKey(invoiceScope) : null
     const recordedAt = Date.now()
+    const existingOperation = await db
+      .prepare(
+        "SELECT operation_id FROM payment_operations WHERE operation_id=? AND owner_address=?"
+      )
+      .get(operationId, ownerKey)
+    const invoiceScopeWithOwner = invoiceScope
+      ? { ...invoiceScope, owner: ownerKey }
+      : null
+    if (key && !existingOperation) {
+      const holder = await invoiceHolder(db, key, {
+        canonicalKey,
+        legacy,
+        now: recordedAt,
+        scope: invoiceScopeWithOwner,
+      })
+      if (holder)
+        return json(
+          {
+            error: `This invoice reference is already used for this supplier by operation ${holder.operation_id} (status: ${holder.status}). Check that payment's status instead of paying again.`,
+            code: "DUPLICATE_INVOICE",
+            existingOperationId: holder.operation_id,
+            existingStatus: holder.status,
+          },
+          409
+        )
+    }
     await insertOperation(
       db,
       proposal,
@@ -445,6 +546,7 @@ export async function postCloudflarePayment(
         vault: access.vault,
         legacy,
         invoiceKey: key,
+        canonicalInvoiceKey: canonicalKey,
       }
     )
     let row = await db
@@ -456,7 +558,12 @@ export async function postCloudflarePayment(
       // A retry of an existing operationId found its row above. Without one,
       // the insert was refused by the invoice check or by the daily cap.
       const holder = key
-        ? await invoiceHolder(db, key, { legacy, now: recordedAt })
+        ? await invoiceHolder(db, key, {
+            canonicalKey,
+            legacy,
+            now: recordedAt,
+            scope: invoiceScopeWithOwner,
+          })
         : null
       if (holder)
         return json(

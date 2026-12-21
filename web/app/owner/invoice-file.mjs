@@ -70,8 +70,8 @@ async function openPdf(file) {
 
 async function pdfText(pdf) {
   const { extractText } = await import("unpdf")
-  const { text } = await extractText(pdf, { mergePages: true })
-  return Array.isArray(text) ? text.join("\n") : text
+  const { text } = await extractText(pdf, { mergePages: false })
+  return Array.isArray(text) ? text : [text]
 }
 
 // A photo is drawn onto a canvas first. That applies the photo's rotation,
@@ -193,6 +193,7 @@ async function recognize(sources, onStatus) {
   })
   try {
     const parts = []
+    const pageResults = []
     let weighted = 0
     let characters = 0
     for (const source of sources) {
@@ -210,6 +211,10 @@ async function recognize(sources, onStatus) {
       )
       const pageText = await rereadAddresses(worker, image, data)
       parts.push(pageText)
+      pageResults.push({
+        text: cleanText(pageText),
+        confidence: data.confidence || 0,
+      })
       const length = (data.text || "").trim().length
       weighted += (data.confidence || 0) * length
       characters += length
@@ -217,19 +222,18 @@ async function recognize(sources, onStatus) {
     return {
       text: parts.join("\n\n"),
       confidence: characters ? weighted / characters : 0,
+      pages: pageResults,
     }
   } finally {
     await worker.terminate()
   }
 }
 
-async function scannedPdfSources(pdf) {
+async function scannedPdfSources(pdf, pageNumbers) {
   const { renderPageAsImage } = await import("unpdf")
-  const pages = Math.min(pdf.numPages, MAX_SCAN_PAGES)
-  return Array.from(
-    { length: pages },
-    (_, index) => async () =>
-      renderPageAsImage(pdf, index + 1, {
+  return pageNumbers.map(
+    (pageNumber) => async () =>
+      renderPageAsImage(pdf, pageNumber, {
         toDataURL: true,
         width: SCAN_PAGE_WIDTH,
       })
@@ -307,14 +311,36 @@ export async function readInvoice(file, { onStatus } = {}) {
     text = cleanText(await file.text())
   } else if (isPdf(file)) {
     const pdf = await openPdf(file)
-    text = joinWrappedHex(cleanText(await pdfText(pdf)))
-    if (text.length < MIN_TEXT_CHARACTERS) {
-      // No text layer: this is a scan saved as a PDF.
-      const scan = await recognize(await scannedPdfSources(pdf), onStatus)
-      checkScan({ ...scan, text: cleanText(scan.text) })
-      text = repairScannedHex(joinWrappedHex(cleanText(scan.text)))
+    const pages = (await pdfText(pdf)).map((page) => cleanText(page || ""))
+    const extractedLength = pages.reduce(
+      (total, page) => total + page.length,
+      0
+    )
+    const pagesNeedingOcr = pages.flatMap((page, index) =>
+      page.length === 0 || extractedLength < MIN_TEXT_CHARACTERS
+        ? [index + 1]
+        : []
+    )
+    if (pagesNeedingOcr.length > MAX_SCAN_PAGES)
+      throw new Error(
+        `This PDF has more than ${MAX_SCAN_PAGES} pages without readable text. Upload only the invoice pages or a searchable PDF.`
+      )
+    if (pagesNeedingOcr.length > 0) {
+      const scan = await recognize(
+        await scannedPdfSources(pdf, pagesNeedingOcr),
+        onStatus
+      )
+      for (const [index, page] of scan.pages.entries()) {
+        // Empty pages do not contain invoice data. Reject unreadable text so
+        // a low quality scanned page cannot be silently ignored.
+        if (page.text.length === 0) continue
+        checkScan(page)
+        const pageNumber = pagesNeedingOcr[index]
+        pages[pageNumber - 1] = repairScannedHex(joinWrappedHex(page.text))
+      }
       method = "scan"
     }
+    text = joinWrappedHex(cleanText(pages.join("\n\n")))
   } else if (isImage(file)) {
     const canvas = await imageToCanvas(file)
     const scan = await recognize([async () => canvas], onStatus)

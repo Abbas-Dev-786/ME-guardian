@@ -220,9 +220,7 @@ contract GuardianVault is EIP712, ReentrancyGuard {
             _transfer(payee.payoutAddress, intent.amount);
             emit PaymentExecuted(digest, intent.payeeId, payee.payoutAddress, intent.amount);
         }
-        emit PaymentDecisionContext(
-            digest, intent.payeeId, payee.payoutAddress, payee.version, payee.active, decisionPolicyVersion
-        );
+        _emitPaymentDecisionContext(digest, intent.payeeId, payee, decisionPolicyVersion);
     }
 
     /// @notice Approve one exact held request. Approval does not itself transfer funds.
@@ -250,16 +248,15 @@ contract GuardianVault is EIP712, ReentrancyGuard {
         AgentPassportRegistry registry = AgentPassportRegistry(passportRegistry);
         AgentPassportRegistry.Mandate memory mandate = registry.getMandate(intent.agentId);
         ApprovedPayee memory payee = approvedPayees[intent.payeeId];
-        uint16 reason = _denialReasonMemory(intent, mandate, payee, registry);
+        uint16 reason = _denialReason(intent, mandate, payee, registry);
         if (reason != 0) revert HeldPaymentNoLongerValid(reason);
 
+        uint64 decisionPolicyVersion = policyVersion;
         held.status = HoldStatus.Executed;
         spent[block.timestamp / 1 days] += intent.amount;
         _transfer(payee.payoutAddress, intent.amount);
         emit PaymentExecuted(requestHash, intent.payeeId, payee.payoutAddress, intent.amount);
-        emit PaymentDecisionContext(
-            requestHash, intent.payeeId, payee.payoutAddress, payee.version, payee.active, policyVersion
-        );
+        _emitPaymentDecisionContext(requestHash, intent.payeeId, payee, decisionPolicyVersion);
         emit HeldPaymentUpdated(requestHash, HoldStatus.Executed);
     }
 
@@ -285,36 +282,6 @@ contract GuardianVault is EIP712, ReentrancyGuard {
     }
 
     function _denialReason(
-        PaymentIntent calldata intent,
-        AgentPassportRegistry.Mandate memory mandate,
-        ApprovedPayee memory payee,
-        AgentPassportRegistry registry
-    ) internal view returns (uint16) {
-        uint256 balance = supportedAsset == address(0)
-            ? address(this).balance
-            : IERC20(supportedAsset).balanceOf(address(this));
-        return PolicyChecks.firstFailure(
-            PolicyChecks.Input({
-                frozen: frozen,
-                mandateRevoked: mandate.revoked,
-                mandateExpired: block.timestamp >= mandate.expiresAt,
-                epochQuarantined: registry.identityRegistry().isEpochQuarantined(mandate.issuerId, mandate.epoch),
-                intentExpired: block.timestamp >= intent.deadline,
-                stalePolicy: intent.policyVersion != policyVersion,
-                unsupportedAsset: intent.asset != supportedAsset,
-                payeeActive: payee.active,
-                payeeVersionMatches: intent.payeeVersion == payee.version,
-                recipientMatches: intent.proposedRecipient == payee.payoutAddress,
-                amount: intent.amount,
-                perTxCap: perTxCap,
-                spentToday: spent[block.timestamp / 1 days],
-                dailyCap: dailyCap,
-                vaultBalance: balance
-            })
-        );
-    }
-
-    function _denialReasonMemory(
         PaymentIntent memory intent,
         AgentPassportRegistry.Mandate memory mandate,
         ApprovedPayee memory payee,
@@ -341,6 +308,22 @@ contract GuardianVault is EIP712, ReentrancyGuard {
                 dailyCap: dailyCap,
                 vaultBalance: balance
             })
+        );
+    }
+
+    function _emitPaymentDecisionContext(
+        bytes32 requestHash,
+        bytes32 payeeId,
+        ApprovedPayee memory payee,
+        uint64 decisionPolicyVersion
+    ) private {
+        emit PaymentDecisionContext(
+            requestHash,
+            payeeId,
+            payee.payoutAddress,
+            payee.version,
+            payee.active,
+            decisionPolicyVersion
         );
     }
 

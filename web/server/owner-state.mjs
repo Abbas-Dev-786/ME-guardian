@@ -14,6 +14,11 @@ export function d1OwnerDatabase(binding) {
             .prepare(sql)
             .bind(...args)
             .run(),
+        all: (...args) =>
+          binding
+            .prepare(sql)
+            .bind(...args)
+            .all(),
       }
     },
     close() {},

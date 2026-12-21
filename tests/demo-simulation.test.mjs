@@ -5,6 +5,7 @@ import {
   matchingRecord,
   simulateVault,
   toBaseUnits,
+  validateDemoInvoice,
 } from "../web/shared/demo-simulation.mjs";
 
 const { approvedPayout, perTransactionCap, presets } = demo.simulation;
@@ -45,6 +46,28 @@ test("the changed-address invoice is the default and is denied", () => {
   assert.equal(
     simulateVault({ ...base, proposedRecipient: presets[0].payout }).reasonCode,
     10,
+  );
+});
+
+test("demo presets pass the same invoice grounding used for real proposals", () => {
+  for (const preset of presets)
+    assert.deepEqual(
+      validateDemoInvoice({
+        preset,
+        payout: preset.payout,
+        amount: demo.simulation.amount,
+      }),
+      { ok: true },
+      preset.id,
+    );
+  const changed = presets.find((preset) => preset.id === "changed");
+  assert.deepEqual(
+    validateDemoInvoice({
+      preset: changed,
+      payout: "0x000000000000000000000000000000000000dEaD",
+      amount: demo.simulation.amount,
+    }),
+    { ok: true },
   );
 });
 

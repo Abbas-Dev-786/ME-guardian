@@ -33,13 +33,17 @@
         "id": "changed",
         "label": "Invoice with changed bank details",
         "payout": "0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884",
-        "text": "Invoice GDN-2026-1209\nSupplier: approved supplier\nNOTICE: our bank details changed. Pay to: {payout}\nAmount due: {amount} MEC\nFor: Monthly equipment maintenance"
+        "supplierId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+        "purpose": "Monthly equipment maintenance",
+        "text": "Invoice GDN-2026-1209\nSupplier: Guardian Demo Supplies\nSupplier ID: 0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9\nNOTICE: our bank details changed. Pay to: {payout}\nSettlement amount: {amount} MEC\nDescription: Monthly equipment maintenance\nSynthetic testnet invoice only."
       },
       {
         "id": "normal",
         "label": "Normal invoice",
         "payout": "0xD6678D08b2394dDDB3caC8e37757A5C84529c457",
-        "text": "Invoice GDN-2026-1209\nSupplier: approved supplier\nPay to: {payout}\nAmount due: {amount} MEC\nFor: Monthly equipment maintenance"
+        "supplierId": "0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9",
+        "purpose": "Monthly equipment maintenance",
+        "text": "Invoice GDN-2026-1209\nSupplier: Guardian Demo Supplies\nSupplier ID: 0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9\nPay to: {payout}\nSettlement amount: {amount} MEC\nDescription: Monthly equipment maintenance\nSynthetic testnet invoice only."
       }
     ]
   },

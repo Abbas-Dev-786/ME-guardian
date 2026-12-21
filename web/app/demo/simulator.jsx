@@ -6,7 +6,11 @@ import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
 import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
 import reasonCodes from "@/shared/reason-codes.json" with { type: "json" }
 import { HexValue } from "@/app/verify/hex-value"
-import { matchingRecord, simulateVault } from "@/shared/demo-simulation.mjs"
+import {
+  matchingRecord,
+  simulateVault,
+  validateDemoInvoice,
+} from "@/shared/demo-simulation.mjs"
 
 const { simulation, scenarios } = demoExamples
 const STEP_DELAY_MS = 600
@@ -51,14 +55,33 @@ export function DemoSimulator() {
 
   function run() {
     clearTimeout(timer.current)
-    const result = simulateVault({
-      proposedRecipient: payout,
+    const trimmedPayout = payout.trim()
+    const grounding = validateDemoInvoice({
+      preset,
+      payout: trimmedPayout,
       amount,
-      approvedPayout: simulation.approvedPayout,
-      perTransactionCap: simulation.perTransactionCap,
-      mandateRevoked: revoked,
     })
-    setRan({ result, preset, payout: payout.trim(), amount, revoked })
+    const result = grounding.ok
+      ? simulateVault({
+          proposedRecipient: trimmedPayout,
+          amount,
+          approvedPayout: simulation.approvedPayout,
+          perTransactionCap: simulation.perTransactionCap,
+          mandateRevoked: revoked,
+        })
+      : {
+          outcome: "invalid",
+          input: "invoice",
+          validationErrorCode: grounding.validationErrorCode,
+        }
+    setRan({
+      result,
+      preset,
+      payout: trimmedPayout,
+      amount,
+      revoked,
+      grounding,
+    })
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches
@@ -141,7 +164,9 @@ export function DemoSimulator() {
           >
             {result.input === "recipient"
               ? "That is not a valid address. Use 0x followed by 40 hex characters."
-              : "That is not a valid amount. Use a plain decimal such as 0.0001."}
+              : result.input === "invoice"
+                ? `The invoice does not pass proposal checks (${result.validationErrorCode}). Check its supplier, total, currency and payout details.`
+                : "That is not a valid amount. Use a plain decimal such as 0.0001."}
           </p>
         )}
 
@@ -155,8 +180,35 @@ export function DemoSimulator() {
               </Step>
             )}
             {shown >= 2 && (
-              <Step n={2} title="The agent's proposal">
-                Proposed recipient: <HexValue value={ran.payout} />
+              <Step n={2} title="Proposal checked against the invoice">
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-[#55695f]">Supplier ID</dt>
+                    <dd>
+                      <HexValue value={ran.preset.supplierId} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#55695f]">
+                      Proposed recipient
+                    </dt>
+                    <dd>
+                      <HexValue value={ran.payout} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#55695f]">Settlement total</dt>
+                    <dd>{ran.amount} MEC</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#55695f]">Purpose</dt>
+                    <dd>{ran.preset.purpose}</dd>
+                  </div>
+                </dl>
+                <p className="mt-2 font-semibold">
+                  Supplier, total, currency, purpose and payout match the
+                  synthetic invoice.
+                </p>
               </Step>
             )}
             {shown >= 3 && (
@@ -212,12 +264,16 @@ export function DemoSimulator() {
                 {record ? (
                   <>
                     <p>
-                      A real run on chain 400 recorded on{" "}
+                      A previous run on chain 400 recorded on{" "}
                       {demoExamples.recordedOn} ended the same way: &ldquo;
                       {record.outcome}&rdquo;. Open it and compare.
                     </p>
                     <p className="mt-2 text-xs text-[#55695f]">
                       Transaction <HexValue value={record.txHash} />
+                    </p>
+                    <p className="mt-1 text-xs text-[#55695f]">
+                      This historical transaction is an example. It does not
+                      contain the edits in this simulation.
                     </p>
                     <Link
                       href={`/verify/decisions/${record.txHash}`}

@@ -13,6 +13,7 @@ import {
   insertOperation,
   invoiceHolder,
   invoiceKey,
+  canonicalInvoiceKey,
   postCloudflarePayment,
   proposalPayloadHash,
 } from "../web/server/payments/cloudflare-owner-route.mjs";
@@ -126,6 +127,34 @@ test("references are validated and normalized", () => {
     invoiceKey({ chainId, vault, payeeId: payeeA, invoiceReference: "INV 1" }),
     invoiceKey({ chainId, vault, payeeId: payeeB, invoiceReference: "INV 1" }),
   );
+  assert.equal(
+    canonicalInvoiceKey({
+      chainId,
+      vault,
+      payeeId: payeeA,
+      invoiceReference: "INV-42",
+    }),
+    canonicalInvoiceKey({
+      chainId,
+      vault,
+      payeeId: payeeA,
+      invoiceReference: "INV 42",
+    }),
+  );
+  assert.equal(
+    canonicalInvoiceKey({
+      chainId,
+      vault,
+      payeeId: payeeA,
+      invoiceReference: "INV 42",
+    }),
+    canonicalInvoiceKey({
+      chainId,
+      vault,
+      payeeId: payeeA,
+      invoiceReference: "INV42",
+    }),
+  );
 });
 
 test("a proposal without a reference keeps the payload hash it had before references", () => {
@@ -150,6 +179,32 @@ test("a proposal without a reference keeps the payload hash it had before refere
     proposalPayloadHash({ ...proposal, invoiceReference: "INV-1" }),
     before,
   );
+});
+
+test("an old invoice hash still blocks a punctuation variant after rollout", async (t) => {
+  const { binding, pay, row, setStatus } = await setup(t);
+  const priorOperation = randomUUID();
+  await pay({ operationId: priorOperation, invoiceReference: "INV 0042" });
+  await binding
+    .prepare(
+      "UPDATE payment_operations SET canonical_invoice_key=NULL,payload_json=? WHERE operation_id=?",
+    )
+    .bind(
+      JSON.stringify({ payeeId: payeeA, invoiceReference: "INV 0042" }),
+      priorOperation,
+    )
+    .run();
+  await setStatus(priorOperation, "submitted");
+
+  const attemptedOperation = randomUUID();
+  const duplicate = await pay({
+    operationId: attemptedOperation,
+    invoiceReference: "INV-0042",
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.code, "DUPLICATE_INVOICE");
+  assert.equal(duplicate.body.existingOperationId, priorOperation);
+  assert.equal(await row(attemptedOperation), null);
 });
 
 test("the same invoice under a new operationId is refused; a retry of the same operationId is not", async (t) => {
@@ -383,6 +438,7 @@ test("the release policy holds every status that may still pay", async (t) => {
         vault,
         legacy,
         invoiceKey: key,
+        canonicalInvoiceKey: key,
       },
     );
     const inserted = await binding
@@ -417,6 +473,7 @@ test("concurrent requests for one invoice record one operation", async (t) => {
           vault,
           legacy: false,
           invoiceKey: key,
+          canonicalInvoiceKey: key,
         },
       ),
     ),

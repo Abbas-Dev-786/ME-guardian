@@ -419,6 +419,50 @@ contract GuardianVaultTest is Test {
         assertTrue(vault.usedNonces(agentId, intent.nonce));
     }
 
+    function test_heldSettlementContextPreservesPolicyBeforeOwnerCallback() public {
+        PolicyChangingOwner callback = new PolicyChangingOwner();
+        vm.etch(owner, address(callback).code);
+        vm.startPrank(owner);
+        vault.revokePayee(PAYEE_A);
+        vault.approvePayee(PAYEE_A, owner, keccak256("owner contract proof"), 2, block.timestamp + 1 days);
+        vault.setReviewThreshold(1);
+        vm.stopPrank();
+
+        GuardianVault.PaymentIntent memory intent = makeIntent(1);
+        intent.payeeVersion = 3;
+        intent.proposedRecipient = owner;
+        uint64 decisionPolicyVersion = vault.policyVersion();
+        uint256 ownerBefore = owner.balance;
+        request(intent);
+        bytes32 digest = vault.hashPaymentIntent(intent);
+        vm.prank(owner);
+        vault.approveHeld(digest);
+
+        vm.recordLogs();
+        vault.finalizeHeld(digest);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool found;
+        for (uint256 i; i < logs.length; ++i) {
+            if (
+                logs[i].emitter == address(vault)
+                    && logs[i].topics[0]
+                        == keccak256("PaymentDecisionContext(bytes32,bytes32,address,uint64,bool,uint64)")
+            ) {
+                (address payout, uint64 version, bool active, uint64 policy) =
+                    abi.decode(logs[i].data, (address, uint64, bool, uint64));
+                assertEq(payout, owner);
+                assertEq(version, 3);
+                assertTrue(active);
+                assertEq(policy, decisionPolicyVersion, "context must retain finalization-time policy");
+                found = true;
+            }
+        }
+        assertTrue(found);
+        assertTrue(vault.frozen());
+        assertEq(vault.policyVersion(), decisionPolicyVersion + 2);
+        assertEq(owner.balance - ownerBefore, 100);
+    }
+
     function test_ownerOnlyControlsFreezeGatesAndPayeeVersionLifecycle() public {
         vm.prank(address(0xBAD));
         vm.expectRevert(GuardianVault.Unauthorized.selector);

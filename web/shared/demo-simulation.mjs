@@ -52,3 +52,17 @@ export function matchingRecord(result, scenarios) {
           : null
   return scenarios.find((scenario) => scenario.id === id) ?? null
 }
+import { groundProposal } from "./proposal-grounding.mjs"
+
+export function validateDemoInvoice({ preset, payout, amount }) {
+  return groundProposal(
+    {
+      payeeId: preset.supplierId,
+      proposedRecipient: payout,
+      amount,
+      purpose: preset.purpose,
+    },
+    preset.text.replace("{payout}", payout).replace("{amount}", amount),
+    { currencyLabel: "MEC", supplierId: preset.supplierId }
+  )
+}

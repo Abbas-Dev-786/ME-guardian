@@ -137,7 +137,17 @@ test("a held request is awaiting owner review and has no transfer evidence", asy
     ),
     logIndex: 2,
   };
-  receipt.logs = [held, fixture().context];
+  const heldContext = fixture().context;
+  heldContext.data = encodeAbiParameters(
+    [
+      { type: "address" },
+      { type: "uint64" },
+      { type: "bool" },
+      { type: "uint64" },
+    ],
+    [recipient, 2n, false, intent.policyVersion],
+  );
+  receipt.logs = [held, heldContext];
   transaction.input = encodeFunctionData({
     abi: vaultAbi,
     functionName: "requestPayment",
@@ -147,6 +157,10 @@ test("a held request is awaiting owner review and has no transfer evidence", asy
   assert.equal(result.status, "held");
   assert.equal(result.decision, "PaymentHeld");
   assert.equal(result.reasonCode, null);
+  assert.equal(
+    result.decisionContext.policyVersion,
+    intent.policyVersion.toString(),
+  );
   assert.deepEqual(result.movement, {
     source: "confirmed-held-no-transfer",
     verified: true,

@@ -107,6 +107,21 @@ export function DecisionView({ txHash, evidence, notice }) {
         </p>
       </header>
       {notice}
+      {held && evidence.settlement?.transactionHash && (
+        <section className="rounded-xl border border-[#cfe0cb] bg-[#f3f8f0] p-5 text-sm leading-6 text-[#314b36]">
+          <h2 className="font-semibold">Later payment settlement</h2>
+          <p className="mt-1">
+            A separate transaction later finalized this held request. Verify its
+            receipt and transfer evidence independently.
+          </p>
+          <Link
+            className="mt-3 inline-block font-mono text-xs break-all underline underline-offset-2"
+            href={`/verify/decisions/${evidence.settlement.transactionHash}`}
+          >
+            View settlement {evidence.settlement.transactionHash}
+          </Link>
+        </section>
+      )}
       {evidence.readSource === "backup" && (
         <p role="status" className="text-sm text-[#66737D]">
           Read from the backup network because the primary reader is

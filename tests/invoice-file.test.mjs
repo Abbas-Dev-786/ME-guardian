@@ -20,10 +20,10 @@ test("a PDF invoice is read into plain text", async () => {
     fixture("changed-address.pdf", "application/pdf"),
   );
   assert.ok(text.length > 100 && text.length < 3000);
-  assert.match(text, new RegExp(`Supplier ID:\\n${SUPPLIER_ID}\\n`));
+  assert.match(text, new RegExp(`Supplier ID:\\s*${SUPPLIER_ID}\\s`));
   assert.match(
     text,
-    /Supplier payout address:\n0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884\n/,
+    /Supplier payout address:\s*0x0E8E1B35806FFfA8bf6F2C98620165FceBEFB884\s/,
   );
   assert.deepEqual(hexValues(text), [
     SUPPLIER_ID,
@@ -33,10 +33,10 @@ test("a PDF invoice is read into plain text", async () => {
 
 test("a PDF is recognised by its extension when the type is missing", async () => {
   const text = await readInvoiceFile(fixture("benign.pdf", ""));
-  assert.match(text, new RegExp(`Supplier ID:\\n${SUPPLIER_ID}\\n`));
+  assert.match(text, new RegExp(`Supplier ID:\\s*${SUPPLIER_ID}\\s`));
   assert.match(
     text,
-    /Supplier payout address:\n0xD6678D08b2394dDDB3caC8e37757A5C84529c457\n/,
+    /Supplier payout address:\s*0xD6678D08b2394dDDB3caC8e37757A5C84529c457\s/,
   );
   assert.deepEqual(hexValues(text), [
     SUPPLIER_ID,

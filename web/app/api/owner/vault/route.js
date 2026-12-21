@@ -287,6 +287,39 @@ export async function GET(request) {
           heldAt: held[2].toString(),
         }
     }
+    const heldRows = arenaScope
+      ? []
+      : (
+          await db
+            .prepare(
+              `SELECT operation_id,status,tx_hash,settlement_tx_hash,request_hash,payload_json,intent_json,updated_at
+               FROM payment_operations
+               WHERE owner_address=? AND chain_id=? AND lower(vault_address)=lower(?)
+                 AND status IN ('submitted','held','held-expired-unclosed')
+               ORDER BY updated_at DESC LIMIT 20`
+            )
+            .all(owner.toLowerCase(), config.chainId, deployment.vault)
+        ).results.map((row) => {
+          let payload = null
+          let intent = null
+          try {
+            payload = row.payload_json ? JSON.parse(row.payload_json) : null
+            intent = row.intent_json ? JSON.parse(row.intent_json) : null
+          } catch {}
+          return {
+            operationId: row.operation_id,
+            status: row.status,
+            transactionHash: row.tx_hash,
+            settlementTransactionHash: row.settlement_tx_hash,
+            requestHash: row.request_hash,
+            invoiceReference: payload?.invoiceReference || "",
+            purpose: payload?.purpose || "",
+            amount: payload?.amount || "",
+            recipient: payload?.proposedRecipient || "",
+            deadline: intent?.deadline || "",
+            updatedAt: row.updated_at,
+          }
+        })
     const finalBlock = await client.getBlock({ blockNumber: block.number })
     if (finalBlock.hash !== block.hash)
       return Response.json(
@@ -324,6 +357,7 @@ export async function GET(request) {
           : null,
         payee,
         heldPayment,
+        heldPayments: heldRows,
         source: {
           blockNumber: block.number.toString(),
           blockHash: block.hash,
