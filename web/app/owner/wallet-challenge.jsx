@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ArrowDown, CheckCircle2, Fingerprint, Wallet } from "lucide-react"
 import { GateTransaction } from "./gate-transaction"
+import { MeAddress } from "./me-address"
 import { PaymentConsole } from "./payment-console"
 import { VaultControls } from "./vault-controls"
 import { EnrollmentConsole } from "./enrollment-console"
@@ -294,6 +295,7 @@ export function WalletChallenge({ children }) {
               </p>
             </div>
           )}
+          {verifiedAddress && <MeAddress address={verifiedAddress} />}
           {message && (
             <p
               aria-live="polite"
