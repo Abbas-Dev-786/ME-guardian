@@ -101,6 +101,14 @@ Before signing, the server checks that the intent Guardian returns is for your v
 chain, key, native asset, payee, recipient, amount, purpose and a short deadline
 window. If anything differs, it refuses to sign.
 
+## Upgrading to 3.0.0
+
+3.0.0 breaks 2.x clients. `request_payment` and `requestPayment` now require
+`invoiceReference`, and the signed request text has a new `invoiceReference:` line.
+A 2.x client signs the old text and Guardian refuses it (HTTP 403, because the
+signature recovers to another key). Update the package and pass the supplier's
+invoice number as `invoiceReference` on every new payment. Nothing else changes:
+`operationId`, credentials, and the other tools work as before.
 ## Use the client in code
 
 ```js
