@@ -10,6 +10,7 @@ import { ownerFetch } from "./selected-vault.mjs"
 import { verifyWalletNetwork } from "./wallet-providers.mjs"
 import { AgentCredentials } from "./agent-credentials"
 import { ConnectedAgents } from "./connected-agents"
+import { McpConnectGuide } from "./mcp-connect-guide"
 
 const state = (m) =>
   m.revoked
@@ -211,6 +212,7 @@ export function AgentList({ wallet, address }) {
             revocation is confirmed on chain, older mandates appear here.
           </p>
         )}
+        <McpConnectGuide />
         {data && <ConnectedAgents />}
         {data && (
           <AgentCredentials
