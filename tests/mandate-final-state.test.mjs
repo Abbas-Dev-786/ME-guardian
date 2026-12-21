@@ -13,6 +13,8 @@ const vault = "0x2222222222222222222222222222222222222222";
 const signer = "0x3333333333333333333333333333333333333333";
 const passportRegistry = "0x4444444444444444444444444444444444444444";
 const other = "0x5555555555555555555555555555555555555555";
+const identityRegistry = "0x6666666666666666666666666666666666666666";
+const issuerId = `0x${"77".repeat(32)}`;
 
 // A chain where the vault has `count` mandates enrolled at block 1. Agent
 // `revokedAt[id]` is the block its revocation landed in; `expiresAt[id]`
@@ -40,6 +42,10 @@ function chain({ count, revokedAt = {}, expiresAt = {}, head = 50n }) {
           })),
     readContract: async ({ functionName, args, blockNumber }) => {
       if (functionName === "owner") return owner;
+      if (functionName === "frozen") return false;
+      if (functionName === "identityRegistry") return identityRegistry;
+      if (functionName === "isEpochQuarantined") return false;
+      assert.equal(functionName, "getMandate");
       state.getMandate += 1;
       const id = Number(args[0]);
       return {
@@ -48,6 +54,8 @@ function chain({ count, revokedAt = {}, expiresAt = {}, head = 50n }) {
         signer,
         expiresAt: expiresAt[id] ?? 10n ** 9n,
         revoked: revokedAt[id] !== undefined && blockNumber >= revokedAt[id],
+        issuerId,
+        epoch: 1n,
       };
     },
   };

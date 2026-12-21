@@ -13,14 +13,28 @@ const cloudflareRequire = createRequire(
 );
 const { build } = cloudflareRequire("esbuild");
 
+// Chrome or Edge: GUARDIAN_BROWSER_PATH or CHROME_PATH first, then the usual
+// Windows, Linux and macOS install paths. Without one the test is skipped.
 const browser = [
+  process.env.GUARDIAN_BROWSER_PATH,
+  process.env.CHROME_PATH,
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-].find(existsSync);
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+].find((path) => path && existsSync(path));
+const skip = browser
+  ? false
+  : "no Chrome or Edge found; set GUARDIAN_BROWSER_PATH to run it";
 
 test(
-  "payment review closes immediately when submission starts",
-  { skip: !browser, timeout: 105000 },
+  "payment review needs an invoice reference and closes immediately when submission starts",
+  { skip, timeout: 105000 },
   async (context) => {
     const entry = `
     import React from 'react';
@@ -29,23 +43,55 @@ test(
     const owner='0x4110B283ff6B1be31c48FcaB84F47512Ed7ab554';
     const recipient='0xD6678D08b2394dDDB3caC8e37757A5C84529c457';
     const payee='0x336f5c330b503043a213dfd3697a50aefee9af53c99094347f4c8d41c5f7dff9';
-    let submissions=0;
+    const jobKey='guardian.payment-operation.v2.400.0x660d0e2046a8c76e05c742bb55405cf84b98453b.'+owner.toLowerCase()+'.model-job';
+    let submissions=0; const bodies=[]; let release;
     window.fetch=async (url,opts={})=>{
-      if(opts.method==='POST') {submissions++;return new Promise(()=>{});}
+      if(opts.method==='POST') {
+        submissions++; bodies.push(JSON.parse(opts.body));
+        return new Promise(resolve=>{release=()=>resolve(Response.json({operationId:bodies[0].operationId,status:'submitted'}))});
+      }
       if(String(url).includes('payment-operations'))return new Response('{}',{status:404});
       return Response.json({owner,chainId:400,vault:'0x660d0E2046A8c76e05C742BB55405cf84b98453b',symbol:'MEC',asset:'0x0000000000000000000000000000000000000000',decimals:18,payee:{payoutAddress:recipient,active:true,version:'1'}});
     };
+    // An invoice draft from earlier in this tab is restored on load.
+    sessionStorage.setItem(jobKey,JSON.stringify({operationId:'22222222-2222-4222-8222-222222222222',documentText:'Sample PRIVATE invoice text',proposalInput:{},savedAt:Date.now()}));
     createRoot(document.getElementById('app')).render(React.createElement(PaymentConsole,{address:owner}));
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const set=(input,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};
+    const reference=()=>document.querySelector('input[placeholder="e.g. INV-0042"]');
+    const dialogOpen=()=>Boolean(document.querySelector('[role="alertdialog"][data-open]'));
     (async()=>{try{
-      await wait(400); const inputs=document.querySelectorAll('input'); set(inputs[0],payee); set(document.querySelector('input[inputmode="decimal"]'),'0.0001');
+      await wait(400);
+      if(!document.querySelector('textarea').value.includes('PRIVATE'))throw Error('invoice draft from this tab not restored');
+      const inputs=document.querySelectorAll('input'); set(inputs[0],payee); set(document.querySelector('input[inputmode="decimal"]'),'0.0001');
+      if(!document.body.textContent.includes('Amount (MEC)'))throw Error('amount label omits the asset symbol');
+      if(document.querySelector('label[for="'+reference().id+'"]').textContent.trim()!=='Invoice reference')throw Error('invoice reference label wrong or still optional');
       await wait(700); document.querySelector('form').requestSubmit(); await wait(100);
+      if(dialogOpen())throw Error('payment review opened without an invoice reference');
+      if(submissions!==0)throw Error('request sent without an invoice reference');
+      if(reference().getAttribute('aria-invalid')!=='true')throw Error('reference not marked invalid');
+      const inline=[...document.querySelectorAll('[role="alert"]')].map(x=>x.textContent).join(' ');
+      if(!inline.includes('Enter the invoice reference'))throw Error('no inline reference message: '+inline);
+      set(reference(),'   '); document.querySelector('form').requestSubmit(); await wait(100);
+      if(dialogOpen())throw Error('payment review opened with a blank invoice reference');
+      set(reference(),' INV-7 '); await wait(50);
+      if(document.body.textContent.includes('Enter the invoice reference'))throw Error('inline message kept after typing');
+      document.querySelector('form').requestSubmit(); await wait(100);
       const button=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Confirm payment request'));
-      if(!button)throw Error('payment review did not open');button.click();
-      for(let i=0;i<40 && document.querySelector('[role="alertdialog"][data-open]');i++)await wait(50);
-      const dialog=document.querySelector('[role="alertdialog"]');
-      document.getElementById('result').textContent=(!dialog?.hasAttribute('data-open') && submissions===1)?'PASS':'FAIL: dialog open or request missing';
+      if(!button)throw Error('payment review did not open');
+      if(!document.querySelector('[role="alertdialog"]').textContent.includes('INV-7'))throw Error('review omits the invoice reference');
+      // An invoice draft saved in this tab (typing the supplier above already
+      // dropped the one restored on load). Submitting the payment removes it.
+      sessionStorage.setItem(jobKey,JSON.stringify({operationId:'22222222-2222-4222-8222-222222222222',documentText:'Sample PRIVATE invoice text',proposalInput:{},savedAt:Date.now(),jobId:'job-1'}));
+      button.click();
+      for(let i=0;i<40 && dialogOpen();i++)await wait(50);
+      if(dialogOpen()||submissions!==1)throw Error('dialog open or request missing');
+      if(bodies[0].invoiceReference!=='INV-7')throw Error('request body lacks the invoice reference: '+JSON.stringify(bodies[0]));
+      if(!sessionStorage.getItem(jobKey))throw Error('draft removed before the payment was recorded');
+      release(); await wait(300);
+      if(sessionStorage.getItem(jobKey))throw Error('invoice draft kept after the payment was submitted');
+      if(JSON.stringify(localStorage).includes('PRIVATE'))throw Error('invoice text written to localStorage');
+      document.getElementById('result').textContent='PASS';
     }catch(error){document.getElementById('result').textContent='FAIL: '+error.message}})();
   `;
     const bundle = await build({
@@ -79,7 +125,7 @@ test(
             "--disable-gpu",
             "--no-sandbox",
             "--disable-extensions",
-            "--virtual-time-budget=5000",
+            "--virtual-time-budget=8000",
             `--user-data-dir=${mkdtempSync(join(tmpdir(), "guardian-dialog-test-"))}`,
             "--dump-dom",
             `http://127.0.0.1:${server.address().port}/`,

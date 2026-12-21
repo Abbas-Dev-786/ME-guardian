@@ -206,3 +206,167 @@ test("the monitor warns about an expiring selected mandate and extra active mand
     /expires in 20 hours/,
   );
 });
+
+test("successive runs check every agent in batches of whole vaults and wrap", async (t) => {
+  const { db } = await openTestD1(t);
+  const passport = "0x4444444444444444444444444444444444444444";
+  const vaults = Array.from(
+    { length: 150 },
+    (_, i) => `0x${(i + 1).toString(16).padStart(40, "0")}`,
+  );
+  // 150 vaults with three agents each: 450 agents, more than two batches.
+  const rows = vaults.flatMap((vault, v) =>
+    [0, 1, 2].map(
+      (k) => `(400,'${vault}','${v * 3 + k + 1}','0xs',1,${k === 0 ? 1 : 0})`,
+    ),
+  );
+  for (let i = 0; i < rows.length; i += 50)
+    await db
+      .prepare(
+        `INSERT INTO vault_agents (chain_id,vault_address,agent_id,signer_address,enrolled_block,selected) VALUES ${rows.slice(i, i + 50).join(",")}`,
+      )
+      .run();
+  const chainNow = BigInt(now / 1000);
+  const revoked = new Set();
+  let checked = [];
+  const client = {
+    getBalance: async () => 10n ** 18n,
+    getBlock: async () => ({ timestamp: chainNow }),
+    readContract: async ({ args }) => {
+      checked.push(Number(args[0]));
+      // Every mandate is active, so every vault has three active mandates.
+      return { revoked: revoked.has(args[0]), expiresAt: chainNow + 864000n };
+    },
+  };
+  const env = {
+    GUARDIAN_IDENTITY_DB: db,
+    EXPECTED_EVM_CHAIN_ID: "400",
+    GUARDIAN_DEPLOYMENT_JSON: JSON.stringify({
+      chainId: 400,
+      vault: vaults[0],
+      identityRegistry: passport,
+      passportRegistry: passport,
+    }),
+  };
+  const run = async (at) => {
+    checked = [];
+    const coverage = {};
+    const problems = await collectProblems({ env, client, now: at, coverage });
+    const alerts = await updateAlerts({
+      db,
+      problems,
+      now: at,
+      keep: coverage.keep,
+    });
+    return { agents: checked, problems, alerts };
+  };
+  const vaultsIn = (problems) =>
+    problems.map((p) => p.id.replace("multiple-mandates:", ""));
+
+  const runs = [];
+  for (let i = 0; i < 3; i++) runs.push(await run(now + i * 5 * MIN));
+  // 201 rows are read; the vault of the 201st row is left for the next run.
+  assert.deepEqual(
+    runs.map((r) => r.agents.length),
+    [198, 198, 54],
+  );
+  const all = runs.flatMap((r) => r.agents).sort((a, b) => a - b);
+  assert.deepEqual(
+    all,
+    Array.from({ length: 450 }, (_, i) => i + 1),
+    "every agent is checked exactly once per cycle",
+  );
+  // Whole vaults per batch, so each vault's active count is complete.
+  assert.deepEqual(vaultsIn(runs[0].problems), vaults.slice(0, 66));
+  assert.deepEqual(vaultsIn(runs[1].problems), vaults.slice(66, 132));
+  assert.deepEqual(vaultsIn(runs[2].problems), vaults.slice(132));
+  assert.ok(
+    runs.every((r) => r.alerts.every((a) => a.state === "new")),
+    "alerts for vaults outside a batch are not resolved",
+  );
+  const { results: active } = await db
+    .prepare("SELECT count(*) AS n FROM alert_state WHERE active = 1")
+    .all();
+  assert.equal(active[0].n, 150);
+
+  // The fourth run wraps to the first vault and sends nothing new.
+  const wrapped = await run(now + 15 * MIN);
+  assert.deepEqual(wrapped.agents, runs[0].agents);
+  assert.deepEqual(wrapped.alerts, []);
+
+  // A vault whose extra mandates were revoked is resolved when its batch
+  // comes round again, and only then.
+  revoked.add(2n);
+  revoked.add(3n);
+  assert.deepEqual((await run(now + 20 * MIN)).alerts, []);
+  assert.deepEqual((await run(now + 25 * MIN)).alerts, []);
+  const resolved = await run(now + 30 * MIN);
+  assert.deepEqual(
+    resolved.alerts.map((a) => [a.id, a.state]),
+    [[`multiple-mandates:${vaults[0]}`, "resolved"]],
+  );
+});
+
+test("a vault with more agents than one batch does not stall the cursor", async (t) => {
+  const { db } = await openTestD1(t);
+  const big = "0x1111111111111111111111111111111111111111";
+  const small = "0x2222222222222222222222222222222222222222";
+  const rows = Array.from(
+    { length: 250 },
+    (_, i) => `(400,'${big}','${i + 1}','0xs',1,0)`,
+  );
+  rows.push(`(400,'${small}','1000','0xs',1,1)`);
+  for (let i = 0; i < rows.length; i += 50)
+    await db
+      .prepare(
+        `INSERT INTO vault_agents (chain_id,vault_address,agent_id,signer_address,enrolled_block,selected) VALUES ${rows.slice(i, i + 50).join(",")}`,
+      )
+      .run();
+  let checked = [];
+  const chainNow = BigInt(now / 1000);
+  const client = {
+    getBalance: async () => 10n ** 18n,
+    getBlock: async () => ({ timestamp: chainNow }),
+    readContract: async ({ args }) => {
+      checked.push(Number(args[0]));
+      return { revoked: true, expiresAt: chainNow + 864000n };
+    },
+  };
+  const env = {
+    GUARDIAN_IDENTITY_DB: db,
+    EXPECTED_EVM_CHAIN_ID: "400",
+    GUARDIAN_DEPLOYMENT_JSON: JSON.stringify({
+      chainId: 400,
+      vault: big,
+      identityRegistry: big,
+      passportRegistry: big,
+    }),
+  };
+  const batches = [];
+  for (let i = 0; i < 3; i++) {
+    checked = [];
+    await collectProblems({ env, client, now });
+    batches.push(checked);
+  }
+  assert.equal(batches[0].length, 200, "the batch size is kept");
+  assert.deepEqual(batches[1], [1000], "the next run moves past the vault");
+  assert.deepEqual(batches[2], batches[0], "and then wraps");
+});
+
+test("without the cursor table the monitor warns and still checks agents", async (t) => {
+  const { db } = await openTestD1(t);
+  await db.prepare("DROP TABLE monitor_cursors").run();
+  const client = {
+    getBalance: async () => 10n ** 18n,
+    getBlock: async () => ({ timestamp: BigInt(now / 1000) }),
+  };
+  const problems = await collectProblems({
+    env: { GUARDIAN_IDENTITY_DB: db, EXPECTED_EVM_CHAIN_ID: "400" },
+    client,
+    now,
+  });
+  assert.deepEqual(
+    problems.map((p) => p.id),
+    ["monitor-cursor-missing"],
+  );
+});

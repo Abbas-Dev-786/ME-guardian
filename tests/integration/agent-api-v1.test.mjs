@@ -446,6 +446,7 @@ test(
           proposedRecipient: payout.address,
           amount: "0.00000000000002",
           purpose: "Owner-prepared invoice A-2",
+          invoiceReference: "Owner invoice A-2",
         }),
       }),
       { db: d1OwnerDatabase(db), env: appEnv },
@@ -464,6 +465,7 @@ test(
       proposedRecipient: payout.address,
       amount: "0.00000000000002",
       purpose: "Owner-prepared invoice A-2",
+      invoiceReference: "Owner invoice A-2",
     });
     assert.ok(Date.parse(requests[0].expiresAt) > Date.now());
     // Expired entries must not consume the limit before live requests are selected.
@@ -540,6 +542,8 @@ test(
       proposedRecipient: payout.address,
       amount: "0.00000000000002",
       purpose: "Owner-prepared invoice A-3",
+      // One invoice: each attempt below ends without paying, which frees it.
+      invoiceReference: "Owner invoice A-3",
     };
     const ownerPrepare = (operationId) =>
       postCloudflarePayment(

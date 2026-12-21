@@ -1,4 +1,5 @@
 import { getAddress, parseAbiItem } from "viem"
+import identityAbi from "../../shared/abi/IdentityAttestationRegistry.json" with { type: "json" }
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import { MAX_LOG_WINDOW } from "./indexer.mjs"
@@ -18,6 +19,13 @@ import { MAX_LOG_WINDOW } from "./indexer.mjs"
 // shown from the cache and are left out of the bounded chain read. A mandate
 // whose owner differs from the vault owner is never final: the vault can be
 // transferred back.
+//
+// Each listed mandate has two kinds of state. `active` (not revoked, not
+// expired, enrolled by the current vault owner) is what the one-active rules
+// count. It ignores the vault freeze and the identity epoch quarantine, since
+// both can be lifted and the mandate would then pay again. `authorization`
+// and `canPayNow` say whether it can pay at the block read, matching
+// readMandate in verification/mandate.mjs.
 
 const agentRegistered = parseAbiItem(
   "event AgentRegistered(uint256 indexed agentId, address indexed owner, address indexed vault, address signer)"
@@ -102,9 +110,34 @@ export async function indexVaultMandates({
   return { complete: next > head }
 }
 
+// Whether a mandate can authorize a payment, with the same precedence as
+// readMandate in verification/mandate.mjs: Revoked > Frozen > Quarantined >
+// Expired > Active. "OwnerChanged" takes the place of Active for a mandate
+// enrolled by a previous vault owner (readMandate refuses such a mandate).
+// `quarantined` is null when it was not read (final rows).
+export function mandateAuthorization({
+  revoked,
+  frozen,
+  quarantined,
+  expired,
+  ownerMatches,
+}) {
+  if (revoked) return "Revoked"
+  if (frozen) return "Frozen"
+  if (quarantined) return "Quarantined"
+  if (expired) return "Expired"
+  if (!ownerMatches) return "OwnerChanged"
+  return "Active"
+}
+
 // A final row as listed, from the cache alone. For an expired row, `revoked`
-// is the state when it became final (a later revocation is not read).
-function finalMandate(row, block) {
+// is the state when it became final (a later revocation is not read), and the
+// identity quarantine is not read (`quarantined: null`).
+function finalMandate(row, block, frozen) {
+  const revoked = row.final_state === "revoked"
+  const expired =
+    row.final_state === "expired" ||
+    BigInt(block.timestamp) >= BigInt(row.mandate_expires_at)
   return {
     agentId: row.agent_id,
     signer: getAddress(row.signer_address),
@@ -113,11 +146,18 @@ function finalMandate(row, block) {
     enrolledBlock: Number(row.enrolled_block),
     selected: row.selected === 1,
     label: row.label || null,
-    revoked: row.final_state === "revoked",
-    expired:
-      row.final_state === "expired" ||
-      BigInt(block.timestamp) >= BigInt(row.mandate_expires_at),
+    revoked,
+    expired,
     active: false,
+    quarantined: null,
+    authorization: mandateAuthorization({
+      revoked,
+      frozen,
+      quarantined: false,
+      expired,
+      ownerMatches: true,
+    }),
+    canPayNow: false,
   }
 }
 
@@ -189,7 +229,8 @@ async function finalizeMandates({
 // for the vault, and lists final ones from the cache. A stored row whose
 // mandate no longer belongs to this vault (a reorganized enrollment) is
 // removed. Open rows seen revoked or expired at a confirmed block are marked
-// final for later reads.
+// final for later reads. Returns the vault's `frozen` state too; the owner,
+// freeze, mandates and quarantines are all read at `block`.
 export async function vaultMandates({
   client,
   db,
@@ -227,24 +268,44 @@ export async function vaultMandates({
     blockNumber === undefined
       ? await client.getBlock({ blockTag: "latest" })
       : await client.getBlock({ blockNumber })
-  const owner = getAddress(
-    await client.readContract({
-      address: vault,
-      abi: vaultAbi,
-      functionName: "owner",
+  const read = (address, abi, functionName, args = []) =>
+    client.readContract({
+      address,
+      abi,
+      functionName,
+      args,
       blockNumber: block.number,
     })
-  )
-  const mandates = finals.map((row) => finalMandate(row, block))
+  const [vaultOwner, frozen] = await Promise.all([
+    read(vault, vaultAbi, "owner"),
+    read(vault, vaultAbi, "frozen"),
+  ])
+  const owner = getAddress(vaultOwner)
+  // Quarantine is per issuer epoch: read each one once, and the identity
+  // registry address only when an open mandate needs it.
+  let identityRegistry = null
+  const epochs = new Map()
+  const isQuarantined = async (mandate) => {
+    identityRegistry ??= read(passportRegistry, passportAbi, "identityRegistry")
+    const key = `${mandate.issuerId}:${mandate.epoch}`
+    if (!epochs.has(key))
+      epochs.set(
+        key,
+        identityRegistry.then((address) =>
+          read(getAddress(address), identityAbi, "isEpochQuarantined", [
+            mandate.issuerId,
+            mandate.epoch,
+          ])
+        )
+      )
+    return (await epochs.get(key)) === true
+  }
+  const mandates = finals.map((row) => finalMandate(row, block, frozen))
   const candidates = []
   for (const row of open) {
-    const mandate = await client.readContract({
-      address: passportRegistry,
-      abi: passportAbi,
-      functionName: "getMandate",
-      args: [BigInt(row.agent_id)],
-      blockNumber: block.number,
-    })
+    const mandate = await read(passportRegistry, passportAbi, "getMandate", [
+      BigInt(row.agent_id),
+    ])
     if (getAddress(mandate.vault) !== getAddress(vault)) {
       await db
         .prepare(
@@ -255,6 +316,19 @@ export async function vaultMandates({
       continue
     }
     const expired = BigInt(block.timestamp) >= BigInt(mandate.expiresAt)
+    const ownerMatches = getAddress(mandate.owner) === owner
+    const quarantined = await isQuarantined(mandate)
+    // `active` ignores the vault freeze and the identity quarantine: both can
+    // be lifted, and the one-active rules must still count such a mandate.
+    // `authorization` and `canPayNow` say whether it can pay at `block`.
+    const active = !mandate.revoked && !expired && ownerMatches
+    const authorization = mandateAuthorization({
+      revoked: mandate.revoked,
+      frozen,
+      quarantined,
+      expired,
+      ownerMatches,
+    })
     mandates.push({
       agentId: row.agent_id,
       signer: getAddress(mandate.signer),
@@ -266,8 +340,10 @@ export async function vaultMandates({
       revoked: mandate.revoked,
       expired,
       // A mandate enrolled by a previous owner cannot act for the current one.
-      active:
-        !mandate.revoked && !expired && getAddress(mandate.owner) === owner,
+      active,
+      quarantined,
+      authorization,
+      canPayNow: authorization === "Active",
     })
     if (mandate.revoked || expired) candidates.push({ row, mandate })
   }
@@ -288,7 +364,7 @@ export async function vaultMandates({
         ? 1
         : 0
   )
-  return { mandates, block, truncated }
+  return { mandates, block, truncated, frozen }
 }
 
 // Whether a mandate list from currentMandates holds every mandate. Kept on the

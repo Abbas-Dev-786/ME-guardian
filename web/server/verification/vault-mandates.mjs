@@ -63,19 +63,21 @@ export async function publicVaultMandates(vaultInput, request = null) {
       : platform.registrySets.find((s) => s.id === tenant.registrySet).factory
           .deployBlock
   }
-  const { mandates, block, complete, truncated } = await currentMandates({
-    client,
-    db: env.GUARDIAN_IDENTITY_DB,
-    chainId: config.chainId,
-    passportRegistry: deployment.passportRegistry,
-    vault: tenant.vault,
-    fromBlock,
-    confirmations: config.confirmations || 1,
-    // At most 3 log windows per request; the cursor carries on next time.
-    maxWindows: 3,
-    maxMandates: 50,
-  })
+  const { mandates, block, complete, truncated, frozen } =
+    await currentMandates({
+      client,
+      db: env.GUARDIAN_IDENTITY_DB,
+      chainId: config.chainId,
+      passportRegistry: deployment.passportRegistry,
+      vault: tenant.vault,
+      fromBlock,
+      confirmations: config.confirmations || 1,
+      // At most 3 log windows per request; the cursor carries on next time.
+      maxWindows: 3,
+      maxMandates: 50,
+    })
   const active = activeOf(mandates)
+  const canPayNow = mandates.filter((m) => m.canPayNow)
   const selected = mandates.find((m) => m.selected)
   return {
     chainId: config.chainId,
@@ -97,6 +99,14 @@ export async function publicVaultMandates(vaultInput, request = null) {
     activeCount: active.length,
     activeCountIsLowerBound: !complete,
     multipleActive: active.length > 1,
+    // While true, no mandate can pay: the vault refuses every payment until
+    // the owner unfreezes it. Mandates stay `active` (they count toward the
+    // one-active rule) because they pay again after the unfreeze.
+    frozen,
+    // Mandates listed that can pay at `checkedAt`, by the same rule as the
+    // single-mandate verifier (each mandate's `authorization` is "Active").
+    // A lower bound while `complete` is false, like activeCount.
+    canPayNowCount: canPayNow.length,
     // While false, older enrollments are still being indexed (ask again), or
     // the vault has more mandates than one response lists (`truncated`).
     complete,

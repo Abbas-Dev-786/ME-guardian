@@ -57,11 +57,80 @@ async function fetchMandates(vault, signal) {
   }
 }
 
-function mandateStatus(mandate) {
-  if (mandate.active) return "Active"
+const AUTHORIZATION_LABEL = {
+  Active: "Active",
+  Revoked: "Revoked",
+  Frozen: "Frozen",
+  Quarantined: "Quarantined",
+  Expired: "Expired",
+  OwnerChanged: "Inactive: the vault owner has changed",
+}
+
+// The status badge of one mandate. `authorization` is the server's reading,
+// with the same precedence as the single-mandate verifier (Revoked > Frozen >
+// Quarantined > Expired > Active).
+export function mandateStatus(mandate) {
+  const label = AUTHORIZATION_LABEL[mandate.authorization]
+  if (label) return label
   if (mandate.revoked) return "Revoked"
   if (mandate.expired) return "Expired"
-  return "Inactive: the vault owner has changed"
+  if (mandate.active) return "Active"
+  return AUTHORIZATION_LABEL.OwnerChanged
+}
+
+const listedCanPay = (count) =>
+  count === 1
+    ? "1 listed mandate can pay now"
+    : `${count} listed mandates can pay now`
+
+// What the list says about who can pay from the vault, as `{ tone, text }`,
+// or null when the list itself says enough. A definitive "no agent" or count
+// is given only for a complete list: while the list is partial, an unlisted
+// mandate may be active. A frozen vault refuses every payment, so that holds
+// however much of the list was read.
+export function whoCanPay(data) {
+  const partial =
+    data.complete === false ||
+    data.truncated === true ||
+    data.activeCountIsLowerBound === true
+  const payable = (data.canPayNowCount ?? data.activeCount) || 0
+  if (data.frozen === true)
+    return {
+      tone: "warning",
+      text: "This vault is frozen: no agent can pay from it until the owner unfreezes it.",
+    }
+  if (partial)
+    return {
+      tone: "warning",
+      text:
+        payable > 0
+          ? `Guardian cannot confirm yet which agents can pay from this vault: the list below is incomplete. ${listedCanPay(payable)}, and unlisted mandates may be active too.`
+          : "Guardian cannot confirm yet whether any agent can pay from this vault: the list below is incomplete.",
+    }
+  if (data.activeCount === 0)
+    return {
+      tone: "calm",
+      text: "No agent can pay from this vault right now: it has no active mandate.",
+    }
+  if (payable === 0)
+    return {
+      tone: "warning",
+      text: "No agent can pay from this vault right now: the identity check of every active mandate is quarantined.",
+    }
+  return null
+}
+
+// The heading of the several-active-mandates warning, or null. While the list
+// is partial, the count is a lower bound.
+export function multipleActiveHeading(data) {
+  if (!data.multipleActive) return null
+  const lowerBound =
+    data.activeCountIsLowerBound === true ||
+    data.complete === false ||
+    data.truncated === true
+  return lowerBound
+    ? `This vault has at least ${data.activeCount} active agent mandates.`
+    : `This vault has ${data.activeCount} active agent mandates.`
 }
 
 // Lets anyone list the agent mandates of any vault. The vault and agent live in
@@ -236,12 +305,14 @@ export function VaultLookup({ vault = "", agent = "" }) {
   )
 }
 
-function MandateList({ data, highlight, onCheckAgain }) {
+export function MandateList({ data, highlight, onCheckAgain }) {
   const { mandates } = data
   const asked = highlight
     ? mandates.find((mandate) => mandate.agentId === highlight)
     : null
   const partial = data.complete === false || data.truncated === true
+  const multipleHeading = multipleActiveHeading(data)
+  const payStatus = whoCanPay(data)
 
   return (
     <div className="space-y-4">
@@ -260,22 +331,22 @@ function MandateList({ data, highlight, onCheckAgain }) {
         </dd>
       </dl>
 
-      {data.multipleActive && (
+      {multipleHeading && (
         <p
           role="alert"
           className={`${notice} border border-[#e6c98a] bg-[#fdf3d9] text-[#6b4e0a]`}
         >
-          <strong className="font-semibold">
-            This vault has {data.activeCount} active agent mandates.
-          </strong>{" "}
-          Guardian will not sign or submit payments until the owner revokes all
-          but one. A direct contract request from any active mandate can still
-          pass until it is revoked.
+          <strong className="font-semibold">{multipleHeading}</strong> Guardian
+          will not sign or submit payments until the owner revokes all but one.
+          A direct contract request from any active mandate can still pass until
+          it is revoked.
         </p>
       )}
-      {!data.multipleActive && data.activeCount === 0 && (
-        <p className={`${notice} bg-[#f3f7f1] text-[#496251]`}>
-          No agent can pay from this vault right now: it has no active mandate.
+      {payStatus && (
+        <p
+          className={`${notice} ${payStatus.tone === "warning" ? "bg-[#fdf3d9] text-[#6b4e0a]" : "bg-[#f3f7f1] text-[#496251]"}`}
+        >
+          {payStatus.text}
         </p>
       )}
       {data.truncated === true && (
@@ -332,6 +403,7 @@ function MandateList({ data, highlight, onCheckAgain }) {
 
 function MandateItem({ mandate, highlighted }) {
   const status = mandateStatus(mandate)
+  const canPay = mandate.canPayNow ?? mandate.active
   return (
     <li
       aria-current={highlighted ? "true" : undefined}
@@ -352,7 +424,7 @@ function MandateItem({ mandate, highlighted }) {
           </Badge>
         )}
         <Badge
-          className={`h-auto rounded-full border-0 px-3 py-1 text-xs font-medium ${mandate.active ? "bg-[#e3f1e5] text-[#27633c]" : "bg-[#f4ebe0] text-[#8a5a2a]"}`}
+          className={`h-auto rounded-full border-0 px-3 py-1 text-xs font-medium ${canPay ? "bg-[#e3f1e5] text-[#27633c]" : "bg-[#f4ebe0] text-[#8a5a2a]"}`}
         >
           {status}
         </Badge>

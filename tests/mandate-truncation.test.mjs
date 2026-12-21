@@ -14,6 +14,8 @@ const owner = "0x1111111111111111111111111111111111111111";
 const vault = "0x2222222222222222222222222222222222222222";
 const signer = "0x3333333333333333333333333333333333333333";
 const passportRegistry = "0x4444444444444444444444444444444444444444";
+const identityRegistry = "0x6666666666666666666666666666666666666666";
+const issuerId = `0x${"77".repeat(32)}`;
 
 // A chain where the vault has 101 enrolled mandates and only agents 1 and 101
 // are active (the rest are revoked).
@@ -37,6 +39,10 @@ function chain() {
           })),
     readContract: async ({ functionName, args }) => {
       if (functionName === "owner") return owner;
+      if (functionName === "frozen") return false;
+      if (functionName === "identityRegistry") return identityRegistry;
+      if (functionName === "isEpochQuarantined") return false;
+      assert.equal(functionName, "getMandate");
       reads.getMandate += 1;
       const id = Number(args[0]);
       return {
@@ -45,6 +51,8 @@ function chain() {
         signer,
         expiresAt: 2000n,
         revoked: id !== 1 && id !== 101,
+        issuerId,
+        epoch: 1n,
       };
     },
   };

@@ -10,6 +10,7 @@ import {
   requireOrigin,
 } from "@/server/vaults/access.mjs"
 import { openOwnerState } from "@/server/owner-state.mjs"
+import { nativeAssetSymbol } from "@/shared/native-asset.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -32,7 +33,7 @@ export async function GET(request) {
       abi: vaultAbi,
       functionName: "supportedAsset",
     })
-    let symbol = "Native asset"
+    let symbol = nativeAssetSymbol(config.chainId)
     let decimals = 18
     if (asset !== "0x0000000000000000000000000000000000000000") {
       const tokenAbi = [

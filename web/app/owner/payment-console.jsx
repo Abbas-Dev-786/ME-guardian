@@ -1,7 +1,7 @@
 "use client"
 
 import { ownerFetch } from "./selected-vault.mjs"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { toPayeeId } from "./payee-id.mjs"
 import { InvoiceDropzone } from "./invoice-dropzone"
 import { readInvoice } from "./invoice-file.mjs"
@@ -13,6 +13,10 @@ import {
   MAX_INVOICE_DOCUMENT_JSON_BYTES,
   fitsInvoiceDocumentBudget,
 } from "@/shared/proposal.mjs"
+import {
+  INVOICE_REFERENCE_MAX_LENGTH,
+  invoiceReferenceProblem,
+} from "@/shared/agent-request.mjs"
 import {
   ArrowUpRight,
   Check,
@@ -72,9 +76,10 @@ function payloadKey(payload) {
   })
 }
 
-// The saved model job keeps the full invoice text in localStorage, so it is
-// dropped after a day. An entry without a savedAt (written before it existed)
-// counts as expired.
+// The saved model job keeps the full invoice text, so it lives in
+// sessionStorage (this tab only, gone when the browser closes) and is dropped
+// after a day. An entry without a savedAt (written before it existed) counts
+// as expired.
 const MODEL_JOB_MAX_AGE_MS = 24 * 60 * 60 * 1000
 // Job statuses a new attempt under the same operation ID cannot change once
 // the server says the job is not retryable.
@@ -87,23 +92,38 @@ const unretryableJobStatuses = new Set([
 function readSavedModelJob(key) {
   let saved = null
   try {
-    saved = JSON.parse(localStorage.getItem(key) || "null")
+    saved = JSON.parse(sessionStorage.getItem(key) || "null")
   } catch {
     saved = null
   }
   if (!saved) {
-    localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
     return null
   }
   if (
     !Number.isFinite(saved.savedAt) ||
     Date.now() - saved.savedAt > MODEL_JOB_MAX_AGE_MS
   ) {
-    localStorage.removeItem(key)
+    sessionStorage.removeItem(key)
     return null
   }
   return saved
 }
+
+// The vault asset's symbol from /api/owner/payment-config, or "" when the
+// configuration has no usable one. The invoice model is told this label and
+// the invoice must name it, so a placeholder such as "Native asset" counts as
+// none and no label is made up.
+const PLACEHOLDER_SYMBOLS = new Set(["native asset", "configured test asset"])
+function assetSymbolOf(config) {
+  const symbol = config?.symbol || config?.assetSymbol
+  if (typeof symbol !== "string") return ""
+  const trimmed = symbol.trim()
+  return PLACEHOLDER_SYMBOLS.has(trimmed.toLowerCase()) ? "" : trimmed
+}
+
+const INVOICE_REFERENCE_MISSING =
+  "Enter the invoice reference (the supplier's invoice number) before reviewing. Guardian uses it to refuse paying the same invoice twice."
 
 export function PaymentConsole({ address }) {
   const [payeeId, setPayeeId] = useState("")
@@ -113,6 +133,8 @@ export function PaymentConsole({ address }) {
   const [amount, setAmount] = useState("")
   const [purpose, setPurpose] = useState("Synthetic invoice payment")
   const [invoiceReference, setInvoiceReference] = useState("")
+  const [referenceError, setReferenceError] = useState("")
+  const referenceInputId = useId()
   const [operation, setOperation] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -149,7 +171,7 @@ export function PaymentConsole({ address }) {
 
   function invalidateInvoiceProposal() {
     invoiceRevision.current += 1
-    if (storageKey) localStorage.removeItem(`${storageKey}.model-job`)
+    if (storageKey) sessionStorage.removeItem(`${storageKey}.model-job`)
     setModelJob(null)
     if (proposalApplied.current) {
       proposalApplied.current = false
@@ -160,15 +182,23 @@ export function PaymentConsole({ address }) {
     setModelMessage("")
   }
 
+  // The reference belongs to one invoice: a removed or replaced invoice takes
+  // its reference with it.
+  function resetInvoiceReference() {
+    setInvoiceReference("")
+    setReferenceError("")
+  }
+
   async function attachInvoice(file) {
     invalidateInvoiceProposal()
+    resetInvoiceReference()
     const revision = invoiceRevision.current
     setInvoiceText("")
     setInvoiceFile(null)
     setFileError("")
     setModelMessage("")
     setReadingFile(true)
-    setReadStatus("Reading the file…")
+    setReadStatus("Reading the fileâ€¦")
     try {
       const { text, method } = await readInvoice(file, {
         onStatus: setReadStatus,
@@ -198,6 +228,7 @@ export function PaymentConsole({ address }) {
 
   function clearInvoice() {
     invalidateInvoiceProposal()
+    resetInvoiceReference()
     setInvoiceFile(null)
     setInvoiceScanned(false)
     setInvoiceText("")
@@ -226,10 +257,15 @@ export function PaymentConsole({ address }) {
         )
       const savedKey = `${storageKey}.model-job`
       const prior = readSavedModelJob(savedKey)
+      const currencyLabel = assetSymbolOf(chainConfig)
+      if (!currencyLabel)
+        throw new Error(
+          "The vault asset's symbol is unavailable, so the invoice amount cannot be checked against it. Refresh the page and try again."
+        )
       const proposalInput = {
         documentText: text,
         supplierDisplayId: resolvedPayeeId,
-        currencyLabel: chainConfig.assetSymbol || "configured test asset",
+        currencyLabel,
         decimals: Number(chainConfig.decimals),
       }
       const sameInput =
@@ -247,7 +283,7 @@ export function PaymentConsole({ address }) {
         proposalInput,
         savedAt: Date.now(),
       }
-      localStorage.setItem(savedKey, JSON.stringify(jobDraft))
+      sessionStorage.setItem(savedKey, JSON.stringify(jobDraft))
       const response = await ownerFetch("/api/owner/payment-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -259,7 +295,7 @@ export function PaymentConsole({ address }) {
       const result = await response.json()
       if (revision !== invoiceRevision.current) return
       if (!response.ok) throw new Error(result.error || "Model job failed.")
-      localStorage.setItem(
+      sessionStorage.setItem(
         savedKey,
         JSON.stringify({
           ...jobDraft,
@@ -275,7 +311,7 @@ export function PaymentConsole({ address }) {
           resolvedPayeeId.toLowerCase()
         ) {
           setModelJob(null)
-          localStorage.removeItem(savedKey)
+          sessionStorage.removeItem(savedKey)
           throw new Error(
             "The proposal names a different supplier. Check the invoice and try again."
           )
@@ -346,6 +382,9 @@ export function PaymentConsole({ address }) {
   useEffect(() => {
     if (!storageKey) return
     const timer = setTimeout(() => {
+      // Invoice drafts were once kept in localStorage, shared by every tab
+      // and kept after the browser closed. Remove any left from then.
+      localStorage.removeItem(`${storageKey}.model-job`)
       const saved = readSavedModelJob(`${storageKey}.model-job`)
       if (saved?.documentText) setInvoiceText(saved.documentText)
       if (saved?.jobId) setModelJob({ jobId: saved.jobId, status: "queued" })
@@ -370,7 +409,7 @@ export function PaymentConsole({ address }) {
         const savedKey = `${storageKey}.model-job`
         const saved = readSavedModelJob(savedKey)
         if (saved?.jobId === modelJob.jobId)
-          localStorage.setItem(
+          sessionStorage.setItem(
             savedKey,
             JSON.stringify({
               ...saved,
@@ -540,6 +579,12 @@ export function PaymentConsole({ address }) {
         )
       if (exactBaseUnits(payload.amount, Number(chainConfig.decimals)) <= 0n)
         throw new Error("Enter an amount greater than zero.")
+      // A new payment names its invoice. An operation saved before references
+      // were required resumes without one.
+      if (!operation && invoiceReferenceProblem(invoiceReference)) {
+        setReferenceError(INVOICE_REFERENCE_MISSING)
+        throw new Error(INVOICE_REFERENCE_MISSING)
+      }
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null")
       if (
         operation &&
@@ -649,9 +694,10 @@ export function PaymentConsole({ address }) {
       const next = { ...initial, ...result, payload }
       setOperation(next)
       localStorage.setItem(storageKey, JSON.stringify(next))
+      const savedJobKey = `${storageKey}.model-job`
       try {
         const savedJob = JSON.parse(
-          localStorage.getItem(`${storageKey}.model-job`) || "null"
+          sessionStorage.getItem(savedJobKey) || "null"
         )
         if (
           savedJob?.jobId &&
@@ -673,6 +719,9 @@ export function PaymentConsole({ address }) {
         setModelMessage(
           "Payment submitted; job status will reconcile on refresh."
         )
+      } finally {
+        // The payment is recorded: the invoice text is not needed again.
+        sessionStorage.removeItem(savedJobKey)
       }
     } catch (submitError) {
       setError(
@@ -823,6 +872,17 @@ export function PaymentConsole({ address }) {
                 )
               if (!proposedRecipient.trim())
                 throw new Error("Choose a supplier before reviewing.")
+              // A resumed operation keeps the reference it was saved with,
+              // including none for one saved before references were required.
+              if (
+                !lockedForRecovery &&
+                invoiceReferenceProblem(invoiceReference)
+              ) {
+                setReferenceError(INVOICE_REFERENCE_MISSING)
+                setError("")
+                document.getElementById(referenceInputId)?.focus()
+                return
+              }
               setError("")
               setConfirmOpen(true)
             } catch (error) {
@@ -878,8 +938,8 @@ export function PaymentConsole({ address }) {
                 <CircleAlert className="size-3.5" aria-hidden="true" />
               )}
               {payeeRecord.active
-                ? `Active on-chain payee · version ${payeeRecord.version}`
-                : `This payee is inactive on-chain · recorded version ${payeeRecord.version}`}
+                ? `Active on-chain payee Â· version ${payeeRecord.version}`
+                : `This payee is inactive on-chain Â· recorded version ${payeeRecord.version}`}
             </p>
           )}
           {recipientChanged && (
@@ -929,6 +989,9 @@ export function PaymentConsole({ address }) {
                     value={invoiceText}
                     onChange={(event) => {
                       invalidateInvoiceProposal()
+                      // Emptying the text removes the invoice, and its
+                      // reference with it.
+                      if (!event.target.value.trim()) resetInvoiceReference()
                       setInvoiceText(event.target.value)
                       setInvoiceFile(null)
                       setInvoiceScanned(false)
@@ -943,7 +1006,9 @@ export function PaymentConsole({ address }) {
             }
           />
           <label className="block max-w-xs space-y-2 text-sm font-medium text-[#2a4234]">
-            Amount ({chainConfig?.assetSymbol || chainConfig?.symbol || "MEC"})
+            {assetSymbolOf(chainConfig)
+              ? `Amount (${assetSymbolOf(chainConfig)})`
+              : "Amount"}
             <Input
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
@@ -965,23 +1030,48 @@ export function PaymentConsole({ address }) {
               required
             />
           </label>
-          <label className="block max-w-sm space-y-2 text-sm font-medium text-[#2a4234]">
-            Invoice reference (optional)
+          <div className="block max-w-sm space-y-2 text-sm font-medium text-[#2a4234]">
+            <label htmlFor={referenceInputId} className="block">
+              Invoice reference
+            </label>
             <Input
+              id={referenceInputId}
               value={invoiceReference}
-              onChange={(event) => setInvoiceReference(event.target.value)}
+              onChange={(event) => {
+                setInvoiceReference(event.target.value)
+                setReferenceError("")
+              }}
               disabled={lockedForRecovery}
-              maxLength={128}
+              maxLength={INVOICE_REFERENCE_MAX_LENGTH}
               placeholder="e.g. INV-0042"
               autoComplete="off"
               spellCheck={false}
+              aria-required={!lockedForRecovery}
+              aria-invalid={Boolean(referenceError)}
+              aria-describedby={`${referenceInputId}-hint${referenceError ? ` ${referenceInputId}-error` : ""}`}
               className="h-11 rounded-lg border-[#b9c8bf] bg-white px-3 text-sm text-[#1d382b] placeholder:text-[#5f736a] focus-visible:border-[#58896b] focus-visible:ring-[#88ad91]/40"
             />
-            <span className="block text-xs leading-5 font-normal text-[#46605a]">
-              The supplier&apos;s invoice number. With it, Guardian refuses to
-              pay the same invoice to this supplier twice.
+            {referenceError && (
+              <span
+                id={`${referenceInputId}-error`}
+                role="alert"
+                className="flex items-start gap-1.5 text-xs leading-5 font-medium text-[#9c4937]"
+              >
+                <CircleAlert
+                  className="mt-0.5 size-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                {referenceError}
+              </span>
+            )}
+            <span
+              id={`${referenceInputId}-hint`}
+              className="block text-xs leading-5 font-normal text-[#46605a]"
+            >
+              The supplier&apos;s invoice number. Guardian refuses to pay the
+              same invoice to this supplier twice.
             </span>
-          </label>
+          </div>
           <details className="rounded-lg border border-[#d5e0d7] px-4 py-3 text-sm">
             <summary className="cursor-pointer font-medium text-[#2a4234]">
               Test a changed address (simulate an attack)
@@ -1038,7 +1128,7 @@ export function PaymentConsole({ address }) {
               className="h-11 rounded-lg bg-[#1e4936] px-5 text-sm text-white hover:bg-[#153a2a]"
             >
               {busy
-                ? "Submitting…"
+                ? "Submittingâ€¦"
                 : lockedForRecovery
                   ? "Resume same operation"
                   : "Review payment"}
@@ -1097,8 +1187,8 @@ export function PaymentConsole({ address }) {
               )}
             {operation.decisionPayeeVersion !== undefined && (
               <p className="text-sm">
-                Signed payee version {operation.signedPayeeVersion} · version at
-                decision {operation.decisionPayeeVersion}
+                Signed payee version {operation.signedPayeeVersion} Â· version
+                at decision {operation.decisionPayeeVersion}
               </p>
             )}
             {operation.settlementTransactionHash && (
@@ -1225,7 +1315,7 @@ export function PaymentConsole({ address }) {
             <div className="flex justify-between gap-4">
               <dt className="text-[#66737D]">Chain</dt>
               <dd className="font-mono">
-                {chainConfig?.chainId ?? "Loading…"}
+                {chainConfig?.chainId ?? "Loadingâ€¦"}
               </dd>
             </div>
             <div className="space-y-1">
@@ -1235,15 +1325,15 @@ export function PaymentConsole({ address }) {
             <div className="space-y-1">
               <dt className="text-[#66737D]">Vault</dt>
               <dd className="font-mono text-xs break-all">
-                {chainConfig?.vault || "Loading…"}
+                {chainConfig?.vault || "Loadingâ€¦"}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-[#66737D]">Asset</dt>
               <dd className="min-w-0 text-right font-mono text-xs break-all">
                 {chainConfig
-                  ? `${chainConfig.symbol} · ${chainConfig.asset}`
-                  : "Loading…"}
+                  ? `${chainConfig.symbol} Â· ${chainConfig.asset}`
+                  : "Loadingâ€¦"}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
@@ -1262,12 +1352,13 @@ export function PaymentConsole({ address }) {
               <dt className="text-[#66737D]">Purpose</dt>
               <dd className="break-words">{purpose}</dd>
             </div>
-            {invoiceReference.trim() && (
-              <div className="space-y-1">
-                <dt className="text-[#66737D]">Invoice reference</dt>
-                <dd className="break-words">{invoiceReference.trim()}</dd>
-              </div>
-            )}
+            <div className="space-y-1">
+              <dt className="text-[#66737D]">Invoice reference</dt>
+              <dd className="break-words">
+                {invoiceReference.trim() ||
+                  "None (saved before references were required)"}
+              </dd>
+            </div>
             {recipientChanged && (
               <div className="rounded-lg border border-[#f0d8d0] bg-[#fff5f1] p-3 text-xs leading-5 text-[#8c4939]">
                 This address does not match the owner-approved destination. The
@@ -1296,7 +1387,7 @@ export function PaymentConsole({ address }) {
               }
             >
               {busy
-                ? "Submitting…"
+                ? "Submittingâ€¦"
                 : lockedForRecovery
                   ? "Resume same operation"
                   : "Confirm payment request"}

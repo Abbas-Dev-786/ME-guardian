@@ -695,6 +695,7 @@ test(
         chainId: 1,
         vault: zeroAddress,
         ...retriedJob.proposal,
+        invoiceReference: `INV-${operationId}`,
       });
       rpcProxy.dropNextBroadcastResponses(1);
       const paymentResponse = await fetch(paymentUrl, {
@@ -733,6 +734,7 @@ test(
         operationId: alternateAddressOperationId,
         ...retriedJob.proposal,
         proposedRecipient: alternateRecipient,
+        invoiceReference: `INV-${alternateAddressOperationId}`,
       };
       const blockedConcurrentPayment = await fetch(paymentUrl, {
         method: "POST",
@@ -850,6 +852,7 @@ test(
           operationId,
           ...retriedJob.proposal,
           amount: "0.0000000000000002",
+          invoiceReference: `INV-${operationId}`,
         }),
       });
       assert.equal(changedAmountPayment.status, 409);
@@ -935,6 +938,7 @@ test(
         body: JSON.stringify({
           operationId: stalePolicyOperationId,
           ...retriedJob.proposal,
+          invoiceReference: `INV-${stalePolicyOperationId}`,
         }),
       });
       const stalePolicySubmitted = await stalePolicyResponse.json();
@@ -982,6 +986,7 @@ test(
         body: JSON.stringify({
           operationId: insufficientGasOperationId,
           ...retriedJob.proposal,
+          invoiceReference: `INV-${insufficientGasOperationId}`,
         }),
       });
       assert.equal(insufficientGasResponse.status, 400);

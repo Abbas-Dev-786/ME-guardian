@@ -26,6 +26,25 @@ function cleanText(value) {
     .trim()
 }
 
+// A PDF or a scan may wrap a long 0x value onto the next line, for example a
+// 64-digit supplier ID printed as 58 digits, a line break, then 6 digits. The
+// two parts are joined back only when the first part is 0x and hex that is not
+// already 40 or 64 digits long, the next line starts with hex that ends at a
+// word boundary, and together they make exactly 40 or 64 hex digits. A complete
+// address is never extended, and nothing is joined across a blank line.
+const WRAPPED_HEX =
+  /(?<![0-9A-Za-z_])(0[xX])([0-9a-fA-F]+) ?\n ?([0-9a-fA-F]+)(?![0-9A-Za-z_])/g
+const FULL_HEX_LENGTHS = new Set([40, 64])
+
+export function joinWrappedHex(text) {
+  return String(text).replace(WRAPPED_HEX, (match, prefix, head, tail) =>
+    !FULL_HEX_LENGTHS.has(head.length) &&
+    FULL_HEX_LENGTHS.has(head.length + tail.length)
+      ? `${prefix}${head}${tail}`
+      : match
+  )
+}
+
 const isPdf = (file) =>
   file.type === "application/pdf" || /\.pdf$/i.test(file.name || "")
 const isImage = (file) =>
@@ -288,19 +307,19 @@ export async function readInvoice(file, { onStatus } = {}) {
     text = cleanText(await file.text())
   } else if (isPdf(file)) {
     const pdf = await openPdf(file)
-    text = cleanText(await pdfText(pdf))
+    text = joinWrappedHex(cleanText(await pdfText(pdf)))
     if (text.length < MIN_TEXT_CHARACTERS) {
       // No text layer: this is a scan saved as a PDF.
       const scan = await recognize(await scannedPdfSources(pdf), onStatus)
       checkScan({ ...scan, text: cleanText(scan.text) })
-      text = repairScannedHex(cleanText(scan.text))
+      text = repairScannedHex(joinWrappedHex(cleanText(scan.text)))
       method = "scan"
     }
   } else if (isImage(file)) {
     const canvas = await imageToCanvas(file)
     const scan = await recognize([async () => canvas], onStatus)
     checkScan({ ...scan, text: cleanText(scan.text) })
-    text = repairScannedHex(cleanText(scan.text))
+    text = repairScannedHex(joinWrappedHex(cleanText(scan.text)))
     method = "scan"
   } else {
     throw new Error(

@@ -59,6 +59,12 @@ const view = (r) => ({
   createdAt: new Date(r.created_at).toISOString(),
   updatedAt: new Date(r.updated_at).toISOString(),
 })
+// A proposal refused with a message the owner can act on (HTTP 400).
+class ProposalRejected extends Error {}
+
+export const INVOICE_REFERENCE_REQUIRED =
+  "invoiceReference is required: enter the supplier's invoice number or another ID unique to this invoice, so Guardian can refuse paying the same invoice twice."
+
 const serialise = (value) =>
   JSON.stringify(value, (_, item) =>
     typeof item === "bigint" ? item.toString() : item
@@ -82,10 +88,14 @@ function validate(input) {
     input.purpose.length > 240
   )
     throw new Error("Invalid proposal")
-  // The invoice reference is optional here (the agent route requires it).
+  // A missing reference is allowed only to continue an operation recorded
+  // before references were required; postCloudflarePayment checks that. A
+  // reference that is sent must be valid.
   const reference = input.invoiceReference ?? null
-  if (reference !== null && invoiceReferenceProblem(reference))
-    throw new Error("Invalid proposal")
+  if (reference !== null) {
+    const problem = invoiceReferenceProblem(reference)
+    if (problem) throw new ProposalRejected(problem)
+  }
   // Body fields such as `vault` or `chainId` are ignored: the vault comes from
   // the x-guardian-vault header (one of the wallet's own) and the chain from config.
   return {
@@ -401,6 +411,18 @@ export async function postCloudflarePayment(
       throw new Error("Invalid limit")
     phase = "record"
     const legacy = access.tenant.source === "legacy"
+    // A new payment must name its invoice, so a second operationId for the
+    // same invoice is refused below. Without a reference the request only
+    // continues an operation recorded before references were required.
+    if (
+      proposal.invoiceReference === undefined &&
+      !(await db
+        .prepare(
+          "SELECT 1 AS found FROM payment_operations WHERE operation_id=? AND owner_address=?"
+        )
+        .get(operationId, ownerKey))
+    )
+      throw new ProposalRejected(INVOICE_REFERENCE_REQUIRED)
     const key =
       proposal.invoiceReference === undefined
         ? null
@@ -718,6 +740,13 @@ export async function postCloudflarePayment(
   } catch (error) {
     if (error instanceof AccessError)
       return json({ error: error.message }, error.status)
+    if (error instanceof ProposalRejected) {
+      console.error("Guardian payment rejected:", phase, "invoice reference")
+      return json(
+        { error: error.message, code: "INVALID_INVOICE_REFERENCE" },
+        400
+      )
+    }
     if (error instanceof PaymentsPaused)
       return json({ error: error.message }, 503)
     if (error instanceof MandateConflict) {

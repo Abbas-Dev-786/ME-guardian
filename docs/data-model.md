@@ -76,8 +76,16 @@ toward the per-request bound. If the open rows exceed the bound, the list is
 sha256 of `chainId|vault|payeeId|normalized invoice reference`. The insert
 refuses a second operation with the same key unless the earlier one is in a
 status where no funds moved and none can (see `invoiceHolder` in
-`web/server/payments/cloudflare-owner-route.mjs`). Agent requests must carry an
-invoice reference; owner payments may.
+`web/server/payments/cloudflare-owner-route.mjs`). Agent requests and new owner
+payments must carry an invoice reference. An owner operation stored before
+references were required keeps resuming without one.
+
+**`0029_monitor_cursor.sql`** adds `monitor_cursors(name, after_key,
+updated_at)` and the index `vault_agents_monitor_order`. The ops monitor checks
+up to 200 `vault_agents` rows per run after the stored vault address and wraps
+to the first vault at the end, so every agent is checked in turn. Until the
+migration is applied the monitor checks the first batch only and raises
+`monitor-cursor-missing`.
 
 **Jobs `0002_job_retries.sql`** adds `payment_jobs.attempts` and `retry_at`. A
 job that ended rate limited (after `retry_at`), provider unavailable, or failed

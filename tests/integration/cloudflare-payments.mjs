@@ -128,6 +128,7 @@ export async function exerciseCloudflarePayments(
     proposedRecipient: vendor.address,
     amount: "0.000000000000000001",
     purpose: "Cloudflare integration",
+    invoiceReference: `INT-${operationId}`,
   });
   const request = () =>
     new Request(`${config.origin}/api/owner/payment-operations`, {
@@ -171,6 +172,7 @@ export async function exerciseCloudflarePayments(
         proposedRecipient: vendor.address,
         amount: "0.000000000000000001",
         purpose: "Insufficient gas test",
+        invoiceReference: `INT-${insufficientGasOperationId}`,
       }),
     }),
     state,

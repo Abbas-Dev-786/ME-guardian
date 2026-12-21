@@ -25,6 +25,8 @@ const payeeId = required("GUARDIAN_SECOND_AGENT_PAYEE_ID")
 const proposedRecipient = required("GUARDIAN_SECOND_AGENT_RECIPIENT")
 const amount = required("GUARDIAN_SECOND_AGENT_AMOUNT")
 const purpose = required("GUARDIAN_SECOND_AGENT_PURPOSE")
+// The owner payment route requires the supplier's invoice number.
+const invoiceReference = required("GUARDIAN_SECOND_AGENT_INVOICE_REFERENCE")
 const assetDecimals = Number(required("GUARDIAN_SECOND_AGENT_ASSET_DECIMALS"))
 const publicClient = createPublicClient({ transport: http(rpcUrl.href) })
 
@@ -117,6 +119,7 @@ const response = await fetch(new URL("/api/owner/payment-operations", origin), {
     proposedRecipient,
     amount,
     purpose,
+    invoiceReference,
   }),
   signal: AbortSignal.timeout(45_000),
 })

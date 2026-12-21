@@ -286,6 +286,7 @@ test(
             proposedRecipient: payout.address,
             amount,
             purpose: "Phase 3 test payment",
+            invoiceReference: `INV-${operationId}`,
           },
         }),
         state(),

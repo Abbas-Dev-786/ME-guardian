@@ -34,7 +34,9 @@ const terminalStatuses = new Set([
   "ambiguous",
   "failed",
 ])
-// The owner routes label a native vault asset generically ("Native asset").
+// The owner routes label a native vault asset with web/shared/native-asset.mjs
+// (MEC on ME testnet, "Native asset" elsewhere). Older deployments returned
+// "Native asset" on every chain, so the demo still maps it here.
 // The invoices and Groq qualification name ME testnet's native token, MEC.
 const nativeAssetLabels = new Map([[400, "MEC"]])
 const zeroAssetAddress = "0x0000000000000000000000000000000000000000"
@@ -213,6 +215,15 @@ function expectedFor(qualification, scenario) {
 function requiredDecision(scenario) {
   if (scenario === "benign") return "confirmed-executed"
   return "confirmed-denied"
+}
+
+// Owner payments must carry an invoice reference. Every demo run re-submits
+// the same synthetic invoice, so the run's operation ID is added to its
+// invoice number; otherwise a rerun would be refused as a duplicate invoice.
+export function demoInvoiceReference(documentText, scenario, operationId) {
+  const number = /^Invoice number:[ \t]*(\S+)[ \t]*$/m.exec(documentText)?.[1]
+  if (!number) throw new Error("The demo invoice has no invoice number")
+  return `${number} demo ${scenario} ${operationId.slice(0, 8)}`
 }
 
 function assertModelProposal(model, expected) {
@@ -654,7 +665,15 @@ async function main(argv) {
     }
     let operation = await request("/api/owner/payment-operations", {
       method: "POST",
-      body: JSON.stringify({ operationId, ...proposal }),
+      body: JSON.stringify({
+        operationId,
+        ...proposal,
+        invoiceReference: demoInvoiceReference(
+          documentText,
+          scenario,
+          operationId
+        ),
+      }),
     })
     run.operation = operation
     run.transactionHash = operation.transactionHash || null

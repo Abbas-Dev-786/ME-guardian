@@ -220,10 +220,54 @@ test("the same invoice under a new operationId is refused; a retry of the same o
   assert.notEqual(other.status, 409);
   assert.ok(await row(otherPayee), "recorded for the other supplier");
 
-  // Owner payments without a reference are never matched.
+  // A new owner payment without a reference is refused with a clear message,
+  // and nothing is recorded.
   const plain = randomUUID();
-  assert.notEqual((await pay({ operationId: plain })).status, 409);
-  assert.equal((await row(plain)).invoice_key, null);
+  const missing = await pay({ operationId: plain });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.body.code, "INVALID_INVOICE_REFERENCE");
+  assert.match(missing.body.error, /invoiceReference is required/);
+  assert.equal(await row(plain), null, "nothing was recorded");
+  for (const invoiceReference of ["", "   ", "INV\n1", 42]) {
+    const invalid = await pay({ invoiceReference });
+    assert.equal(invalid.status, 400, JSON.stringify(invoiceReference));
+    assert.equal(invalid.body.code, "INVALID_INVOICE_REFERENCE");
+    assert.match(invalid.body.error, /invoiceReference must/);
+  }
+});
+
+test("an operation stored without a reference still resumes without one", async (t) => {
+  const { binding, pay, row } = await setup(t);
+  // Recorded before references were required.
+  const legacyProposal = {
+    payeeId: payeeA,
+    proposedRecipient: recipient,
+    amount: "0.0001",
+    purpose: "Invoice payment",
+  };
+  const stored = randomUUID();
+  await binding
+    .prepare(
+      "INSERT INTO payment_operations (operation_id,owner_address,payload_hash,status,created_at,updated_at,chain_id,vault_address,tx_hash) VALUES (?,?,?,'submitted',0,0,?,?,?)",
+    )
+    .bind(
+      stored,
+      owner.toLowerCase(),
+      proposalPayloadHash(legacyProposal),
+      chainId,
+      vault.toLowerCase(),
+      `0x${"ab".repeat(32)}`,
+    )
+    .run();
+  const resumed = await pay({ operationId: stored });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  assert.equal(resumed.body.operationId, stored);
+  assert.equal(resumed.body.status, "submitted");
+  assert.equal((await row(stored)).invoice_key, null);
+  // Changed input under the same ID is still different input.
+  const changed = await pay({ operationId: stored, amount: "0.0002" });
+  assert.equal(changed.status, 409);
+  assert.match(changed.body.error, /different input/);
 });
 
 test("a reference is free again once its operation ended without moving funds", async (t) => {

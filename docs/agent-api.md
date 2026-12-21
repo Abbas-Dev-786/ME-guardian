@@ -287,8 +287,21 @@ at `GET /api/verify/decisions/{txHash}` on the same deployment.
 
 `supplierDisplayId` is the payee ID of the approved supplier you expect the invoice to be
 from. The model is instructed to extract a payment only when the invoice shows that ID,
-a payout address and an amount. Guardian rejects a proposal whose supplier ID differs
-from the requested ID. The model can still misread invoice data, so review every field.
+a payout address and an amount. Guardian then checks the proposal against the invoice
+text and rejects it (`invalid_output` with a validation code) unless:
+
+- `currencyLabel` is a currency code such as `MEC` (`invalid_currency_label` otherwise);
+- the invoice contains `supplierDisplayId` (line breaks inside the ID are ignored) and
+  no other ID labelled "Supplier ID", "Payee ID" or "Vendor ID" (`supplier_not_in_invoice`,
+  `conflicting_supplier_id`);
+- the amount appears in the invoice tagged with `currencyLabel`, such as `0.5 MEC` or
+  `MEC 0.5` (`amount_not_in_settlement_currency`), and no total on the invoice in that
+  currency states a different amount (`conflicting_settlement_total`);
+- the purpose and payout address appear in the invoice.
+
+These checks catch a model that picks the wrong number, such as a quantity or a price in
+another currency. They do not catch an invoice that itself states a wrong amount or
+address, so review every field.
 
 `documentText` is at most 12,000 characters. The text is sent to Guardian's model
 provider, so use test invoices only. Each proposal counts against the vault owner's daily

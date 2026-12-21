@@ -15,6 +15,7 @@ import {
   requireOrigin,
 } from "@/server/vaults/access.mjs"
 import { agentForVault } from "@/server/vaults/agents.mjs"
+import { nativeAssetSymbol } from "@/shared/native-asset.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -167,7 +168,7 @@ export async function GET(request) {
             args: [deployment.vault],
             blockNumber: block.number,
           })
-    let symbol = "Native asset"
+    let symbol = nativeAssetSymbol(config.chainId)
     let decimals = 18
     let allowance = null
     if (asset.toLowerCase() !== zeroAddress.toLowerCase()) {
