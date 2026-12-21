@@ -4,6 +4,7 @@ import {
   getAddress,
   zeroAddress,
 } from "viem"
+import { reasonName } from "../../shared/reason-codes.mjs"
 import { paymentIntentDigest } from "../../shared/typed-data.mjs"
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
 import passportAbi from "../../shared/abi/AgentPassportRegistry.json" with { type: "json" }
@@ -390,6 +391,10 @@ export async function readPaymentReceipt(
         decision.args.reasonCode === undefined
           ? null
           : Number(decision.args.reasonCode),
+      reasonName:
+        decision.args.reasonCode === undefined
+          ? null
+          : reasonName(decision.args.reasonCode),
       requestHash,
       intent: {
         agentId: intent.agentId.toString(),

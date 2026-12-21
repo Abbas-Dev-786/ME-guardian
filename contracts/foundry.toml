@@ -9,6 +9,11 @@ remappings = [
     "@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/"
 ]
 
+[fmt]
+# GuardianVault.sol is excluded from formatting on purpose: any whitespace change alters the
+# compiler metadata hash, and so the creation code that deployed factories pin by hash.
+ignore = ["src/GuardianVault.sol"]
+
 [lint]
 severity = ["high", "med"]
 

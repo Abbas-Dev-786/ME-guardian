@@ -10,7 +10,7 @@ The MCP server in [`packages/guardian-agent-mcp`](../packages/guardian-agent-mcp
 is the easiest way to use these routes from a coding harness. Its README has the full
 steps. In short:
 
-1. **Install** with `npx -y guardian-agent-mcp@3.1.0 install`. It previews
+1. **Install** with `npx -y guardian-agent-mcp@3.1.1 install`. It previews
    the exact config change for Claude Code (project `.mcp.json`), Cursor, Kiro or Codex,
    merges only Guardian's entry and writes only after you confirm with `--yes`. It never
    runs during `npm install`. Prefer personal scope: a project file can be edited by
@@ -48,6 +48,7 @@ Storage and security boundaries:
 - Code running as your user on the same machine can use a signer you have authorized,
   within the mandate's limits. `guardian_logout` revokes this installation's credential
   only. It does **not** revoke the on-chain mandate; the owner does that separately.
+
 ## Before the agent can pay
 
 The vault owner does these once, in the owner console (see the [owner guide](owner-guide.md)):
@@ -71,7 +72,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import { requestPayment } from "./web/shared/agent-client.mjs"
 
 const result = await requestPayment({
-  baseUrl: "https://guardian-verifier-staging.abbasbhp787.workers.dev",
+  baseUrl: "https://guardian-verifier.abbasbhp787.workers.dev",
   vault: "0xYourVault",
   credential: process.env.AGENT_CREDENTIAL,
   account: privateKeyToAccount(process.env.AGENT_KEY),

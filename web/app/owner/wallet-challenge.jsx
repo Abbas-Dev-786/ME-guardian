@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { ArrowDown, CheckCircle2, Fingerprint, Wallet } from "lucide-react"
 import { GateTransaction } from "./gate-transaction"
 import { MeAddress } from "./me-address"
+import { MePassConnect } from "./me-pass-connect"
 import { PaymentConsole } from "./payment-console"
 import { VaultControls } from "./vault-controls"
 import { EnrollmentConsole } from "./enrollment-console"
@@ -266,6 +267,10 @@ export function WalletChallenge({ children, afterVault }) {
               </Button>
             )}
           </div>
+          <MePassConnect
+            walletAddress={verifiedAddress}
+            association={association}
+          />
           {wallets.length === 0 && (
             <div className="mt-3 rounded-xl bg-[#f6f1e8] px-4 py-3 text-sm leading-6 text-[#6f5a38]">
               <p>

@@ -25,6 +25,9 @@ export const DEFAULT_ORIGIN =
   "https://guardian-verifier.abbasbhp787.workers.dev";
 export const PROFILE_VERSION = 1;
 export const SECRET_NAMES = Object.freeze(["agent-key", "credential"]);
+// A credential issued for a pairing attempt is staged under this name until the
+// attempt is confirmed to own the profile, then moved to "credential".
+export const STAGED_CREDENTIAL = /^credential-staged-[A-Za-z0-9-]{8,64}$/;
 
 const STATES = new Set(["signed_out", "pending", "connected"]);
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -210,7 +213,7 @@ export function createProfileStore({
     secretStore ?? createSecretStore({ dir: path.join(root, "secrets") });
 
   const secretKey = (name) => {
-    if (!SECRET_NAMES.includes(name)) {
+    if (!SECRET_NAMES.includes(name) && !STAGED_CREDENTIAL.test(name)) {
       throw new ProfileError("invalid_secret_name", "Unknown secret name.");
     }
     return `${originId}:${name}`;
@@ -414,8 +417,11 @@ export function createProfileStore({
         "update requires a mutator function.",
       );
     }
-    const secrets = Object.entries(options.secrets ?? {});
-    for (const [name] of secrets) secretKey(name);
+    const staticSecrets =
+      typeof options.secrets === "function"
+        ? []
+        : Object.entries(options.secrets ?? {});
+    for (const [name] of staticSecrets) secretKey(name);
     return withLock(async () => {
       const { profile, corrupt } = await load();
       if (corrupt === "unsupported_version") {
@@ -431,19 +437,30 @@ export function createProfileStore({
           "Mutator must return the next profile.",
         );
       }
+      // `secrets` may be a function of (next, current) so the secrets written
+      // can depend on what the mutator decided, under the same lock.
+      const secrets =
+        typeof options.secrets === "function"
+          ? Object.entries(options.secrets(next, profile) ?? {})
+          : staticSecrets;
+      for (const [name] of secrets) secretKey(name);
+      // Previous values, so a failure restores the prior credential instead of
+      // deleting access the owner still has.
       const applied = [];
       try {
         for (const [name, value] of secrets) {
+          const previous = await store.get(secretKey(name)).catch(() => null);
           if (value === null) await store.delete(secretKey(name));
           else await store.set(secretKey(name), value);
-          applied.push(name);
+          applied.push([name, previous]);
         }
         return await writeProfile(next);
       } catch (error) {
-        // Do not leave a credential behind for metadata that was not written.
-        for (const name of applied) {
-          if (name === "credential")
+        for (const [name, previous] of applied.reverse()) {
+          if (name === "agent-key") continue;
+          if (previous === null || previous === undefined)
             await store.delete(secretKey(name)).catch(() => {});
+          else await store.set(secretKey(name), previous).catch(() => {});
         }
         throw error;
       }

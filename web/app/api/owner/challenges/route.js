@@ -1,5 +1,6 @@
 import { identityHandlers } from "@/server/identity/runtime.mjs"
 import { checkChain, loadConfig } from "@/scripts/lib/config.mjs"
+import { mePassAvailableNow } from "@/server/me-pass/availability.mjs"
 
 export const runtime = "nodejs"
 
@@ -60,6 +61,7 @@ export async function GET() {
         confirmations: config.confirmations,
         checkpoint: { number: result.number, hash: result.hash },
         walletNetwork: walletNetwork(config),
+        mePassAvailable: await mePassAvailableNow(config),
       },
       { headers: { "Cache-Control": "no-store" } }
     )

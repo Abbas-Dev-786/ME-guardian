@@ -77,6 +77,13 @@ export async function runIdentityRetention({
       "DELETE FROM mcp_pairing_attempts WHERE expires_at < ?",
       now - DAY
     ),
+    // Rule: ME Pass attempts are deleted 1 day after they expired. An attempt
+    // lives at most 10 minutes; only digests and one validated address were
+    // stored, so this removes finished and abandoned attempts alike.
+    mePassAttempts: await changes(
+      "DELETE FROM me_pass_attempts WHERE expires_at < ?",
+      now - DAY
+    ),
   }
   // Rule: keep supplier signatures while the payee version is active, plus
   // 90 days. A proof older than 90 days is cleared once the chain shows its

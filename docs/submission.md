@@ -24,15 +24,16 @@ Invoice redirection: an invoice says "our bank details changed, pay this new add
 - **Ordered policy checks** with stable reason codes. A denial is committed on chain as `PaymentDenied(reason)` and moves no funds.
 - **Verified supplier approval.** The supplier signs an EIP-712 proof for its payout address. The owner approves that exact address.
 - **ME ID gated enrollment.** An agent can be enrolled only after Guardian's issuer signs a one-hour claim that the owner's wallet has an ME ID association.
-- **Owner console** (`/owner`): vault and limits, suppliers, agent, and pay. Invoices are uploaded as text PDF, scanned PDF, photo or text. They are read in the browser, and only extracted text goes to the model.
+- **Owner console** (`/owner`): vault and limits, suppliers, agent, and pay. Invoices are uploaded as text PDF, scanned PDF, photo or text. They are read in the browser, and only extracted text goes to the model. Without a wallet, `/owner/preview` shows a read-only view of the real demo vault.
 - **Public verifier** (`/verify`): payment lookup and agent status, read from the chain, no wallet.
 - **Guided demo** (`/demo`): three recorded runs, no wallet.
-- **Agent API v1 and MCP server** (`guardian-agent-mcp` on npm) so a separately written agent can pay within its mandate.
+- **Agent API v1 and MCP server** (`guardian-agent-mcp` 3.1.1 on npm) so a separately written agent can pay within its mandate. The agent signs in through the browser (`login`, then `/connect/mcp`): the owner approves the device, signer, scopes and duration, and the agent key stays on the agent's machine.
 - **Separate private Workers** for identity, signing, relaying, model calls and monitoring. Keys never sit in the web app.
 
 ## How Guardian differs from a spending limit
 
 Safe allowances, Zodiac Roles and Coinbase Wallet MCP provide spending controls. Zodiac Roles can also restrict addresses, functions and parameters. Guardian combines supplier address proofs and versions, recorded policy refusals, ME ID-backed agent enrollment and a public verifier. Details and sources: [README](../README.md#how-guardian-differs-from-a-spending-limit).
+
 ## How it uses ME Network
 
 | ME access method | Use |
@@ -51,11 +52,14 @@ What is on ME Network: the contracts below, the original demo vault, a closed ar
 | Guided demo, no wallet | https://guardian-verifier.abbasbhp787.workers.dev/demo |
 | Public verifier, no wallet | https://guardian-verifier.abbasbhp787.workers.dev/verify |
 | Owner console | https://guardian-verifier.abbasbhp787.workers.dev/owner (needs a wallet with an ME ID) |
+| Owner console preview, no wallet | https://guardian-verifier.abbasbhp787.workers.dev/owner/preview (read-only view of the demo vault) |
+| Agent sign-in page | https://guardian-verifier.abbasbhp787.workers.dev/connect/mcp (opened from `npx guardian-agent-mcp login`) |
+| API spec | https://guardian-verifier.abbasbhp787.workers.dev/openapi.yaml |
 | Agent package | https://www.npmjs.com/package/guardian-agent-mcp |
 | Source | https://github.com/Abbas-Dev-786/ME-guardian |
 | Run locally | [`development.md`](development.md) |
 
-To try it without a wallet: open `/demo`, step through the three runs, and open each decision in the verifier.
+To try it without a wallet: open `/demo`, step through the three runs, and open each decision in the verifier. `/owner/preview` shows the demo vault's limits, supplier, agent mandates and decisions.
 
 ## Run records
 
@@ -65,11 +69,12 @@ Every hash below is in the repository's evidence files. On 2026-12-19 each trans
 
 | Contract | Address | Runtime size |
 | --- | --- | --- |
-| `GuardianVaultFactory` | `0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701` | 1,926 bytes |
-| `IdentityAttestationRegistry` (set-1) | `0xB5f3D2a70FE2bC6fa310029ed82c90937D4eD5dC` | 11,776 bytes |
-| `AgentPassportRegistry` (set-1) | `0x88ee8Eb925950Df90BBC840e144b3485Ce599dAe` | 5,974 bytes |
+| `GuardianVaultFactory` (set-1) | `0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701` | 1,926 bytes |
+| `GuardianVaultFactory` (set-2, current; block 5962484) | `0x903fcF9F3F4b4613Dcc9B57CfDf1F4EC86069Cb0` | 1,926 bytes |
+| `IdentityAttestationRegistry` (set-1 and set-2) | `0xB5f3D2a70FE2bC6fa310029ed82c90937D4eD5dC` | 11,776 bytes |
+| `AgentPassportRegistry` (set-1 and set-2) | `0x88ee8Eb925950Df90BBC840e144b3485Ce599dAe` | 5,974 bytes |
 | Original demo vault (older build) | `0x660d0E2046A8c76e05C742BB55405cf84b98453b` | 13,874 bytes |
-| Arena vault (current build, closed) | `0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC` | 21,162 bytes |
+| Arena vault (later build with review holds, closed) | `0x086b5B85C31fAD04b6F79b3C73D8568408e52aBC` | 21,162 bytes |
 | Original identity registry | `0x0c57dc73Be774B65F51aA895d64248c523Eefad1` | 11,776 bytes |
 | Original passport registry | `0x091966940a4c8e4B726a573305D0A5F68bfbbF3C` | 5,974 bytes |
 
@@ -96,7 +101,7 @@ Source: `evidence/acceptance/DEMO-01.json`.
 
 The independent agent was written from the API docs alone and passed 12 of 12 checks.
 
-On 2026-12-19 a separate MCP client agent paid on production through `guardian-agent-mcp`, using only MCP tools (`evidence/external-mcp-agent/`, 12 of 12 steps):
+On 2026-12-19 a separate MCP client agent paid on production through the `guardian-agent-mcp` tools, run from the package's repository source rather than the npm build (`evidence/external-mcp-agent/`, 12 of 12 steps):
 
 | Run | Transaction |
 | --- | --- |
@@ -104,7 +109,7 @@ On 2026-12-19 a separate MCP client agent paid on production through `guardian-a
 | Invoice with changed bank details: the model proposed the new address, the vault denied it (reason 10) | `0x7d7139d41253059550e42f5aa26a813da6759c5389382c380d2b4078d7b115f4` |
 | The owner prepared a payment; the agent found it with `list_pending_payments` and paid it with `confirm_pending_payment` | `0xc9a1c576fcb78d4702070ef31cf366c3192ed45b2928c301acfe10c445bcc048` |
 
-On 2026-12-20 Kiro CLI used Guardian's published MCP server to pay an approved invoice, submit a changed-address request that the vault denied, and confirm an owner-prepared payment. The tool transcript, transaction links and limitations of the recording are in [`evidence/assistant-mcp-session`](../evidence/assistant-mcp-session/README.md). The changed-address prompt included the expected denial.
+On 2026-12-20 Kiro CLI used the published `guardian-agent-mcp@2.1.0` from npm (before the 3.x browser sign-in) to pay an approved invoice, submit a changed-address request that the vault denied, and confirm an owner-prepared payment. The tool transcript, transaction links and limitations of the recording are in [`evidence/assistant-mcp-session`](../evidence/assistant-mcp-session/README.md). The changed-address prompt included the expected denial.
 
 ### Arena vault (owner-only acceptance, closed to the public)
 
@@ -136,6 +141,7 @@ The repository's first commit is dated 2026-12-02. It holds the design brief v3.
 | 2026-12-17 | Multi-user production release, agent API v1 with credentials, MCP package published to npm, independent-agent test, release acceptance checklist, UI fixes. |
 | 2026-12-18 | Verifier reads the chain in the browser when the Worker RPC is blocked. Release hardening: arena issuer key in its own Worker, security headers, stricter MCP checks, audit gate in CI. |
 | 2026-12-19 | Invoice upload with text PDF, scan and photo support and self-hosted OCR, owner console redesign, documentation rewrite and repository cleanup. |
+| 2026-12-20 to 12-21 | MCP browser sign-in (`login`, `/connect/mcp`, scoped credentials, local signer storage), read-only owner preview, closed-arena evidence pages, wallet network switching, package 3.1.x, and an optional ME Pass account check that is deployed but disabled. |
 
 ## Limitations
 
@@ -144,8 +150,11 @@ See [`security.md`](security.md) for the full list. The ones a judge should know
 - Testnet only, test MEC only. No independent audit.
 - The ME ID check is made by Guardian's trusted issuer, not by the contracts.
 - The registry admin is a single key, not a multisig.
-- The original demo vault runs an older build (13,874 bytes against 21,162 bytes) without owner review holds.
-- The arena is built but closed.
+- The original demo vault runs an older build (13,874 bytes against 21,162 bytes for the arena vault) without owner review holds.
+- The arena is built but closed to public writes (admission closed 2026-12-14). One acceptance case, stopping during an in-flight payment, is still open.
+- The MCP browser sign-in was verified on staging with a real owner wallet (approval, live status, read tools, restart). The author ran this by hand on 2026-12-21; its terminal output is not stored in `evidence/`. That staging vault held no funds, so no payment was made through that login. Payments through the MCP, changed-recipient refusal, duplicate prevention, holds, receipts and revocation are covered by the local integration suite against a local chain.
+- An owner approves or declines a held payment with a wallet transaction in the console. The tests send the same contract calls directly, but no browser test clicks those buttons.
+- The optional ME Pass account check is switched off. Its code is part of the deployed app, but no ME Pass settings are configured, the option is hidden, and its routes answer `me_pass_unavailable`. Its database migration (`0032`) is not applied. ME Pass issued an authorization code for this application (120 second lifetime; the author's local check, not stored in `evidence/`), but the phone handoff is undocumented, so no ME Pass login has run. It would only be a hint and never proves vault ownership.
 - OCR can misread an amount or supplier. The vault enforces its policy but cannot verify the intended invoice amount. Review every field.
 
 ## 4-minute demo video outline

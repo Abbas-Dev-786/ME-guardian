@@ -579,15 +579,33 @@ function fakeStore({ persistent = true, unreadableKey = false } = {}) {
     persistent,
     profile: null,
     secrets: new Map(),
-    calls: { ensureSigner: 0, reads: 0 },
+    calls: { ensureSigner: 0, reads: 0, updates: 0 },
+    fail: { update: false, profileWrite: false, setSecret: false },
     async read() {
       store.calls.reads++;
       return store.profile ? structuredClone(store.profile) : null;
     },
-    async update(mutator) {
-      store.profile = mutator(
-        store.profile ? structuredClone(store.profile) : null,
-      );
+    // Mirrors profile.update: the mutator may throw to abort; secrets are
+    // written only when it accepted, and restored if the write fails.
+    async update(mutator, options = {}) {
+      store.calls.updates++;
+      if (store.fail.update) throw new Error("disk full");
+      const current = store.profile ? structuredClone(store.profile) : null;
+      const next = mutator(current);
+      const map =
+        typeof options.secrets === "function"
+          ? options.secrets(next, current)
+          : (options.secrets ?? {});
+      const before = new Map(store.secrets);
+      for (const [name, value] of Object.entries(map)) {
+        if (value === null) store.secrets.delete(name);
+        else store.secrets.set(name, value);
+      }
+      if (store.fail.profileWrite) {
+        store.secrets = before;
+        throw new Error("profile write failed");
+      }
+      store.profile = next;
       return structuredClone(store.profile);
     },
     async clear() {
@@ -597,6 +615,7 @@ function fakeStore({ persistent = true, unreadableKey = false } = {}) {
       return store.secrets.get(name) ?? null;
     },
     async setSecret(name, value) {
+      if (store.fail.setSecret) throw new Error("keychain locked");
       store.secrets.set(name, value);
     },
     async deleteSecret(name) {
@@ -677,6 +696,7 @@ function setup({
   store = fakeStore(),
   pairing = fakePairing(),
   env = {},
+  nowFn = () => NOW,
 } = {}) {
   const delays = [];
   const opened = [];
@@ -685,7 +705,7 @@ function setup({
     env,
     profileStore: store,
     pairing,
-    now: () => NOW,
+    now: nowFn,
     sleep: async (ms) => {
       delays.push(ms);
       await new Promise((resolve) => setImmediate(resolve));
@@ -695,6 +715,10 @@ function setup({
       agentCalls.push({ ...options, account: undefined });
       return {
         vault: options.vault,
+        requestPayment: async () => {
+          agentCalls.push({ requestPayment: true });
+          throw new Error("no payment may be submitted here");
+        },
         paymentStatus: async (operationId) => {
           agentCalls.push({ paymentStatus: operationId });
           return { operationId, status: "confirmed-executed" };
@@ -1291,4 +1315,583 @@ test("vault_summary and supplier_status read through the client and move no fund
     guardian.seen.map((r) => r.method),
     ["GET", "GET", "GET"],
   );
+});
+
+// ---- scope upgrade (plan/ME-pass.md section 3) ---------------------------
+
+const newToken = () => `gak_${"c".repeat(43)}`;
+const otherToken = () => `gak_${"d".repeat(43)}`;
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+
+// A store that already holds working access with `scopes`.
+function connectedStore(scopes = ["status"], { withCredential = true } = {}) {
+  const store = fakeStore();
+  const key = generatePrivateKey();
+  store.secrets.set("agent-key", key);
+  if (withCredential) store.secrets.set("credential", credential);
+  store.profile = {
+    version: 1,
+    state: "connected",
+    origin: ORIGIN,
+    chainId: 400,
+    vault,
+    mandateId: "2",
+    signer: privateKeyToAccount(key).address,
+    scopes,
+    credentialId: "cred-old",
+    expiresAt: new Date(NOW + 86_400_000).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  };
+  return store;
+}
+
+const upgraded = (extra = {}) =>
+  approved({
+    credential: newToken(),
+    credentialId: "cred-new",
+    scopes: ["status", "payments"],
+    ...extra,
+  });
+
+const paymentsCalled = (agentCalls) => agentCalls.some((c) => c.requestPayment);
+
+test("upgrade: an approved upgrade keeps old access until it lands, then switches and survives a restart", async (t) => {
+  const store = connectedStore(["status"]);
+  const signer = store.profile.signer;
+  const pairing = fakePairing({ replies: [{ status: "pending" }, upgraded()] });
+  let release;
+  pairing.gate = new Promise((resolve) => (release = resolve));
+  const { connection, agentCalls } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+
+  const login = (await call("guardian_login", { scopes: ["payments"] }))
+    .structuredContent;
+  assert.equal(login.state, "pending", "new permissions need a fresh decision");
+  assert.deepEqual(pairing.started[0].scopes, ["status", "payments"]);
+  assert.equal(pairing.started[0].signer, signer, "the same signer");
+
+  // Pending upgrade is tracked next to, not instead of, the active access.
+  assert.equal(store.profile.state, "connected");
+  assert.deepEqual(store.profile.scopes, ["status"]);
+  assert.equal(store.profile.pending.humanCode, HUMAN_CODE);
+  assert.equal(store.secrets.get("credential"), credential);
+  const during = (await call("guardian_status")).structuredContent;
+  assert.equal(during.state, "connected");
+  assert.equal(during.pendingUpgrade.humanCode, HUMAN_CODE);
+  assert.equal(
+    (await call("payment_status", payArgs)).isError,
+    undefined,
+    "the old access still works while the owner decides",
+  );
+  assert.equal(
+    agentCalls.filter((c) => c.credential).at(-1).credential,
+    credential,
+  );
+
+  release();
+  assert.equal((await connection.waitForLogin()).state, "connected");
+  assert.equal(store.secrets.get("credential"), newToken());
+  assert.deepEqual(
+    [...store.secrets.keys()].filter((k) => k.startsWith("credential-staged-")),
+    [],
+    "nothing staged is left",
+  );
+  assert.equal(store.profile.pending, undefined);
+  assert.deepEqual(store.profile.scopes, ["status", "payments"]);
+  assert.equal(store.profile.credentialId, "cred-new");
+  assert.equal(store.profile.signer, signer);
+  assert.deepEqual(
+    pairing.disconnects.map((d) => d.credential),
+    [credential],
+    "the replaced credential is revoked",
+  );
+  await call("payment_status", payArgs);
+  assert.equal(
+    agentCalls.filter((c) => c.credential).at(-1).credential,
+    newToken(),
+    "the cached client was replaced",
+  );
+  const status = (await call("guardian_status")).structuredContent;
+  assert.deepEqual(status.scopes, ["status", "payments"]);
+  assert.equal(status.live.valid, true);
+  assert.equal(status.pendingUpgrade, undefined);
+
+  // A restart: a new manager over the same stored profile.
+  const again = setup({ store, pairing: fakePairing() });
+  const resolved = await again.connection.resolve();
+  assert.equal(resolved.mode, "profile");
+  assert.deepEqual(resolved.status.scopes, ["status", "payments"]);
+  assert.equal(resolved.status.signer, signer);
+  assert.equal(
+    again.agentCalls.find((c) => c.credential).credential,
+    newToken(),
+  );
+  const asked = await again.connection.login({
+    scopes: ["status", "payments"],
+  });
+  assert.equal(asked.message, "Already connected.");
+  assert.equal(again.pairing.started.length, 0);
+  assert.equal(
+    paymentsCalled(agentCalls) || paymentsCalled(again.agentCalls),
+    false,
+  );
+});
+
+test("upgrade: the owner approving fewer scopes than asked grants exactly those", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing({
+    replies: [upgraded({ scopes: ["status", "proposals"] })],
+  });
+  const { connection } = setup({ store, pairing });
+  await connection.login({ scopes: ["proposals", "payments"] });
+  assert.deepEqual(pairing.started[0].scopes, [
+    "status",
+    "proposals",
+    "payments",
+  ]);
+  await connection.waitForLogin();
+  assert.deepEqual(store.profile.scopes, ["status", "proposals"]);
+  assert.equal(store.secrets.get("credential"), newToken());
+  const status = await connection.status();
+  assert.deepEqual(status.scopes, ["status", "proposals"]);
+});
+
+test("upgrade: an approval that adds nothing keeps the existing credential and revokes the new one", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing({
+    replies: [upgraded({ scopes: ["status"] })],
+  });
+  const { connection } = setup({ store, pairing });
+  await connection.login({ scopes: ["payments"] });
+  const outcome = await connection.waitForLogin();
+  assert.equal(outcome.state, "connected");
+  assert.equal(outcome.kept, true);
+  assert.equal(store.secrets.get("credential"), credential);
+  assert.equal(store.profile.credentialId, "cred-old");
+  assert.equal(store.profile.pending, undefined);
+  assert.deepEqual(
+    pairing.disconnects.map((d) => d.credential),
+    [newToken()],
+  );
+  assert.equal((await connection.status()).lastLogin.kept, true);
+});
+
+for (const [name, reply] of [
+  ["denial", { status: "denied" }],
+  ["expiry", { status: "expired" }],
+]) {
+  test(`upgrade: ${name} leaves the prior access valid`, async (t) => {
+    const store = connectedStore(["status"]);
+    const pairing = fakePairing({ replies: [reply] });
+    const { connection, agentCalls } = setup({ store, pairing });
+    const { call } = await connectClient(connection, t);
+    await call("guardian_login", { scopes: ["payments"] });
+    assert.equal((await connection.waitForLogin()).state, reply.status);
+    assert.equal(store.profile.state, "connected");
+    assert.deepEqual(store.profile.scopes, ["status"]);
+    assert.equal(store.profile.pending, undefined);
+    assert.equal(store.secrets.get("credential"), credential);
+    const status = (await call("guardian_status")).structuredContent;
+    assert.equal(status.state, "connected");
+    assert.equal(status.lastLogin.state, reply.status);
+    assert.equal((await call("payment_status", payArgs)).isError, undefined);
+    assert.equal(
+      agentCalls.filter((c) => c.credential).at(-1).credential,
+      credential,
+    );
+    assert.deepEqual(pairing.disconnects, []);
+  });
+}
+
+test("upgrade: cancelling a pending upgrade leaves the prior access valid", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing();
+  const { connection } = setup({ store, pairing });
+  await connection.login({ scopes: ["payments"] });
+  assert.equal(store.profile.pending.humanCode, HUMAN_CODE);
+  assert.equal(await connection.cancelLogin(), true);
+  assert.equal(store.profile.state, "connected");
+  assert.equal(store.profile.pending, undefined);
+  assert.deepEqual(store.profile.scopes, ["status"]);
+  assert.equal(store.secrets.get("credential"), credential);
+  const status = await connection.status();
+  assert.equal(status.state, "connected");
+  assert.equal(status.live.valid, true);
+});
+
+test("upgrade: a failed secret write keeps the old access and revokes the unsaved credential", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing({ replies: [upgraded()] });
+  let release;
+  pairing.gate = new Promise((resolve) => (release = resolve));
+  const { connection } = setup({ store, pairing });
+  await connection.login({ scopes: ["payments"] });
+  store.fail.setSecret = true;
+  release();
+  const outcome = await connection.waitForLogin();
+  assert.equal(outcome.state, "error");
+  assert.equal(outcome.error, "storage");
+  assert.equal(store.secrets.get("credential"), credential);
+  assert.deepEqual(store.profile.scopes, ["status"]);
+  assert.equal(store.profile.state, "connected");
+  assert.equal(store.profile.pending, undefined);
+  assert.deepEqual(
+    pairing.disconnects.map((d) => d.credential),
+    [newToken()],
+  );
+  assert.equal((await connection.status()).state, "connected");
+});
+
+test("upgrade: a failed profile write restores the old credential and removes staged secrets", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing({ replies: [upgraded()] });
+  let release;
+  pairing.gate = new Promise((resolve) => (release = resolve));
+  const { connection } = setup({ store, pairing });
+  await connection.login({ scopes: ["payments"] });
+  const before = structuredClone(store.profile);
+  // The activation write fails; the later pending clean-up may succeed.
+  const realUpdate = store.update.bind(store);
+  store.update = async (mutator, options) => {
+    if (options?.secrets) store.fail.profileWrite = true;
+    try {
+      return await realUpdate(mutator, options);
+    } finally {
+      store.fail.profileWrite = false;
+    }
+  };
+  release();
+  const outcome = await connection.waitForLogin();
+  assert.equal(outcome.state, "error");
+  assert.equal(
+    store.secrets.get("credential"),
+    credential,
+    "prior credential restored",
+  );
+  assert.equal(store.profile.credentialId, before.credentialId);
+  assert.deepEqual(store.profile.scopes, ["status"]);
+  assert.deepEqual(
+    [...store.secrets.keys()].filter((k) => k.startsWith("credential-staged-")),
+    [],
+  );
+  assert.deepEqual(
+    pairing.disconnects.map((d) => d.credential),
+    [newToken()],
+  );
+});
+
+test("upgrade: if the pending request cannot be saved, login reports it and nothing changes", async () => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing();
+  const { connection } = setup({ store, pairing });
+  store.fail.update = true;
+  const result = await connection.login({ scopes: ["payments"] });
+  assert.equal(result.error, "storage");
+  store.fail.update = false;
+  assert.equal(store.profile.pending, undefined);
+  assert.equal(store.secrets.get("credential"), credential);
+  assert.equal((await connection.status()).state, "connected");
+  // A fresh attempt is possible afterwards.
+  assert.equal(
+    (await connection.login({ scopes: ["payments"] })).state,
+    "pending",
+  );
+  await connection.cancelLogin();
+  assert.deepEqual(store.profile.scopes, ["status"]);
+  assert.equal(store.secrets.get("credential"), credential);
+});
+
+test("upgrade: with two competing processes only the attempt that owns the pending request lands", async () => {
+  const store = connectedStore(["status"]);
+  const first = fakePairing({
+    replies: [upgraded({ credentialId: "cred-a", credential: newToken() })],
+  });
+  const second = fakePairing({
+    replies: [upgraded({ credentialId: "cred-b", credential: otherToken() })],
+  });
+  let releaseFirst;
+  let releaseSecond;
+  first.gate = new Promise((resolve) => (releaseFirst = resolve));
+  second.gate = new Promise((resolve) => (releaseSecond = resolve));
+  const a = setup({ store, pairing: first });
+  const b = setup({ store, pairing: second });
+  await a.connection.login({ scopes: ["payments"] });
+  const attemptA = store.profile.pending.attemptId;
+  await b.connection.login({ scopes: ["payments"] });
+  const attemptB = store.profile.pending.attemptId;
+  assert.notEqual(attemptA, attemptB, "the later request owns the profile");
+
+  releaseFirst();
+  const lost = await a.connection.waitForLogin();
+  assert.equal(lost.state, "cancelled");
+  assert.equal(
+    store.secrets.get("credential"),
+    credential,
+    "loser did not activate",
+  );
+  assert.equal(
+    store.profile.pending.attemptId,
+    attemptB,
+    "loser left the winner's request alone",
+  );
+  assert.deepEqual(
+    first.disconnects.map((d) => d.credential),
+    [newToken()],
+    "only the loser's own credential is revoked",
+  );
+  assert.deepEqual(second.disconnects, []);
+  assert.deepEqual(
+    [...store.secrets.keys()].filter((k) => k.includes(attemptA)),
+    [],
+  );
+
+  releaseSecond();
+  assert.equal((await b.connection.waitForLogin()).state, "connected");
+  assert.equal(store.secrets.get("credential"), otherToken());
+  assert.equal(store.profile.credentialId, "cred-b");
+  assert.deepEqual(store.profile.scopes, ["status", "payments"]);
+  assert.equal(store.profile.pending, undefined);
+  assert.equal(
+    paymentsCalled(a.agentCalls) || paymentsCalled(b.agentCalls),
+    false,
+  );
+});
+
+test("upgrade: logout during the exchange wins and the credential that arrives is revoked, not saved", async (t) => {
+  const store = connectedStore(["status"]);
+  const pairing = fakePairing({ replies: [upgraded()] });
+  let release;
+  pairing.gate = new Promise((resolve) => (release = resolve));
+  const { connection } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+  await call("guardian_login", { scopes: ["payments"] });
+  await settle(); // the exchange is now waiting on the server
+  const out = (await call("guardian_logout")).structuredContent;
+  assert.equal(out.remoteRevocation, "revoked");
+  release();
+  await settle();
+  assert.equal(store.profile?.state ?? "signed_out", "signed_out");
+  assert.equal(store.secrets.has("credential"), false);
+  assert.deepEqual(
+    [...store.secrets.keys()].filter((k) => k.startsWith("credential-staged-")),
+    [],
+  );
+  assert.deepEqual(
+    pairing.disconnects.map((d) => d.credential).sort(),
+    [credential, newToken()].sort(),
+    "the old credential by logout, the late one because it was not wanted",
+  );
+  const status = (await call("guardian_status")).structuredContent;
+  assert.equal(status.state, "signed_out");
+  assert.equal(
+    (await call("payment_status", payArgs)).structuredContent.error,
+    "login_required",
+  );
+});
+
+test("login: Already connected only for a connection that works", async (t) => {
+  // Attempts started here poll forever on the fake clock: stop them.
+  const managers = [];
+  const make = (options) => {
+    const made = setup(options);
+    managers.push(made.connection);
+    return made;
+  };
+  t.after(() => Promise.all(managers.map((m) => m.cancelLogin())));
+  const gone = connectedStore(["status"], { withCredential: false });
+  const missing = make({ store: gone });
+  const afterRestart = await missing.connection.login({ scopes: ["status"] });
+  assert.equal(
+    afterRestart.state,
+    "pending",
+    "missing credential after restart",
+  );
+  assert.equal(missing.pairing.started.length, 1);
+
+  const mismatch = connectedStore(["status"]);
+  mismatch.secrets.set("agent-key", generatePrivateKey());
+  const swapped = make({ store: mismatch });
+  const signerLogin = await swapped.connection.login({ scopes: ["status"] });
+  assert.equal(signerLogin.state, "pending", "signer mismatch");
+  assert.equal(
+    signerLogin.signer,
+    privateKeyToAccount(mismatch.secrets.get("agent-key")).address,
+  );
+
+  for (const failure of [
+    { status: 401, code: "error" },
+    { status: 403, code: "error" },
+  ]) {
+    const store = connectedStore(["status"]);
+    const pairing = fakePairing();
+    pairing.connectionError = Object.assign(new Error("no"), failure);
+    const rejected = await make({ store, pairing }).connection.login({
+      scopes: ["status"],
+    });
+    assert.equal(
+      rejected.state,
+      "pending",
+      `revoked access (${failure.status})`,
+    );
+    assert.notEqual(rejected.message, "Already connected.");
+  }
+
+  for (const state of ["revoked", "expired", "mandate_inactive"]) {
+    const store = connectedStore(["status"]);
+    const pairing = fakePairing();
+    pairing.connection = async () => ({
+      vault,
+      chainId: 400,
+      mandateId: "2",
+      status: state,
+    });
+    const result = await make({ store, pairing }).connection.login({
+      scopes: ["status"],
+    });
+    assert.equal(result.state, "pending", state);
+  }
+
+  // Unreachable is not revoked: report it as unconfirmed and start nothing.
+  const store = connectedStore(["status"]);
+  const offline = fakePairing();
+  offline.connectionError = Object.assign(new Error("down"), {
+    code: "network",
+  });
+  const unreachable = make({ store, pairing: offline });
+  const result = await unreachable.connection.login({ scopes: ["status"] });
+  assert.equal(result.state, "connected");
+  assert.equal(result.live, "unreachable");
+  assert.notEqual(result.message, "Already connected.");
+  assert.equal(offline.started.length, 0);
+  assert.equal(store.secrets.get("credential"), credential);
+
+  // Working access that already covers the scopes stays "already connected".
+  const covered = connectedStore(["status", "payments"]);
+  const same = make({ store: covered });
+  const ok = await same.connection.login({ scopes: ["payments"] });
+  assert.equal(ok.message, "Already connected.");
+  assert.equal(same.pairing.started.length, 0);
+});
+
+test("restart with a missing credential: status explains, login re-pairs the same signer and nothing is paid", async (t) => {
+  const store = connectedStore(["status", "payments"], {
+    withCredential: false,
+  });
+  const signer = store.profile.signer;
+  const pairing = fakePairing({ replies: [upgraded()] });
+  const { connection, agentCalls } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+  const status = (await call("guardian_status")).structuredContent;
+  assert.equal(status.state, "signed_out");
+  assert.equal(status.reason, "credential_unavailable");
+  const login = (
+    await call("guardian_login", { scopes: ["status", "payments"] })
+  ).structuredContent;
+  assert.equal(login.state, "pending");
+  assert.equal(login.signer, signer);
+  assert.equal((await connection.waitForLogin()).state, "connected");
+  assert.equal(store.secrets.get("credential"), newToken());
+  assert.deepEqual(store.profile.scopes, ["status", "payments"]);
+  assert.equal(paymentsCalled(agentCalls), false);
+});
+
+test("reconcile: a credential issued but never saved is adopted when Guardian says it is active", async (t) => {
+  const store = connectedStore(["status"]);
+  const signer = store.profile.signer;
+  const lost = "11111111-2222-4333-8444-555555555555";
+  store.profile.pending = {
+    attemptId: lost,
+    humanCode: HUMAN_CODE,
+    verificationUrl: loginUrl,
+    expiresAt: new Date(NOW - 120_000).toISOString(),
+    intervalSeconds: 5,
+  };
+  store.secrets.set(`credential-staged-${lost}`, newToken());
+  const pairing = fakePairing();
+  pairing.connection = async ({ credential: c }) =>
+    c === newToken()
+      ? {
+          vault,
+          chainId: 400,
+          mandateId: "2",
+          signer,
+          scopes: ["status", "payments"],
+          expiresAt: new Date(NOW + 86_400_000).toISOString(),
+          status: "active",
+        }
+      : {
+          vault,
+          chainId: 400,
+          mandateId: "2",
+          signer,
+          scopes: ["status"],
+          status: "active",
+        };
+  const { connection, agentCalls } = setup({ store, pairing });
+  const { call } = await connectClient(connection, t);
+  const status = (await call("guardian_status")).structuredContent;
+  assert.deepEqual(status.scopes, ["status", "payments"]);
+  assert.equal(store.secrets.get("credential"), newToken());
+  assert.equal(store.profile.pending, undefined);
+  assert.deepEqual(
+    [...store.secrets.keys()].filter((k) => k.startsWith("credential-staged-")),
+    [],
+  );
+  assert.equal(
+    paymentsCalled(agentCalls),
+    false,
+    "recovery never submits a payment",
+  );
+});
+
+test("reconcile: a staged credential Guardian rejects is dropped and prior access is kept; unreachable waits", async () => {
+  const lost = "11111111-2222-4333-8444-555555555555";
+  const stage = () => {
+    const store = connectedStore(["status"]);
+    store.profile.pending = {
+      attemptId: lost,
+      humanCode: HUMAN_CODE,
+      verificationUrl: loginUrl,
+      expiresAt: new Date(NOW - 120_000).toISOString(),
+      intervalSeconds: 5,
+    };
+    store.secrets.set(`credential-staged-${lost}`, newToken());
+    return store;
+  };
+  const rejectedStore = stage();
+  const rejecting = fakePairing();
+  const liveOld = rejecting.connection;
+  rejecting.connection = async (input) => {
+    if (input.credential === newToken())
+      throw Object.assign(new Error("no"), { status: 401 });
+    return liveOld(input);
+  };
+  const dropped = setup({ store: rejectedStore, pairing: rejecting });
+  assert.equal(rejectedStore.secrets.get("credential"), credential);
+  await dropped.connection.login({ scopes: ["status"] });
+  assert.equal(rejectedStore.secrets.has(`credential-staged-${lost}`), false);
+  assert.equal(rejectedStore.profile.pending, undefined);
+  assert.equal(rejectedStore.secrets.get("credential"), credential);
+
+  const waitingStore = stage();
+  const offline = fakePairing();
+  offline.connectionError = Object.assign(new Error("down"), {
+    code: "network",
+  });
+  const waiting = setup({ store: waitingStore, pairing: offline });
+  await waiting.connection.status();
+  assert.equal(
+    waitingStore.secrets.get(`credential-staged-${lost}`),
+    newToken(),
+  );
+  assert.equal(waitingStore.profile.pending.attemptId, lost);
+
+  // Too early (the attempt could still be live in another process): untouched.
+  const earlyStore = stage();
+  earlyStore.profile.pending.expiresAt = new Date(NOW + 1000).toISOString();
+  const early = setup({ store: earlyStore, pairing: fakePairing() });
+  await early.connection.status();
+  assert.equal(earlyStore.secrets.get(`credential-staged-${lost}`), newToken());
 });

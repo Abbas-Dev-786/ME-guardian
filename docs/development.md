@@ -18,7 +18,7 @@ Dependencies are installed with lifecycle scripts off. `meta-earth-js-sdk` and `
 
 | Command | What it runs |
 | --- | --- |
-| `npm run check` | Prettier check, ESLint with zero warnings, TypeScript, and the Node unit tests (`npm test`, 189 tests on the last run) |
+| `npm run check` | Prettier check, ESLint with zero warnings, TypeScript, and the Node unit tests (`npm test`, 578 tests on the last run) |
 | `npm run test:integration` | `tests/integration/*.test.mjs` against Anvil and local D1. CI builds the app first, because some tests start the Next production server. |
 | `forge test --root contracts -vv` | Contract unit, fuzz and invariant tests |
 | `forge build --root contracts`, `forge fmt --root contracts --check`, `forge lint --root contracts --deny warnings` | Also run in CI |
