@@ -9,6 +9,7 @@ import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
 import { ownerFetch } from "./selected-vault.mjs"
 import { verifyWalletNetwork } from "./wallet-providers.mjs"
 import { AgentCredentials } from "./agent-credentials"
+import { ConnectedAgents } from "./connected-agents"
 
 const state = (m) =>
   m.revoked
@@ -210,6 +211,7 @@ export function AgentList({ wallet, address }) {
             revocation is confirmed on chain, older mandates appear here.
           </p>
         )}
+        {data && <ConnectedAgents />}
         {data && (
           <AgentCredentials
             activeAgent={

@@ -1,6 +1,6 @@
 {
   "name": "guardian-agent-mcp",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Local MCP server and client for agents that pay through a Guardian vault. The agent key stays on your machine.",
   "type": "module",
   "license": "MIT",

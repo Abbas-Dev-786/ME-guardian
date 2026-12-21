@@ -10,20 +10,20 @@ and sends only signatures to Guardian. Guardian never holds the key.
 ## Use it from an MCP client
 
 > **Release status.** The install, sign-in and signed-out startup described first need
-> the release after 3.0.0 (written `<released-version>` below). 3.0.0 still needs the
-> credentials in the environment at startup (see [Legacy environment setup](#legacy-environment-setup)).
-> **Server-side pairing is not available yet.** Guardian's pairing endpoints arrive in a
-> later phase, so `login` currently reports `pairing_unavailable` against any server
-> that does not have them. Until then, use the legacy environment setup to pay.
+> version 3.1.0 or later. 3.0.0 still needs the credentials in the
+> environment at startup (see [Legacy environment setup](#legacy-environment-setup)).
+> **Browser pairing is switched on per deployment.** The Guardian server ships the pairing
+> endpoints turned off. Until the operator sets `GUARDIAN_MCP_PAIRING=enabled`, `login`
+> reports `pairing_unavailable`; use the legacy environment setup to pay in that case.
 
 ### Add Guardian to a harness
 
 Preview first. Nothing is written until you confirm.
 
 ```sh
-npx -y guardian-agent-mcp@<released-version> install            # detect harnesses, preview the diff
-npx -y guardian-agent-mcp@<released-version> install --yes      # write after reviewing
-npx -y guardian-agent-mcp@<released-version> uninstall          # remove only Guardian's entry
+npx -y guardian-agent-mcp@3.1.0 install            # detect harnesses, preview the diff
+npx -y guardian-agent-mcp@3.1.0 install --yes      # write after reviewing
+npx -y guardian-agent-mcp@3.1.0 uninstall          # remove only Guardian's entry
 ```
 
 The installer edits only the `guardian` entry. It keeps your other servers, key order,
@@ -32,7 +32,7 @@ touch a file that is not valid JSON. It never runs during `npm install`; the pac
 no install scripts. The entry it writes is:
 
 ```json
-{ "command": "npx", "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"] }
+{ "command": "npx", "args": ["-y", "guardian-agent-mcp@3.1.0", "serve"] }
 ```
 
 **Choose personal scope.** A project file can be edited by anyone who controls the
@@ -46,7 +46,7 @@ vendor's documentation; the sources are listed in `src/installer.mjs`.
 
 | Harness | Personal scope | Project scope | Format |
 | --- | --- | --- | --- |
-| Claude Code | Run `claude mcp add --scope user guardian -- npx -y guardian-agent-mcp@<released-version> serve`. The file is `~/.claude.json`, which Claude Code manages itself; the installer does not edit it. | `.mcp.json` in the project root. Claude Code asks you to approve it. | JSON, top-level `mcpServers` |
+| Claude Code | Run `claude mcp add --scope user guardian -- npx -y guardian-agent-mcp@3.1.0 serve`. The file is `~/.claude.json`, which Claude Code manages itself; the installer does not edit it. | `.mcp.json` in the project root. Claude Code asks you to approve it. | JSON, top-level `mcpServers` |
 | Cursor | `~/.cursor/mcp.json` | `.cursor/mcp.json` | JSON, top-level `mcpServers` |
 | Kiro | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` (wins over the user file) | JSON, top-level `mcpServers` |
 | Codex | `~/.codex/config.toml` | `.codex/config.toml` (trusted projects only) | TOML, `[mcp_servers.guardian]` |
@@ -61,18 +61,21 @@ JSON harnesses (Cursor, Kiro, Claude Code `.mcp.json`):
   "mcpServers": {
     "guardian": {
       "command": "npx",
-      "args": ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+      "args": ["-y", "guardian-agent-mcp@3.1.0", "serve"]
     }
   }
 }
 ```
+
+Cursor documents `"type": "stdio"` as required for local command servers, so its entry also has
+that field (the installer adds it): `"guardian": { "type": "stdio", "command": "npx", "args": [...] }`.
 
 Codex:
 
 ```toml
 [mcp_servers.guardian]
 command = "npx"
-args = ["-y", "guardian-agent-mcp@<released-version>", "serve"]
+args = ["-y", "guardian-agent-mcp@3.1.0", "serve"]
 ```
 
 Other clients that start stdio servers can use the same `command` and `args`. They are
@@ -84,9 +87,9 @@ Run these in a terminal, or ask the agent to call the matching tools (`guardian_
 `guardian_status`, `guardian_logout`):
 
 ```sh
-npx -y guardian-agent-mcp@<released-version> login [--origin URL] [--scopes status,proposals,payments] [--no-browser]
-npx -y guardian-agent-mcp@<released-version> status [--json]
-npx -y guardian-agent-mcp@<released-version> logout
+npx -y guardian-agent-mcp@3.1.0 login [--origin URL] [--scopes status,proposals,payments] [--no-browser]
+npx -y guardian-agent-mcp@3.1.0 status [--json]
+npx -y guardian-agent-mcp@3.1.0 logout
 ```
 
 - **Signed-out start.** With no Guardian environment variables and no saved connection,
@@ -178,12 +181,14 @@ in the repository root.
 
 | Tool | What it does | Moves funds |
 | --- | --- | --- |
-| `prepare_proposal` | Reads invoice text with Guardian's model and suggests a payment. Pass `jobId` to check an earlier one. Invoice text goes to Guardian's model provider. | No |
-| `request_payment` | Asks Guardian for a payment to an approved supplier, checks the returned intent, signs it, submits it and waits for the vault's decision. `operationId` is required: use one UUID per intended payment and reuse it on every retry. `invoiceReference` (the invoice number) is required; a second payment of the same invoice is refused. | Yes, within the vault's on-chain limits |
+| `prepare_proposal` | Reads invoice text with Guardian's model and suggests a payment, and saves the proposal on this computer (not secret; no key or credential) for `request_payment`. Pass `jobId` to check an earlier one. Invoice text goes to Guardian's model provider. Needs the `proposals` permission. | No |
+| `request_payment` | Pays an approved supplier. With no payment fields it pays the single saved proposal from `prepare_proposal` (or the one named by `proposalId`): it re-checks the supplier, approved address, caps, asset, amount and invoice reference, returns `needs_review` with reasons instead of paying when anything is off, and saves the operation ID before it submits. Asking again for the same proposal checks that operation and never pays twice. It checks the returned intent, signs it, waits briefly and returns the `operationId`, status and an `outcome`: `confirmed` (with `verifierUrl`), `held` (with `ownerReviewUrl`), `declined`, `denied`, `expired`, `unknown` or `pending`. The manual form takes `payeeId`, `recipient`, `amount`, `purpose`, `invoiceReference` and `operationId` together; reuse one UUID per intended payment on every retry, and a second payment of the same invoice is refused. | Yes, within the vault's on-chain limits |
 | `list_pending_payments` | Payments the owner prepared in the owner console that wait for your signature: supplier, recipient, amount, purpose and expiry. | No |
 | `confirm_pending_payment` | Checks one waiting payment against the intent Guardian returns, signs it and submits it. Confirming again returns its status. | Yes, within the vault's on-chain limits |
 | `payment_status` | Status of one of your payments, checked against the chain. | No |
 | `verify_receipt` | The verifier's evidence for a payment transaction from your vault. | No |
+| `vault_summary` | The vault's asset, balance, per-payment and daily caps, spent today, review threshold, frozen flag and the agent's mandate. Needs `status`. | No |
+| `supplier_status` | Whether a supplier ID (0x payee ID) is approved, and its approved payout address. Unknown IDs return `known: false`. Needs `status`. | No |
 
 ### Retries and duplicate invoices
 

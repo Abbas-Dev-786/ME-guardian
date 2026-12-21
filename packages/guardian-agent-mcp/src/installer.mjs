@@ -135,8 +135,15 @@ function validateSpec(packageSpec) {
   }
 }
 
-export function serverEntry(packageSpec) {
-  return { command: "npx", args: ["-y", packageSpec, "serve"] }
+// Cursor documents `type` as required for local command servers
+// (https://docs.grok.com/build/agents-window/mcp, the page cursor.com/docs/context/mcp
+// redirects to), so its entry carries `"type": "stdio"`. The other clients' documented
+// entries are `command` and `args` only.
+const TYPED_HARNESSES = new Set(["cursor"])
+
+export function serverEntry(packageSpec, harnessId) {
+  const entry = { command: "npx", args: ["-y", packageSpec, "serve"] }
+  return TYPED_HARNESSES.has(harnessId) ? { type: "stdio", ...entry } : entry
 }
 
 // ---------------------------------------------------------------------------------
@@ -370,6 +377,7 @@ function sameEntry(entry, wanted) {
   return (
     entry !== null &&
     typeof entry === "object" &&
+    entry.type === wanted.type &&
     entry.command === wanted.command &&
     Array.isArray(entry.args) &&
     entry.args.length === wanted.args.length &&
@@ -378,8 +386,8 @@ function sameEntry(entry, wanted) {
   )
 }
 
-function jsonInstall(raw, file, packageSpec, warnings) {
-  const wanted = serverEntry(packageSpec)
+function jsonInstall(raw, file, packageSpec, warnings, harnessId) {
+  const wanted = serverEntry(packageSpec, harnessId)
   const parsed = parseJsonConfig(raw ?? "", file)
   if (parsed.empty) {
     const eol = raw && raw.includes("\r\n") ? "\r\n" : "\n"
@@ -409,6 +417,7 @@ function jsonInstall(raw, file, packageSpec, warnings) {
           )
         }
         delete existing.env
+        if (wanted.type !== undefined) existing.type = wanted.type
         existing.command = wanted.command
         existing.args = wanted.args
         replacement = existing
@@ -597,7 +606,7 @@ export function planInstall({
   }
   const after = h.format === "toml"
     ? tomlInstall(before, file, packageSpec)
-    : jsonInstall(before, file, packageSpec, warnings)
+    : jsonInstall(before, file, packageSpec, warnings, harness)
   return buildPlan({ harness, scope, file, existed, before, after, warnings, h })
 }
 

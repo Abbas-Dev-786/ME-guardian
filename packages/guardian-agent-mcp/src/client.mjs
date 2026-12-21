@@ -337,8 +337,20 @@ export function createGuardianAgent({
     return job;
   }
 
+  // Read-only views for the status scope: the vault's limits and balance, and
+  // whether one supplier ID is approved (and at which address).
+  const vaultSummary = () => call("GET", "/vault");
+  const supplierStatus = (displayId) => {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(displayId || ""))
+      throw new Error("A supplier ID is a 0x value of 32 bytes");
+    return call("GET", `/suppliers/${displayId.toLowerCase()}`);
+  };
+
   return {
     vault: vaultAddress,
+    origin,
+    vaultSummary,
+    supplierStatus,
     requestPayment,
     paymentStatus,
     pendingSignatures,

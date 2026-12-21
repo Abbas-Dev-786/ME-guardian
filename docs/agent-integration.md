@@ -10,7 +10,7 @@ The MCP server in [`packages/guardian-agent-mcp`](../packages/guardian-agent-mcp
 is the easiest way to use these routes from a coding harness. Its README has the full
 steps. In short:
 
-1. **Install** with `npx -y guardian-agent-mcp@<released-version> install`. It previews
+1. **Install** with `npx -y guardian-agent-mcp@3.1.0 install`. It previews
    the exact config change for Claude Code (project `.mcp.json`), Cursor, Kiro or Codex,
    merges only Guardian's entry and writes only after you confirm with `--yes`. It never
    runs during `npm install`. Prefer personal scope: a project file can be edited by
@@ -30,9 +30,10 @@ What works today:
   `GUARDIAN_CREDENTIAL` and an agent key are all set, the server behaves as before and
   never switches to a saved connection. Partial settings are an error that names the
   missing variables.
-- **Server-side pairing is not available yet.** The pairing endpoints arrive in a later
-  phase. Until they exist, `login` reports `pairing_unavailable` and nothing is
-  connected. Use the credential steps below to pay.
+- **Pairing is switched on per deployment.** The server ships the pairing endpoints
+  turned off (`GUARDIAN_MCP_PAIRING`, see `docs/deployment.md`). On a deployment where they
+  are off, `login` reports `pairing_unavailable` and nothing is connected. Use the
+  credential steps below to pay there.
 
 Storage and security boundaries:
 

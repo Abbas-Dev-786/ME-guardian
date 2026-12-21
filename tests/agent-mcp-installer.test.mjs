@@ -24,6 +24,8 @@ import {
 
 const SPEC = "guardian-agent-mcp@9.9.9";
 const ENTRY = { command: "npx", args: ["-y", SPEC, "serve"] };
+// Cursor documents `type` as required for local command servers.
+const CURSOR_ENTRY = { type: "stdio", ...ENTRY };
 
 // In-memory filesystem with the same shape the installer injects.
 function memoryFs(initial = {}) {
@@ -184,7 +186,7 @@ test("preview: missing file is created, nothing is written by planning", () => {
   assert.equal(result.before, null);
   assert.equal(result.changed, true);
   assert.deepEqual(JSON.parse(result.after), {
-    mcpServers: { guardian: ENTRY },
+    mcpServers: { guardian: CURSOR_ENTRY },
   });
   assert.match(
     result.diff,
@@ -431,7 +433,10 @@ test("applyPlan writes a .bak first, then an atomic temp+rename write", async ()
   assert.equal(result.written, true);
   assert.equal(result.backupPath, `${file}.bak`);
   assert.equal(fs.files.get(`${file}.bak`), original);
-  assert.deepEqual(JSON.parse(fs.files.get(file)).mcpServers.guardian, ENTRY);
+  assert.deepEqual(
+    JSON.parse(fs.files.get(file)).mcpServers.guardian,
+    CURSOR_ENTRY,
+  );
   const order = fs.calls.map(([name]) => name);
   assert.deepEqual(order, ["mkdir", "copyFile", "writeFile", "rename"]);
   assert.match(fs.calls[2][1], /\.mcp\.json\.guardian-.*\.tmp$/);
@@ -704,7 +709,7 @@ test("applyPlan on a real temp directory round-trips install and removal", async
     assert.equal(result.written, true);
     assert.equal(await readFile(`${file}.bak`, "utf8"), original);
     const parsed = JSON.parse(await readFile(file, "utf8"));
-    assert.deepEqual(parsed.mcpServers.guardian, ENTRY);
+    assert.deepEqual(parsed.mcpServers.guardian, CURSOR_ENTRY);
     assert.deepEqual(parsed.mcpServers.other, { command: "o" });
     assert.equal(planInstall(options).changed, false);
     await applyPlan(planRemoval(options));
@@ -768,4 +773,29 @@ test("removal keeps the rest of the file byte for byte in every position", () =>
     });
     assert.equal(result.after, after);
   }
+});
+
+test("only Cursor's entry carries type stdio; Kiro and Claude Code keep command and args", () => {
+  const entryOf = (harness, scope, file) =>
+    JSON.parse(plan(memoryFs(), { harness, scope }).after).mcpServers.guardian;
+  assert.deepEqual(entryOf("cursor", "personal"), CURSOR_ENTRY);
+  assert.deepEqual(entryOf("kiro", "personal"), ENTRY);
+  assert.deepEqual(entryOf("claude-code", "project"), ENTRY);
+});
+
+test("an existing Cursor entry without type is updated to include it", () => {
+  const file = "/home/ana/.cursor/mcp.json";
+  const old = JSON.stringify(
+    {
+      mcpServers: { guardian: { command: "npx", args: ["-y", SPEC, "serve"] } },
+    },
+    null,
+    2,
+  );
+  const result = plan(memoryFs({ [file]: old }), {
+    harness: "cursor",
+    scope: "personal",
+  });
+  assert.equal(result.changed, true);
+  assert.deepEqual(JSON.parse(result.after).mcpServers.guardian, CURSOR_ENTRY);
 });

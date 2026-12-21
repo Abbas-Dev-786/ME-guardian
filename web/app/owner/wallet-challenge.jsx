@@ -20,7 +20,10 @@ import {
   verifyWalletNetwork,
 } from "./wallet-providers.mjs"
 
-export function WalletChallenge({ children }) {
+// afterVault (optional) replaces the owner workspace below the vault picker. It
+// receives { wallet, address, vault, association }. Only the MCP connect page
+// passes it; the owner console is unchanged.
+export function WalletChallenge({ children, afterVault }) {
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   const [wallets, setWallets] = useState([])
@@ -323,7 +326,9 @@ export function WalletChallenge({ children }) {
           }
         />
       )}
-      {verifiedAddress && vault && (
+      {verifiedAddress &&
+        afterVault?.({ wallet, address: verifiedAddress, vault, association })}
+      {verifiedAddress && vault && !afterVault && (
         <>
           <OnboardingChecklist key={vault} />
           {window.location.hostname === "127.0.0.1" && (

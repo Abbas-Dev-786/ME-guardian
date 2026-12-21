@@ -20,9 +20,17 @@ import {
 import { verifyWalletNetwork } from "./wallet-providers.mjs"
 import passportAbi from "@/shared/abi/AgentPassportRegistry.json"
 
-export function EnrollmentConsole({ wallet, address, observation }) {
+// initialSigner prefills the agent signer. lockSigner makes it read-only (the
+// MCP connect page already knows the public signer).
+export function EnrollmentConsole({
+  wallet,
+  address,
+  observation,
+  initialSigner = "",
+  lockSigner = false,
+}) {
   const [replaceId, setReplaceId] = useState("")
-  const [agentSigner, setAgentSigner] = useState("")
+  const [agentSigner, setAgentSigner] = useState(initialSigner)
   const [agentName, setAgentName] = useState("")
   const [mandateDays, setMandateDays] = useState("7")
   const [draft, setDraft] = useState(null)
@@ -249,6 +257,7 @@ export function EnrollmentConsole({ wallet, address, observation }) {
             <span>Your agent&apos;s wallet address</span>
             <Input
               value={agentSigner}
+              readOnly={lockSigner}
               onChange={(event) => setAgentSigner(event.target.value)}
               placeholder="0x… (the key your agent signs payments with)"
               className="h-11 rounded-lg border-[#d4ded3] bg-white px-3 font-mono text-sm focus-visible:ring-[#5c8065]"

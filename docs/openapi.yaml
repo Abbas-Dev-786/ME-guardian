@@ -158,6 +158,47 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /vault:
+    get:
+      summary: This agent's vault, read from the chain
+      description: >-
+        Scope `status`. Balance, caps, today's spending (UTC day) and the credential's mandate,
+        all read at one block. Read-only; nothing here changes the vault.
+      responses:
+        "200":
+          description: The vault as the chain shows it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VaultSummary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suppliers/{displayId}:
+    get:
+      summary: Whether this vault has an approved supplier with a payee ID
+      description: >-
+        Scope `status`. Reads only this vault's record for the given ID. An ID the vault has never
+        approved answers 200 with `known: false`. Nothing about other suppliers or the owner is returned.
+      parameters:
+        - name: displayId
+          in: path
+          required: true
+          description: The supplier's 32-byte payee ID (the `payeeId` used in payment requests).
+          schema: { $ref: "#/components/schemas/Hash32" }
+      responses:
+        "200":
+          description: The vault's record for this ID.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /proposals:
     post:
       summary: Prepare a payment proposal from invoice text
@@ -218,6 +259,172 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /connection:
+    get:
+      summary: The connection this credential gives
+      description: |
+        Any scope; always on. Returns the vault, mandate and permissions behind the presented
+        credential. A known credential always gets 200. `status` is `active`, `expired`,
+        `revoked`, or `mandate_inactive` when the credential is valid but its mandate is no
+        longer the vault's one active, selected mandate for the same signer. An unknown
+        credential gets 401.
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [vault, chainId, mandateId, signer, scopes, expiresAt, status]
+                properties:
+                  vault: { $ref: "#/components/schemas/Address" }
+                  chainId: { type: integer }
+                  mandateId: { type: string, pattern: "^[0-9]+$", description: The on-chain mandate ID. }
+                  signer: { $ref: "#/components/schemas/Address" }
+                  scopes:
+                    type: array
+                    items: { type: string, enum: [proposals, payments, status] }
+                  expiresAt: { type: string, format: date-time }
+                  status: { type: string, enum: [active, expired, revoked, mandate_inactive] }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /disconnect:
+    post:
+      summary: Revoke the presented credential
+      description: |
+        Any scope; always on. Revokes only the credential in the Authorization header, also when
+        its mandate is no longer active. Repeating the call, or calling it for an expired
+        credential, returns the same 200. It gives no rights over other credentials. The
+        on-chain mandate is not touched.
+      responses:
+        "200":
+          description: The credential is revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: boolean, const: true }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /pair/start:
+    servers:
+      - url: https://guardian-verifier.abbasbhp787.workers.dev/api/mcp
+        description: Production (testnet assets)
+    post:
+      summary: Start a browser pairing (local MCP login)
+      description: |
+        No credential. Off unless the Worker variable `GUARDIAN_MCP_PAIRING` is `enabled`;
+        otherwise 404 with code `pairing_unavailable`. The local MCP sends its public signer
+        address and gets a private device code, a short human code to compare in the browser,
+        and the page to open. The link alone grants nothing: the owner must sign in, choose a
+        vault whose one active mandate is this signer, and approve. Starting never cancels another
+        attempt or revokes a credential. A later signed exchange by the same signer revokes its
+        earlier pairing credentials that were never used. Rate limited per network. Attempts
+        last 10 minutes.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signer, scopes]
+              properties:
+                signer: { $ref: "#/components/schemas/Address" }
+                deviceLabel: { type: string, maxLength: 64 }
+                scopes:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [proposals, payments, status] }
+                  description: The permissions requested. `status` is always added.
+      responses:
+        "200":
+          description: The pairing attempt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deviceCode, humanCode, verificationUrl, expiresAt, intervalSeconds]
+                properties:
+                  deviceCode: { type: string, description: Private. 32 random bytes, base64url. Never put it in a URL. }
+                  humanCode: { type: string, pattern: "^[A-HJKMN-Z2-9]{4}-[A-HJKMN-Z2-9]{4}$" }
+                  verificationUrl: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+                  intervalSeconds: { type: integer }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /pair/exchange:
+    servers:
+      - url: https://guardian-verifier.abbasbhp787.workers.dev/api/mcp
+        description: Production (testnet assets)
+    post:
+      summary: Poll a pairing and receive the credential once
+      description: |
+        No credential; the device code and signer identify the attempt. Off unless
+        `GUARDIAN_MCP_PAIRING` is `enabled` (404 `pairing_unavailable`). Answers 200 with
+        `pending`, `slow_down` (poll less often; use the returned interval), `denied`,
+        `expired` or `consumed`. After the owner approves, the first call returns a
+        `challenge` message. Sign it with the signer key (personal_sign) and post again with
+        `signature`. Guardian then re-checks the mandate and returns the credential exactly
+        once as `approved`. Parallel calls and retries never mint a second credential. If the
+        response is lost, run login again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceCode, signer]
+              properties:
+                deviceCode: { type: string }
+                signer: { $ref: "#/components/schemas/Address" }
+                signature: { type: string, pattern: "^0x[0-9a-fA-F]{130}$" }
+      responses:
+        "200":
+          description: The state of the pairing.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [pending, slow_down, denied, expired, consumed] }
+                      intervalSeconds: { type: integer }
+                  - type: object
+                    required: [status, challenge]
+                    properties:
+                      status: { type: string, const: challenge }
+                      challenge:
+                        type: object
+                        required: [message]
+                        properties:
+                          message: { type: string, description: Single use. Names the attempt, origin, chain, vault, mandate, scopes and expiry. }
+                  - type: object
+                    required: [status, credential, vault, chainId, mandateId, scopes, credentialId, expiresAt]
+                    properties:
+                      status: { type: string, const: approved }
+                      credential: { type: string, description: "The bearer credential (gak_...). Shown once." }
+                      vault: { $ref: "#/components/schemas/Address" }
+                      chainId: { type: integer }
+                      mandateId: { type: string }
+                      scopes:
+                        type: array
+                        items: { type: string, enum: [proposals, payments, status] }
+                      credentialId: { type: string }
+                      expiresAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
 components:
@@ -350,6 +557,47 @@ components:
             to: { $ref: "#/components/schemas/Address" }
             blockNumber: { type: string }
             confirmations: { type: string }
+    VaultSummary:
+      type: object
+      required: [vault, chainId, asset, frozen, balance, perPaymentCap, dailyCap, spentToday, dailyResetsAt, reviewThreshold, mandate]
+      properties:
+        vault: { $ref: "#/components/schemas/Address" }
+        chainId: { type: integer }
+        asset:
+          type: object
+          required: [symbol, decimals]
+          properties:
+            symbol: { type: string }
+            decimals: { type: integer }
+        frozen: { type: boolean, description: "The owner has frozen the vault; every payment is refused." }
+        balance: { type: string, pattern: "^[0-9]+$", description: "Vault balance in base units (wei)." }
+        perPaymentCap: { type: string, pattern: "^[0-9]+$", description: "Largest single payment, base units." }
+        dailyCap: { type: string, pattern: "^[0-9]+$", description: "Largest total per UTC day, base units." }
+        spentToday: { type: string, pattern: "^[0-9]+$", description: "Executed payments in the current UTC day, base units. A held payment counts only after the owner approves it and it is paid." }
+        dailyResetsAt: { type: [string, "null"], format: date-time, description: "Start of the next UTC day, when spentToday resets." }
+        reviewThreshold:
+          type: [string, "null"]
+          description: A payment at or above this amount (base units) is held for the owner. null when no review threshold is set or the vault build has none.
+        mandate:
+          type: object
+          required: [mandateId, agentId, signer, expiresAt, status]
+          properties:
+            mandateId: { type: string, description: "The agent ID of the mandate (the same value as agentId)." }
+            agentId: { type: string }
+            signer: { $ref: "#/components/schemas/Address" }
+            expiresAt: { type: string, format: date-time }
+            status: { type: string, enum: [active, frozen, quarantined], description: "A frozen vault or quarantined identity epoch stops payments while the mandate itself stays enrolled." }
+    SupplierStatus:
+      type: object
+      required: [displayId, known, status, approvedAddress, version]
+      properties:
+        displayId: { $ref: "#/components/schemas/Hash32" }
+        known: { type: boolean, description: "false when this vault has never approved the ID." }
+        status: { type: string, enum: [active, inactive, unknown] }
+        approvedAddress:
+          oneOf: [{ $ref: "#/components/schemas/Address" }, { type: "null" }]
+          description: The payout address the vault pays. null unless status is active.
+        version: { type: [integer, "null"], description: "The vault's payee version; null when unknown." }
     ProposalJob:
       type: object
       required: [jobId, operationId, status]
