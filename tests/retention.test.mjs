@@ -86,6 +86,7 @@ test("identity retention follows the approved rules and keeps what is still need
     agentCredentials: 0,
     agentProposals: 0,
     mcpPairingAttempts: 0,
+    mePassAttempts: 0,
   });
   const evidence = (
     await db
@@ -116,7 +117,7 @@ test("identity retention follows the approved rules and keeps what is still need
   // Repeating the run changes nothing more.
   assert.deepEqual(
     Object.values(await runIdentityRetention({ db, client, now })),
-    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   );
   // Payment operations are never touched.
   assert.equal(

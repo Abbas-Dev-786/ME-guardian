@@ -30,6 +30,8 @@ Scope: the multi-user release, which runs on chain 400 with native MEC and test 
 | T13 | Private data leaks in public records or logs | Public views drop `private_evidence`, signatures and proposal text; routes return generic errors (as today) | Existing privacy assertions, extended per tenant |
 | T14 | Arena state or keys mix with tenant state | The arena keeps its own Workers, keys and singleton tables, and its production-deployment guard | `tests/arena-isolation.test.mjs` passing |
 | T15 | Local operator state leaks: generated role keys in `.guardian/d1-state` | The operator database is local only, its token is held only by operator scripts, and the directory is gitignored and kept out of backups and evidence  | `gate_private_state` is isolated in the operator database |
+| T16 | ME Pass account hint is forged, replayed or shown to another browser | Hashed browser cookie, unique hashed provider auth code, once-only atomic state transition, `userAuthInfo` check of app code, scope and address, 10 minute expiry, late and duplicate callbacks ignored, results returned only to the owning browser. The hint grants nothing: wallet signature, vault ownership and the explicit consent decision remain required | `tests/me-pass.test.mjs`: crossed browsers, wrong app code, duplicate and late callbacks, ambiguous parameters, no session, pairing decision, credential or transaction created |
+| T17 | ME Pass data leaks through storage, logs or traces | Only a validated lowercase address is stored; tokens, personal fields and the secret never are; errors carry codes only; query strings are redacted | `tests/me-pass.test.mjs`: table dump and log capture |
 
 ## Accepted risks for v1
 

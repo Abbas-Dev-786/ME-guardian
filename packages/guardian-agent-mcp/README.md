@@ -10,7 +10,8 @@ and sends only signatures to Guardian. Guardian never holds the key.
 ## Use it from an MCP client
 
 > **Release status.** The install, sign-in and signed-out startup described first need
-> version 3.1.0 or later. 3.0.0 still needs the credentials in the
+> version 3.1.0 or later (3.1.1 or later fixes asking for more permissions after you are
+> already connected, and the Cursor entry). 3.0.0 still needs the credentials in the
 > environment at startup (see [Legacy environment setup](#legacy-environment-setup)).
 > **Browser pairing is switched on per deployment.** The Guardian server ships the pairing
 > endpoints turned off. Until the operator sets `GUARDIAN_MCP_PAIRING=enabled`, `login`

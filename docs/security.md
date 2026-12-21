@@ -61,6 +61,13 @@ The agent's HTTP credential (`gak_...`) is stored only as a hash. It identifies 
 14. **Shared relayer.** One stuck transaction can block other vaults for up to about 12 minutes before it is cancelled. Budgets bound the gas each vault can use.
 15. **RPC access from Cloudflare.** The ME testnet endpoints returned 403 to Workers from 2026-12-17. The verifier falls back to the visitor's browser. Whether Workers can read the chain now is not recorded here.
 
+## ME Pass account check
+
+The optional ME Pass check (off by default, `GUARDIAN_ME_PASS_ENABLED`) gives the owner's browser an **account hint**: one EVM address that the ME Pass app authorized for this browser attempt. It helps the owner pick the right wallet. It does **not** prove that the owner controls that address's wallet, that the address owns a vault, that a ME ID is associated with it, or that any coding agent may act. Those stay with the wallet signature, the vault ownership check and the explicit consent decision. A callback alone creates no owner session, pairing decision, agent credential or transaction.
+
+Handling: the attempt cookie (`HttpOnly; Secure; SameSite=Lax`, path `/api/me-pass`, at most 10 minutes) and the provider's auth code are stored only as SHA-256 digests. The provider's access token, names, phone, email and ME ID are never stored or logged; only a validated lowercase address is kept, until the attempt is deleted one day after it expires. The secret key is a Worker secret. Provider requests carry the access token in a query string, so every error and log line omits URLs. Only the browser that holds the attempt cookie can read the result.
+
+Known risks: the provider's callback is not signed in the documentation we have, so its authenticity rests on the auth code being unguessable, the single use claim, and the server-side `userAuthInfo` check of app code, scope and address shape. Response decryption uses AES-256-ECB, which the provider chose; ECB gives no integrity protection, so an on-path attacker who can alter the TLS connection is out of scope. `node:crypto` AES-ECB availability on Cloudflare Workers is **not yet verified** on staging and is a stated risk; the feature must stay off until it is.
 ## Reporting a problem
 
 This is a hackathon project. Open an issue in the GitHub repository (`Abbas-Dev-786/ME-guardian`). Do not post private keys or session cookies.

@@ -920,11 +920,142 @@ test(
       },
     );
 
+    // plan/ME-pass.md section 3: pair with status only, then upgrade in the
+    // same session. Before the fix the exchange completed on the server but
+    // the client reported "cancelled", deleted the new credential and kept a
+    // "connected" profile with no credential.
+    await t.test(
+      "scope upgrade: status only, then payments in the same session, survives restart",
+      async () => {
+        const { tool } = stack;
+        const activeCredentials = async () =>
+          (
+            await db
+              .prepare(
+                "SELECT count(*) AS n FROM agent_credentials WHERE revoked_at IS NULL AND vault_address = ?",
+              )
+              .bind(vault.toLowerCase())
+              .first()
+          ).n;
+        const starts = servedTo("/api/mcp/pair/start");
+
+        // Step 1: a clean profile paired with status only.
+        assert.equal((await tool("guardian_status")).state, "signed_out");
+        const first = await tool("guardian_login", { scopes: ["status"] });
+        assert.equal(first.state, "pending", JSON.stringify(first));
+        assert.equal(first.signer, signer);
+        await ownerApproves(first, ["status"]);
+        const basic = await until("connected with status", async () => {
+          const status = await tool("guardian_status");
+          return status.state === "connected" ? status : null;
+        });
+        assert.deepEqual(basic.scopes, ["status"]);
+        assert.equal(basic.live.status, "active");
+        const basicCredentialId = basic.credentialId;
+
+        // Payments are not allowed yet, and nothing is submitted.
+        const before = await vaultBalance();
+        const early = await tool("request_payment", {
+          payeeId,
+          recipient: payout.address,
+          amount: PAY,
+          purpose: "before the upgrade",
+          invoiceReference: "INV-600",
+          operationId: randomUUID(),
+        });
+        assert.equal(early.isError, true);
+        assert.equal(early.error, "scope_missing", JSON.stringify(early));
+        assert.equal(await vaultBalance(), before);
+
+        // Asking again for what is granted stays "already connected".
+        const same = await tool("guardian_login", { scopes: ["status"] });
+        assert.equal(same.state, "connected", JSON.stringify(same));
+        assert.equal(same.message, "Already connected.");
+        assert.equal(servedTo("/api/mcp/pair/start"), starts + 1);
+
+        // Step 2: the upgrade needs a fresh owner decision.
+        const upgrade = await tool("guardian_login", {
+          scopes: ["status", "payments"],
+        });
+        assert.equal(upgrade.state, "pending", JSON.stringify(upgrade));
+        assert.equal(upgrade.signer, signer, "the same signer");
+        assert.notEqual(upgrade.humanCode, first.humanCode);
+        // The old access keeps working while the owner decides.
+        const waiting = await tool("guardian_status");
+        assert.equal(waiting.state, "connected", JSON.stringify(waiting));
+        assert.deepEqual(waiting.scopes, ["status"]);
+        assert.equal(waiting.pendingUpgrade.humanCode, upgrade.humanCode);
+        assert.equal((await tool("vault_summary")).isError, false);
+
+        await ownerApproves(upgrade, ["status", "payments"]);
+        const outcome = await stack.connection.waitForLogin();
+        assert.equal(outcome.state, "connected", JSON.stringify(outcome));
+        const both = await tool("guardian_status");
+        assert.equal(both.state, "connected", JSON.stringify(both));
+        assert.deepEqual([...both.scopes].sort(), ["payments", "status"]);
+        assert.notEqual(both.credentialId, basicCredentialId);
+        assert.equal(both.signer, signer);
+        assert.equal(both.live.status, "active");
+        assert.deepEqual([...both.live.scopes].sort(), ["payments", "status"]);
+        assert.equal(both.pendingUpgrade, undefined);
+        assert.match(
+          await stack.profileStore.getSecret("credential"),
+          /^gak_[A-Za-z0-9_-]{43}$/,
+        );
+        assert.equal(
+          await activeCredentials(),
+          1,
+          "the replaced one is revoked",
+        );
+
+        // Restart: exactly the granted scopes and the same signer.
+        stack = await mcpStack();
+        const restarted = await stack.tool("guardian_status");
+        assert.equal(restarted.state, "connected", JSON.stringify(restarted));
+        assert.deepEqual([...restarted.scopes].sort(), ["payments", "status"]);
+        assert.equal(restarted.signer, signer);
+        assert.equal(restarted.credentialId, both.credentialId);
+        assert.equal(restarted.live.status, "active");
+        const again = await stack.tool("guardian_login", {
+          scopes: ["status", "payments"],
+        });
+        assert.equal(
+          again.message,
+          "Already connected.",
+          JSON.stringify(again),
+        );
+        assert.equal(servedTo("/api/mcp/pair/start"), starts + 2);
+
+        // Recovery and restart submitted nothing; a payment works now.
+        assert.equal(await vaultBalance(), before);
+        const payoutBefore = await payoutBalance();
+        const paidNow = await stack.tool("request_payment", {
+          payeeId,
+          recipient: payout.address,
+          amount: PAY,
+          purpose: "after the upgrade",
+          invoiceReference: "INV-601",
+          operationId: randomUUID(),
+        });
+        assert.equal(paidNow.isError, false, JSON.stringify(paidNow));
+        assert.equal(paidNow.outcome, "confirmed", JSON.stringify(paidNow));
+        assert.equal(before - (await vaultBalance()), 30_000n);
+        assert.equal((await payoutBalance()) - payoutBefore, 30_000n);
+
+        assert.equal(
+          (await stack.tool("guardian_logout")).remoteRevocation,
+          "revoked",
+        );
+        assert.equal(await activeCredentials(), 0);
+      },
+    );
+
     await t.test(
       "revoking the on-chain mandate makes the connection mandate_inactive",
       async () => {
         // Sign in again with the same kept signer (the mandate is still active).
         const { tool } = stack;
+        const startsBefore = servedTo("/api/mcp/pair/start");
         const login = await tool("guardian_login", {
           scopes: ["status", "payments"],
         });
@@ -935,7 +1066,7 @@ test(
           "connected again",
           async () => (await tool("guardian_status")).state === "connected",
         );
-        assert.equal(servedTo("/api/mcp/pair/start"), 2);
+        assert.equal(servedTo("/api/mcp/pair/start"), startsBefore + 1);
 
         await send(owner, set.passport, "AgentPassportRegistry", "revoke", [
           BigInt(agentId),

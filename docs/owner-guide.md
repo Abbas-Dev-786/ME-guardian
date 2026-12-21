@@ -13,6 +13,16 @@ The owner console is at `/owner`. It needs a browser wallet whose account has an
 
 The console then shows four tabs.
 
+## ME Pass account check (optional)
+
+When your Guardian deployment has ME Pass enabled, the wallet step shows **Check account with ME Pass**. It is optional. **Continue with wallet** always works and you can ignore the check.
+
+- It tells you which ME Pass account you use, so you can pick the matching wallet. Guardian compares it with the wallet you connect (0x and `me1` forms) and warns if they differ.
+- It is a hint only. It does not connect a wallet, create a session, approve an agent or move funds.
+- It does not prove vault ownership. Only your signed wallet message does. It does not replace **Check ME ID**.
+- The hint expires on its own and only the hint is dropped. Pairing codes and wallet sessions keep their own expiry.
+- On `/connect/mcp`, you still compare the code and signer and approve yourself.
+
 ## Vault and limits tab
 
 - **Fund the vault.** Enter an amount, select **Review deposit**, and confirm in your wallet. The balance shown is read from the chain.

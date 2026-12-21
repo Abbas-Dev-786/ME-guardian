@@ -776,7 +776,7 @@ test("removal keeps the rest of the file byte for byte in every position", () =>
 });
 
 test("only Cursor's entry carries type stdio; Kiro and Claude Code keep command and args", () => {
-  const entryOf = (harness, scope, file) =>
+  const entryOf = (harness, scope) =>
     JSON.parse(plan(memoryFs(), { harness, scope }).after).mcpServers.guardian;
   assert.deepEqual(entryOf("cursor", "personal"), CURSOR_ENTRY);
   assert.deepEqual(entryOf("kiro", "personal"), ENTRY);

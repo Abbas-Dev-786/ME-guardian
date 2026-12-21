@@ -96,6 +96,22 @@ export function normalizeScopes(scopes) {
 }
 
 const iso = (ms) => new Date(ms).toISOString();
+const withoutPending = (profile) => {
+  const copy = { ...profile };
+  delete copy.pending;
+  return copy;
+};
+const covers = (have, want) => want.every((s) => (have ?? []).includes(s));
+// Pending state older than this (past its own expiry) is assumed to belong to a
+// process that is gone, so an issued credential staged for it may be reconciled.
+const RECONCILE_GRACE_MS = 60_000;
+
+class AttemptLost extends Error {
+  constructor() {
+    super("The sign-in attempt no longer owns the profile.");
+    this.code = "attempt_lost";
+  }
+}
 const errorCode = (error) => (error && typeof error.code === "string" ? error.code : "error");
 
 export function createConnectionManager({
@@ -220,12 +236,18 @@ export function createConnectionManager({
       profile.vault,
       profile.signer,
       profile.expiresAt,
+      (profile.scopes ?? []).join(","),
     ].join("|");
+    const connectedExtra = () => ({
+      state: "connected",
+      mode: "profile",
+      ...(attempt && !attempt.done ? { pendingUpgrade: pendingView() } : {}),
+    });
     if (cached?.key === key)
       return {
         mode: "profile",
         agent: cached.agent,
-        status: profileStatus(profile, { state: "connected", mode: "profile" }),
+        status: profileStatus(profile, connectedExtra()),
       };
     cached = null;
     const credential = await profileStore.getSecret("credential");
@@ -253,7 +275,7 @@ export function createConnectionManager({
     return {
       mode: "profile",
       agent,
-      status: profileStatus(profile, { state: "connected", mode: "profile" }),
+      status: profileStatus(profile, connectedExtra()),
     };
   }
 
@@ -274,6 +296,21 @@ export function createConnectionManager({
     };
   }
 
+  const profileLive = (p) =>
+    p?.state === "connected" &&
+    p.origin === profileStore.origin &&
+    (!p.expiresAt || Date.parse(p.expiresAt) > now());
+
+  // Best effort: ask Guardian to revoke a credential this device will not use.
+  async function revokeRemote(credential) {
+    if (!credential || !pairing) return;
+    try {
+      await pairing.disconnect({ credential });
+    } catch (error) {
+      safeLog(`could not revoke an unused credential: ${errorCode(error)}`);
+    }
+  }
+
   async function login({ scopes, deviceLabel, openBrowser: open = false } = {}) {
     if (legacyConnection())
       return {
@@ -289,18 +326,42 @@ export function createConnectionManager({
     } catch (error) {
       return { error: "invalid_scopes", message: error.message };
     }
+    await reconcileIssued();
+    // Is there access that works right now? Only then is "Already connected"
+    // true, and only then is it kept while an upgrade is decided.
     const current = await profileStore.read();
-    if (
-      current?.state === "connected" &&
-      current.origin === profileStore.origin &&
-      (!current.expiresAt || Date.parse(current.expiresAt) > now()) &&
-      wanted.every((s) => (current.scopes ?? []).includes(s))
-    ) {
-      const { status } = await resolve();
-      return { ...status, state: "connected", message: "Already connected." };
+    let prior = null;
+    let live;
+    if (profileLive(current)) {
+      const resolved = await resolve();
+      if (resolved.mode === "profile") {
+        live = await liveCheck(current);
+        if (live === "unreachable" || live?.status === "active") prior = current;
+      }
     }
-    if (attempt && !attempt.cancelled && !attempt.done && now() < attempt.expiresAtMs)
-      return pendingResult({ reused: true });
+    if (prior && covers(prior.scopes, wanted)) {
+      const { status } = await resolve();
+      return live === "unreachable"
+        ? {
+            ...status,
+            state: "connected",
+            live,
+            message:
+              "Signed in on this device, but Guardian could not be reached to confirm it is still active.",
+          }
+        : { ...status, state: "connected", message: "Already connected." };
+    }
+    // An upgrade asks for what is already granted plus the new scopes, so the
+    // replacement credential never silently drops access the owner gave.
+    if (prior)
+      wanted = normalizeScopes([
+        ...(prior.scopes ?? []).filter((s) => ALL_SCOPES.includes(s)),
+        ...wanted,
+      ]);
+    if (attempt && !attempt.cancelled && !attempt.done && now() < attempt.expiresAtMs) {
+      if (covers(attempt.scopes, wanted)) return pendingResult({ reused: true });
+      await cancelLogin();
+    }
 
     let signer;
     try {
@@ -351,28 +412,39 @@ export function createConnectionManager({
     };
     attempt = created;
     lastLogin = null;
+    const pendingRecord = {
+      attemptId: created.id,
+      humanCode: created.humanCode,
+      verificationUrl: created.verificationUrl,
+      expiresAt: iso(created.expiresAtMs),
+      intervalSeconds: created.intervalSeconds,
+    };
     try {
+      // Access that works stays active; the request is recorded next to it as
+      // a pending upgrade. Otherwise the profile itself becomes pending.
       await profileStore.update((cur) =>
-        cur?.state === "connected" && Date.parse(cur.expiresAt ?? "") > now()
-          ? cur
+        prior && profileLive(cur)
+          ? { ...cur, pending: pendingRecord }
           : {
               version: 1,
               state: "pending",
               origin: profileStore.origin,
               signer,
               scopes: wanted,
-              pending: {
-                attemptId: created.id,
-                humanCode: created.humanCode,
-                verificationUrl: created.verificationUrl,
-                expiresAt: iso(created.expiresAtMs),
-                intervalSeconds: created.intervalSeconds,
-              },
+              pending: pendingRecord,
               updatedAt: iso(now()),
             },
       );
     } catch (error) {
+      // Without a saved request nothing could ever be confirmed against it.
+      created.done = true;
+      if (attempt === created) attempt = null;
       safeLog(`could not save pending sign-in: ${error?.message}`);
+      return {
+        error: "storage",
+        message:
+          "Could not save the sign-in request on this device, so it was not started. Existing access was not changed.",
+      };
     }
 
     let browserOpened = false;
@@ -390,6 +462,8 @@ export function createConnectionManager({
     return pendingResult({ browserOpened });
   }
 
+  // Ends an attempt. Only the attempt that owns the pending record may clear
+  // it, and clearing a pending upgrade leaves the active access untouched.
   async function finish(a, outcome, { clearPending = true } = {}) {
     if (a.done) return;
     a.done = true;
@@ -397,22 +471,23 @@ export function createConnectionManager({
     if (attempt === a) attempt = null;
     if (!clearPending) return;
     try {
-      await profileStore.update((cur) =>
-        cur?.state === "pending" && cur.pending?.attemptId === a.id
-          ? {
-              version: 1,
-              state: "signed_out",
-              origin: profileStore.origin,
-              ...(cur.signer ? { signer: cur.signer } : {}),
-              updatedAt: iso(now()),
-            }
-          : cur,
-      );
+      await profileStore.update((cur) => {
+        if (cur?.pending?.attemptId !== a.id) return cur;
+        if (cur.state === "connected") {
+          return withoutPending(cur);
+        }
+        return {
+          version: 1,
+          state: "signed_out",
+          origin: profileStore.origin,
+          ...(cur.signer ? { signer: cur.signer } : {}),
+          updatedAt: iso(now()),
+        };
+      });
     } catch (error) {
       safeLog(`could not clear pending sign-in: ${error?.message}`);
     }
   }
-
   async function poll(a) {
     let interval = Math.min(
       MAX_POLL_MS,
@@ -484,25 +559,89 @@ export function createConnectionManager({
     }
   }
 
+  const stagedName = (attemptId) => `credential-staged-${attemptId}`;
+
+  // Make an issued credential the active one, but only if `attemptId` still
+  // owns the pending record. The check, the secret switch and the profile write
+  // happen under the profile lock. Throws AttemptLost when another attempt, a
+  // logout or a cancel got there first; nothing is changed in that case. If the
+  // owner granted nothing beyond the access already active, that access (and
+  // its credential) is kept. Returns "switched" or "kept".
+  async function activate({ attemptId, credential, grant, cancelled = () => false }) {
+    let kept = false;
+    const previous = await profileStore.getSecret("credential").catch(() => null);
+    await profileStore.update(
+      (cur) => {
+        if (cancelled() || !cur?.pending || cur.pending.attemptId !== attemptId)
+          throw new AttemptLost();
+        if (profileLive(cur) && !grant.scopes.some((s) => !covers(cur.scopes, [s]))) {
+          kept = true;
+          return withoutPending(cur);
+        }
+        return {
+          version: 1,
+          state: "connected",
+          origin: profileStore.origin,
+          chainId: grant.chainId,
+          vault: grant.vault,
+          mandateId: grant.mandateId,
+          signer: grant.signer,
+          scopes: grant.scopes,
+          credentialId: grant.credentialId,
+          expiresAt: grant.expiresAt,
+          updatedAt: iso(now()),
+        };
+      },
+      {
+        secrets: () =>
+          kept
+            ? { [stagedName(attemptId)]: null }
+            : { credential, [stagedName(attemptId)]: null },
+      },
+    );
+    cached = null;
+    if (kept) return "kept";
+    if (previous && previous !== credential) await revokeRemote(previous);
+    return "switched";
+  }
+
+  // Remove only this attempt's staged secret and revoke only its credential.
+  async function discardIssued(a, credential) {
+    await profileStore.deleteSecret(stagedName(a.id)).catch(() => {});
+    await revokeRemote(credential);
+  }
+
   async function complete(a, result) {
-    if (!CREDENTIAL_RE.test(result.credential || ""))
+    const credential = result.credential;
+    if (!CREDENTIAL_RE.test(credential || ""))
       return finish(a, {
         state: "error",
         error: "invalid_response",
         message: "Guardian returned an invalid credential.",
       });
-    if (a.cancelled) return;
-    await profileStore.setSecret("credential", result.credential);
-    let stored = false;
+    if (a.cancelled) {
+      // The exchange finished after logout or cancel: the credential exists on
+      // the server but this device does not want it.
+      await revokeRemote(credential);
+      return;
+    }
     try {
-      await profileStore.update((cur) => {
-        if (a.cancelled || cur?.state !== "pending" || cur.pending?.attemptId !== a.id)
-          return cur;
-        stored = true;
-        return {
-          version: 1,
-          state: "connected",
-          origin: profileStore.origin,
+      await profileStore.setSecret(stagedName(a.id), credential);
+    } catch {
+      await discardIssued(a, credential);
+      return finish(a, {
+        state: "error",
+        error: "storage",
+        message: "Could not save the sign-in. Existing access was not changed.",
+      });
+    }
+    let how;
+    try {
+      how = await activate({
+        attemptId: a.id,
+        credential,
+        cancelled: () => a.cancelled,
+        grant: {
           chainId: result.chainId,
           vault: result.vault,
           mandateId: result.mandateId,
@@ -510,22 +649,115 @@ export function createConnectionManager({
           scopes: result.scopes ?? a.scopes,
           credentialId: result.credentialId,
           expiresAt: result.expiresAt,
-          updatedAt: iso(now()),
-        };
+        },
       });
-    } catch {
-      await profileStore.deleteSecret("credential").catch(() => {});
-      return finish(a, { state: "error", error: "storage", message: "Could not save the sign-in." }, { clearPending: false });
+    } catch (error) {
+      await discardIssued(a, credential);
+      if (error instanceof AttemptLost)
+        // A logout or a newer attempt won: do not resurrect a credential, and
+        // leave the winner's pending record alone.
+        return finish(
+          a,
+          { state: "cancelled", message: "The sign-in was cancelled." },
+          { clearPending: false },
+        );
+      return finish(a, {
+        state: "error",
+        error: "storage",
+        message: "Could not save the sign-in. Existing access was not changed.",
+      });
     }
-    if (!stored) {
-      // A logout or a newer attempt won the race: do not resurrect a credential.
-      await profileStore.deleteSecret("credential").catch(() => {});
-      return finish(a, { state: "cancelled", message: "The sign-in was cancelled." }, { clearPending: false });
+    if (how === "kept") {
+      await discardIssued(a, credential);
+      return finish(a, {
+        state: "connected",
+        kept: true,
+        message:
+          "The owner did not grant any additional access, so the existing sign-in was kept.",
+      });
     }
-    cached = null;
     return finish(a, { state: "connected", message: "Connected." }, { clearPending: false });
   }
 
+  // A credential that was issued but never saved (the process died between the
+  // exchange and the profile write) is staged under its attempt ID. Once the
+  // attempt is long past expiry, adopt it if Guardian says it is active for this
+  // signer; otherwise drop it. Never touches a live attempt, and never submits
+  // or retries any payment.
+  async function reconcileIssued() {
+    if (!profileStore || !pairing) return false;
+    let pend;
+    try {
+      pend = (await profileStore.read())?.pending;
+    } catch {
+      return false;
+    }
+    if (!pend || attempt?.id === pend.attemptId) return false;
+    if (Date.parse(pend.expiresAt) + RECONCILE_GRACE_MS > now()) return false;
+    const name = stagedName(pend.attemptId);
+    let staged;
+    try {
+      staged = await profileStore.getSecret(name);
+    } catch {
+      return false;
+    }
+    if (!staged) return false;
+    const drop = async (revoke) => {
+      await profileStore.deleteSecret(name).catch(() => {});
+      if (revoke) await revokeRemote(staged);
+      await profileStore
+        .update((cur) => {
+          if (cur?.pending?.attemptId !== pend.attemptId) return cur;
+          if (cur.state === "connected") {
+            return withoutPending(cur);
+          }
+          return {
+            version: 1,
+            state: "signed_out",
+            origin: profileStore.origin,
+            ...(cur.signer ? { signer: cur.signer } : {}),
+            updatedAt: iso(now()),
+          };
+        })
+        .catch(() => {});
+      return true;
+    };
+    if (!CREDENTIAL_RE.test(staged)) return drop(false);
+    let info;
+    try {
+      info = await pairing.connection({ credential: staged });
+    } catch (error) {
+      // Unreachable is not revoked: try again later.
+      return error?.status === 401 || error?.status === 403 ? drop(false) : false;
+    }
+    const account = await profileStore.getAccount().catch(() => null);
+    if (
+      info?.status !== "active" ||
+      !account ||
+      info.signer?.toLowerCase() !== account.address.toLowerCase() ||
+      !info.vault ||
+      !Array.isArray(info.scopes)
+    )
+      return drop(true);
+    try {
+      await activate({
+        attemptId: pend.attemptId,
+        credential: staged,
+        grant: {
+          chainId: info.chainId,
+          vault: info.vault,
+          mandateId: info.mandateId,
+          signer: account.address,
+          scopes: info.scopes,
+          expiresAt: info.expiresAt,
+        },
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof AttemptLost) return false;
+      return false;
+    }
+  }
   async function cancelLogin() {
     const a = attempt;
     if (!a) return false;
@@ -552,7 +784,7 @@ export function createConnectionManager({
     if (!credential) return "unavailable";
     try {
       const live = await pairing.connection({ credential });
-      return { valid: true, status: live?.status ?? "active", vault: live?.vault, mandateId: live?.mandateId, scopes: live?.scopes, expiresAt: live?.expiresAt };
+      return { valid: true, status: live?.status ?? "active", signer: live?.signer, vault: live?.vault, mandateId: live?.mandateId, scopes: live?.scopes, expiresAt: live?.expiresAt };
     } catch (error) {
       const code = errorCode(error);
       if (code === "network") return "unreachable";
@@ -563,13 +795,16 @@ export function createConnectionManager({
   }
 
   async function status() {
-    const resolved = await resolve();
+    let resolved = await resolve();
+    if (resolved.mode !== "legacy" && profileStore && (await reconcileIssued()))
+      resolved = await resolve();
     const out = { ...resolved.status };
     if (resolved.mode === "profile") {
       const live = await liveCheck(await profileStore.read());
       if (live !== undefined) out.live = live;
     }
-    if (lastLogin && resolved.mode !== "profile") out.lastLogin = lastLogin;
+    if (lastLogin && (resolved.mode !== "profile" || lastLogin.state !== "connected" || lastLogin.kept))
+      out.lastLogin = lastLogin;
     return out;
   }
 
@@ -584,6 +819,16 @@ export function createConnectionManager({
       };
     if (!profileStore)
       return { state: "signed_out", alreadySignedOut: true, remoteRevocation: "not_needed", note: ONCHAIN_NOTE };
+    // An issued credential that was staged but never saved is revoked, not left behind.
+    const staged = await profileStore
+      .read()
+      .then((p) => (p?.pending && attempt?.id !== p.pending.attemptId ? stagedName(p.pending.attemptId) : null))
+      .catch(() => null);
+    if (staged) {
+      const orphan = await profileStore.getSecret(staged).catch(() => null);
+      await profileStore.deleteSecret(staged).catch(() => {});
+      if (orphan && CREDENTIAL_RE.test(orphan)) await revokeRemote(orphan);
+    }
     if (attempt) await cancelLogin();
     const profile = await profileStore.read();
     let credential = null;
