@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { ArrowRight, CircleX } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
+import { EngineeringEvidence } from "@/components/engineering-evidence"
+import { ArenaEvidence } from "@/components/arena-evidence"
 import demoExamples from "@/shared/demo-examples.json"
 
 const deniedRun = demoExamples.scenarios.find(
@@ -191,6 +193,13 @@ export default function Page() {
             </a>
           </div>
         </section>
+        <EngineeringEvidence />
+
+        <div className="border-t border-[#dce3dc]">
+          <div className="mx-auto max-w-[1200px] px-5 py-14 sm:px-10">
+            <ArenaEvidence />
+          </div>
+        </div>
       </main>
     </div>
   )

@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { ArenaMetrics, ArenaWorkbench } from "./workbench"
+import { ArenaEvidence } from "@/components/arena-evidence"
 
 export const metadata = { title: "Arena" }
 
@@ -52,6 +53,9 @@ export default function ArenaPage() {
             the owner and operator complete the separate release approvals.
           </p>
         </aside>
+      </div>
+      <div className="mx-auto max-w-7xl px-5 pb-12 sm:px-8">
+        <ArenaEvidence headingId="arena-page-evidence" />
       </div>
     </main>
   )

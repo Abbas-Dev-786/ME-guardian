@@ -1,3 +1,4 @@
+﻿import Link from "next/link"
 import { WalletChallenge } from "./wallet-challenge"
 import { SiteHeader } from "@/components/site-header"
 
@@ -29,6 +30,16 @@ export default function OwnerPage() {
         <p className="mt-4 max-w-[60ch] text-lg leading-8 text-[#46605a]">
           Set the rules your AI agent has to follow. The agent can only pay
           suppliers you approve, within the limits you set.
+        </p>
+        <p className="mt-3 text-sm text-[#46605a]">
+          No wallet?{" "}
+          <Link
+            href="/owner/preview"
+            className="font-medium text-[#214c40] underline underline-offset-4"
+          >
+            See a read-only preview of a real vault
+          </Link>
+          .
         </p>
         <div className="mt-9">
           <WalletChallenge>

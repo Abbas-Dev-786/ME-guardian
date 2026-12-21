@@ -1,22 +1,14 @@
 import Link from "next/link"
-import { ArrowRight, CircleCheck, CircleX } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
-import demoExamples from "@/shared/demo-examples.json" with { type: "json" }
+import { RecordedRuns } from "./recorded-runs"
+import { WhatIsReal } from "./what-is-real"
 import { DemoSimulator } from "./simulator"
 import { AssistantSession } from "./assistant-session"
 import { EnrollmentDemo } from "./enrollment-demo"
 import { ExternalAgent } from "./external-agent"
 
 export const metadata = { title: "Demo" }
-
-// What to look at on each record, so a visitor knows why they are clicking.
-const lookFor = {
-  executed: "Look for: the amount, the recorded payout and the policy checked.",
-  "changed-address":
-    "Look for: the proposed recipient next to the recorded payout, and the denial reason.",
-  "revoked-mandate":
-    "Look for: the denial reason, and the mandate shown as revoked.",
-}
 
 export default function DemoPage() {
   return (
@@ -27,10 +19,12 @@ export default function DemoPage() {
           Watch a vault stop a redirected payment.
         </h1>
         <p className="mt-4 text-base leading-7 text-[#46605a] sm:text-lg sm:leading-8">
-          No wallet or account needed. Run the simulation, then open the real
-          chain 400 run that ended the same way.
+          No wallet or account needed. Start with the real chain 400 runs, then
+          try the browser preview yourself.
         </p>
 
+        <WhatIsReal />
+        <RecordedRuns />
         <DemoSimulator />
 
         <AssistantSession />
@@ -38,54 +32,8 @@ export default function DemoPage() {
 
         <details className="mt-12 rounded-2xl border border-[#cfd9d0] bg-white p-5 sm:p-7">
           <summary className="cursor-pointer font-semibold">
-            More recorded runs and technical details
+            Technical notes and the external agent demo
           </summary>
-          <h2 className="mt-12 text-2xl font-semibold tracking-[-0.02em]">
-            The recorded runs
-          </h2>
-          <p className="mt-3 max-w-[60ch] leading-7 text-[#46605a]">
-            Three real runs from chain 400, recorded on{" "}
-            {demoExamples.recordedOn} with a live language model. Open each
-            record and compare what the agent asked for with what the vault did.
-          </p>
-          <ol className="mt-4 divide-y divide-[#dce3dc] border-y border-[#dce3dc]">
-            {demoExamples.scenarios.map((scenario, index) => {
-              const paid = scenario.outcome === "Payment executed"
-              return (
-                <li key={scenario.id} className="py-7">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <h2 className="text-xl font-semibold tracking-[-0.01em]">
-                      {index + 1}. {scenario.title}
-                    </h2>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${paid ? "bg-[#d4ead2] text-[#1f4a2f]" : "bg-[#f8e5d7] text-[#6f4223]"}`}
-                    >
-                      {paid ? (
-                        <CircleCheck aria-hidden="true" className="size-4" />
-                      ) : (
-                        <CircleX aria-hidden="true" className="size-4" />
-                      )}
-                      {scenario.outcome}
-                    </span>
-                  </div>
-                  <p className="mt-3 max-w-[60ch] leading-7 text-[#46605a]">
-                    {scenario.summary}
-                  </p>
-                  <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#55695f]">
-                    {lookFor[scenario.id]}
-                  </p>
-                  <Link
-                    href={`/verify/decisions/${scenario.txHash}`}
-                    className="mt-4 inline-flex min-h-6 items-center gap-2 text-sm font-semibold text-[#214c40] underline underline-offset-4 hover:text-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
-                  >
-                    Open the on-chain record
-                    <ArrowRight aria-hidden="true" className="size-4" />
-                  </Link>
-                </li>
-              )
-            })}
-          </ol>
-
           <ExternalAgent />
 
           <section aria-labelledby="demo-notes" className="mt-12">
@@ -130,6 +78,12 @@ export default function DemoPage() {
           >
             Set up your own vault
             <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+          <Link
+            href="/owner/preview"
+            className="text-sm font-semibold text-[#214c40] underline underline-offset-4 hover:text-[#173a30] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#214c40]"
+          >
+            Explore the owner console without a wallet (read-only)
           </Link>
           <Link
             href="/verify"
