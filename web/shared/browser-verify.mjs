@@ -36,8 +36,9 @@ async function resolveDeployment(
   let transaction
   try {
     transaction = await client.getTransaction({ hash: txHash })
-  } catch {
-    return null
+  } catch (error) {
+    if (error?.name === "TransactionNotFoundError") return null
+    throw error
   }
   const vault = transaction.to
   if (!vault) throw new RejectedVault("Transaction is not a vault call")

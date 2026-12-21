@@ -45,6 +45,12 @@ export function MandateSection({ mandate, error, loading, notice }) {
         )}
       </div>
       {notice}
+      {mandate?.readSource === "backup" && (
+        <p role="status" className="mb-4 text-sm text-[#66737D]">
+          Read from the backup network because the primary reader is
+          unavailable.
+        </p>
+      )}
       {mandate ? (
         <Card className="rounded-2xl bg-white py-0 shadow-[0_12px_40px_rgba(31,55,39,0.04)] ring-[#dfe7df]">
           <CardContent className="p-5 sm:p-7">

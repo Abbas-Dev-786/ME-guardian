@@ -10,7 +10,12 @@ export async function GET(request, { params }) {
   const { txHash } = await params
   const evidence = await verifyPaymentReceipt(txHash)
   return Response.json(evidence, {
-    status: evidence.status === "invalid" ? 400 : 200,
-    headers: { "Cache-Control": "no-store, public" },
+    status:
+      evidence.status === "invalid"
+        ? 400
+        : evidence.status === "unavailable"
+          ? 503
+          : 200,
+    headers: { "Cache-Control": "no-store" },
   })
 }

@@ -83,6 +83,14 @@ configs.ops.vars = {
   // Ten relays at the staging cost ceiling below (7e9 wei).
   GUARDIAN_ALERT_RELAYER_MIN_WEI: "70000000000",
 };
+// The production canaries identify production data and origin. Staging must
+// use its own canaries once they exist, rather than probing production.
+for (const key of [
+  "GUARDIAN_VERIFY_ORIGIN",
+  "GUARDIAN_VERIFY_HEALTH_TX",
+  "GUARDIAN_VERIFY_HEALTH_VAULT",
+])
+  delete configs.ops.vars[key];
 configs.ops.services = configs.ops.services.map((service) => {
   const name = stagingNames[service.service];
   if (!name) throw new Error(`Unexpected service ${service.service}`);

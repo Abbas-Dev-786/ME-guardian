@@ -1,8 +1,8 @@
 import "server-only"
 import { readFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
-import { createPublicClient, http } from "viem"
 import { readPaymentReceipt } from "./payment-receipt.mjs"
+import { withVerificationRpc } from "./rpc.mjs"
 import { loadConfig } from "../../scripts/lib/config.mjs"
 import { deploymentFromEnvironment } from "./deployment.mjs"
 import { runtimeEnv } from "../runtime-env.mjs"
@@ -79,8 +79,9 @@ export async function resolveDecisionDeployment(
   let transaction
   try {
     transaction = await client.getTransaction({ hash: transactionHash })
-  } catch {
-    return null
+  } catch (error) {
+    if (error?.name === "TransactionNotFoundError") return null
+    throw error
   }
   const vault = transaction.to
   if (!vault) throw new RejectedVault("Transaction is not a vault call")
@@ -97,47 +98,46 @@ export async function resolveDecisionDeployment(
   return deploymentForTenant(platform, legacyDeployment, tenant)
 }
 
-export async function verifyPaymentReceipt(transactionHash) {
+export async function verifyPaymentReceipt(transactionHash, options = {}) {
   if (!/^0x[0-9a-f]{64}$/i.test(transactionHash))
     return { status: "invalid", error: "Enter a 32-byte transaction hash." }
   try {
-    const config = loadConfig()
+    const config = options.config || loadConfig()
     const cwd = process.cwd()
     const root = basename(cwd).toLowerCase() === "web" ? dirname(cwd) : cwd
     const manifest =
+      options.manifest ||
       process.env.GUARDIAN_DEPLOYMENT_JSON ||
       (await readFile(
         join(root, "deployments", `${config.profile}.json`),
         "utf8"
       ))
     const deployment = deploymentFromEnvironment(manifest, config.chainId)
-    const client = createPublicClient({
-      transport: http(config.rpcUrl, {
-        fetchOptions: {
-          headers: {
-            accept: "application/json",
-            "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
-          },
-        },
-        timeout: 20000,
-        retryCount: 2,
-      }),
+    const env = options.env || { ...process.env, ...(await runtimeEnv()) }
+    const result = await withVerificationRpc({
+      config,
+      env,
+      primaryOptions: { timeout: 20000, retryCount: 2 },
+      ...(options.makeClient ? { makeClient: options.makeClient } : {}),
+      unavailable: (value) => value.status === "unavailable",
+      read: async (client, { backup }) => {
+        const resolved =
+          (await resolveDecisionDeployment(
+            client,
+            config,
+            transactionHash,
+            deployment,
+            env
+          )) || deployment
+        const evidence = await readPaymentReceipt(
+          client,
+          resolved,
+          transactionHash,
+          config.confirmations
+        )
+        return backup ? { ...evidence, readSource: "backup" } : evidence
+      },
     })
-    const env = await runtimeEnv()
-    const resolved =
-      (await resolveDecisionDeployment(
-        client,
-        config,
-        transactionHash,
-        deployment,
-        { ...process.env, ...env }
-      )) || deployment
-    const result = await readPaymentReceipt(
-      client,
-      resolved,
-      transactionHash,
-      config.confirmations
-    )
     if (result.status === "pending")
       return (await persistedRelayOutcome(transactionHash)) || result
     return result

@@ -107,6 +107,12 @@ export function DecisionView({ txHash, evidence, notice }) {
         </p>
       </header>
       {notice}
+      {evidence.readSource === "backup" && (
+        <p role="status" className="text-sm text-[#66737D]">
+          Read from the backup network because the primary reader is
+          unavailable.
+        </p>
+      )}
       {evidence.error && (
         <p role="status" className="text-sm text-[#66737D]">
           {evidence.error}

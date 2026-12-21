@@ -360,8 +360,9 @@ export function MandateList({ data, highlight, onCheckAgain }) {
       {data.complete === false && (
         <div className={`${notice} bg-[#fdf3d9] text-[#6b4e0a]`}>
           <p>
-            The list is incomplete. Older enrollments are still being read from
-            the chain, so some mandates may be missing. Check again in a moment.
+            {data.incompleteReason === "backup-cache"
+              ? "The primary reader is unavailable. These cached agents were rechecked on the backup network, but other mandates may be missing. Check again when the primary reader recovers."
+              : "The list is incomplete. Older enrollments are still being read from the chain, so some mandates may be missing. Check again in a moment."}
           </p>
           <button
             type="button"

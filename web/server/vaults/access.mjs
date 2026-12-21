@@ -24,7 +24,10 @@ export class AccessError extends Error {
 
 const SESSION_COOKIE = /(?:^|;\s*)guardian_session=([\w-]{43})(?:;|$)/
 
-export function createChainClient(config) {
+export function createChainClient(
+  config,
+  { timeout = 15000, retryCount = 1 } = {}
+) {
   return createPublicClient({
     transport: http(config.rpcUrl, {
       fetchOptions: {
@@ -33,8 +36,8 @@ export function createChainClient(config) {
           "user-agent": "Mozilla/5.0 GuardianVerifier/1.0",
         },
       },
-      timeout: 15000,
-      retryCount: 1,
+      timeout,
+      retryCount,
     }),
   })
 }

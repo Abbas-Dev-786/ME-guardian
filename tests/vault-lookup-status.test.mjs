@@ -76,6 +76,18 @@ const response = (mandates, fields = {}) => {
   };
 };
 
+test("backup lists explain that cached results are incomplete", () => {
+  const data = response([], {
+    complete: false,
+    activeCountIsLowerBound: true,
+    incompleteReason: "backup-cache",
+  });
+  const html = view.render(data);
+  assert.match(html, /cached agents were rechecked on the backup network/);
+  assert.match(html, /other mandates may be missing/);
+  assert.doesNotMatch(html, /No agent can pay from this vault/);
+});
+
 const revoked = (id) =>
   mandate(id, {
     revoked: true,

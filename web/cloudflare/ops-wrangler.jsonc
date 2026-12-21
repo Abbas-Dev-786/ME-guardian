@@ -14,6 +14,9 @@
   "vars": {
     "EXPECTED_EVM_CHAIN_ID": "400",
     "EVM_RPC_URL": "https://beta-hub-8545.explorer-testnet.me",
+    "GUARDIAN_VERIFY_ORIGIN": "https://guardian-verifier.abbasbhp787.workers.dev",
+    "GUARDIAN_VERIFY_HEALTH_TX": "0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6",
+    "GUARDIAN_VERIFY_HEALTH_VAULT": "0x660d0E2046A8c76e05C742BB55405cf84b98453b",
     "GUARDIAN_ALERT_LABEL": "Guardian production"
   },
   "workers_dev": false,

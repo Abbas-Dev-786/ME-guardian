@@ -3,6 +3,7 @@ import passportAbi from "../shared/abi/AgentPassportRegistry.json" with { type: 
 import { DEFAULT_GLOBAL_DAILY_WEI, dayKey } from "./payments/tenant-gas.mjs"
 import { platformFromEnvironment } from "./vaults/platform.mjs"
 import { deploymentFromEnvironment } from "./verification/deployment.mjs"
+import { verificationProblems } from "./verification/health.mjs"
 
 // Health checks for alerting. Each check returns zero or more problems
 // { id, severity, message }. Only public data and counts go into messages:
@@ -384,7 +385,11 @@ export async function runMonitor(env, { now = Date.now(), fetcher } = {}) {
         message: `Health checks could not run (${error?.name || "error"}).`,
       },
     ]
+    // Other checks were not run, so their previous alerts cannot be resolved.
+    coverage.keep = (id) =>
+      id !== "monitor-failed" && !id.startsWith("verification-")
   }
+  problems.push(...(await verificationProblems(env, { fetcher })))
   const alerts = await updateAlerts({
     db: env.GUARDIAN_IDENTITY_DB,
     problems,
