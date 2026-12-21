@@ -69,6 +69,14 @@ export async function runIdentityRetention({
       "DELETE FROM agent_proposals WHERE created_at < ?",
       now - 120 * DAY
     ),
+    // Rule: MCP pairing attempts are deleted 1 day after they expired. An attempt
+    // lives 10 minutes and can only be approved or consumed before it expires,
+    // so this removes finished and abandoned attempts alike. Only digests of
+    // the codes were stored; the credential it minted has its own rule above.
+    mcpPairingAttempts: await changes(
+      "DELETE FROM mcp_pairing_attempts WHERE expires_at < ?",
+      now - DAY
+    ),
   }
   // Rule: keep supplier signatures while the payee version is active, plus
   // 90 days. A proof older than 90 days is cleared once the chain shows its

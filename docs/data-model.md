@@ -165,6 +165,7 @@ must join through the challenge.
 | `payment_jobs.proposal_json` | Business data; no invoice text (only `input_hash` is stored) | Delete 90 days after the job reaches a final state |
 | `agent_credentials` | Token hash, scopes | Deleted 90 days after revocation or expiry |
 | `agent_proposals` links | Agent-to-job link | Deleted 120 days after creation |
+| `mcp_pairing_attempts` | Digests of the device and human codes, signer address, device label, the owner's decision (migration `0031`). No code or credential is stored in the clear | Deleted 1 day after `expires_at`. Attempts last 10 minutes, so finished and abandoned ones go together |
 | `payment_operations` and transactions | Audit trail of on-chain actions | Keep; they reference public chain data |
 
 Deletion runs from the `guardian-ops` scheduled Worker (daily, 03:00 to 03:05 UTC). Each rule is a single guarded `DELETE`

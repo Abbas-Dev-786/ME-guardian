@@ -64,7 +64,7 @@ export function respond(body, status = 200) {
   })
 }
 
-const fail = (status, error, code) => respond({ error, code }, status)
+export const fail = (status, error, code) => respond({ error, code }, status)
 
 // Re-issues a Response from the shared payment code with the v1 headers and
 // an error code.
@@ -156,11 +156,16 @@ export async function credentialAccess({ env, config, credential, client }) {
       409,
       "mandate_conflict"
     )
-  return access
+  // The credential's own active mandate, as listed at the block read above.
+  return { ...access, mandate: mine }
 }
 
 // Runs one v1 route: network limit, credential with `scope`, then `work`.
-async function run({ request, env, config, now = Date.now() }, scope, work) {
+export async function run(
+  { request, env, config, now = Date.now() },
+  scope,
+  work
+) {
   const db = env.GUARDIAN_IDENTITY_DB
   try {
     await limitNetwork(db, request, now)
@@ -191,7 +196,7 @@ async function run({ request, env, config, now = Date.now() }, scope, work) {
   }
 }
 
-const clientFor = (config, client) => client || createChainClient(config)
+export const clientFor = (config, client) => client || createChainClient(config)
 
 // POST /api/v1/agent/payment-requests (scope: payments)
 export function paymentRequest(context) {

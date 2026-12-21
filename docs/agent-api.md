@@ -269,6 +269,33 @@ from the chain. `transaction.to` is the vault, `decision` is `PaymentExecuted`,
 from another vault answers 404. Anyone can check the same transaction without a credential
 at `GET /api/verify/decisions/{txHash}` on the same deployment.
 
+## Reading limits and suppliers (scope `status`)
+
+Two read-only routes show what the chain says about your vault. Neither changes anything,
+and neither takes a vault parameter: they answer for the credential's own vault.
+
+`GET /vault` returns the vault, `chainId`, `asset` (`symbol`, `decimals`), `frozen`,
+`balance`, `perPaymentCap`, `dailyCap`, `spentToday`, `dailyResetsAt`, `reviewThreshold`
+and `mandate` (`mandateId`, `agentId`, `signer`, `expiresAt`, `status`). Amounts are
+decimal strings in base units (wei for the native asset), all read at one block.
+`spentToday` is the vault's own count for the current UTC day, so the room left today is
+`dailyCap - spentToday`, and `dailyResetsAt` is the start of the next UTC day. A payment
+held for owner review counts only after the owner approves it and it is paid.
+`reviewThreshold` is the amount at or above which a payment is held; `null` means no
+threshold is set, or the vault build does not have one. `mandate.status` is `active`, or
+`frozen` while the owner has frozen the vault (the response is still 200).
+
+`GET /suppliers/{displayId}`, where `displayId` is the 32-byte payee ID (`0x` and 64 hex
+digits), returns `{ displayId, known, status, approvedAddress, version }`. `status` is
+`active`, `inactive` (the owner revoked the supplier) or `unknown`. An ID this vault has
+never approved answers 200 with `known: false`, `status: "unknown"` and null
+`approvedAddress` and `version`. `approvedAddress` is the payout address the vault pays,
+and is `null` unless the supplier is `active`. A malformed ID answers 400. The route reveals
+nothing about other suppliers or the owner.
+
+Both answer with the usual errors, including 403 `scope_missing` for a credential without
+`status`, and 403 `mandate_inactive` when the mandate is no longer the vault's active one.
+
 ## Proposals from invoices (optional)
 
 `POST /proposals` with a synthetic invoice:
@@ -313,6 +340,55 @@ model budget. The answer (`202`) is a job:
 
 While `status` is `queued` or `processing`, poll `GET /proposals/{jobId}`. A proposal only
 suggests a payment. To pay, the agent still makes the two signed calls above.
+
+## Browser pairing, connection and disconnect (local MCP login)
+
+The `guardian-agent-mcp` login uses these routes so the owner never copies a credential. The
+pairing routes are under `/api/mcp` and `/api/owner/mcp`, not `/api/v1/agent`. They answer 404
+with code `pairing_unavailable` unless the Worker variable `GUARDIAN_MCP_PAIRING` is
+`enabled` (see [`deployment.md`](deployment.md#runtime-flags)). Every response is private and
+non-cacheable. No log line or error body holds a device code, a pairing code or a credential.
+
+1. `POST /api/mcp/pair/start` with `{ signer, deviceLabel, scopes }` returns
+   `{ deviceCode, humanCode, verificationUrl, expiresAt, intervalSeconds }`. The signer is the
+   public address of the local agent key. `status` is always granted. The device code stays in
+   the local process; only SHA-256 digests of both codes are stored. An attempt lasts 10
+   minutes. `start` is unauthenticated, so it never cancels another attempt or revokes a
+   credential. When the same signer later completes a signed exchange, Guardian revokes that
+   signer's earlier pairing credentials that were never used, which recovers from a credential
+   lost in transit.
+2. The owner opens `verificationUrl` (`/connect/mcp`), compares the code and signer with what
+   the terminal shows, signs in with the owner wallet and chooses a vault. Looking at the code
+   (`GET /api/owner/mcp/attempt?code=`) changes nothing, and an unknown or expired code gets
+   the same 404.
+3. `POST /api/owner/mcp/decision` with `{ attemptId, decision, vault, scopes, days }` needs the
+   owner session, the page origin and ownership of the vault. Approval requires a factory
+   vault (not the original hosted vault) with exactly one active mandate whose signer is the
+   attempt's signer and whose agent is the vault's selected agent. The owner may reduce the
+   requested scopes, never add to them. `days` is 1 to 30 and never outlasts the mandate. The
+   response holds no credential.
+4. `POST /api/mcp/pair/exchange` with `{ deviceCode, signer }` answers 200 with `pending`,
+   `slow_down`, `denied`, `expired` or `consumed`. Poll no faster than `intervalSeconds`. After
+   approval it returns `{ status: "challenge", challenge: { message } }`. Sign the message with
+   the signer key and post again with `signature`. Guardian checks that the signature recovers
+   to the signer, that the challenge is unexpired and unused, and that the mandate is still the
+   vault's one active, selected mandate. It then marks the attempt consumed and inserts one
+   credential in a single D1 batch, and answers `{ status: "approved", credential, vault,
+   chainId, mandateId, scopes, credentialId, expiresAt }`. Parallel requests and retries never
+   mint a second credential. The vault's five-credential cap applies; a full vault answers 409
+   `too_many_credentials` and the attempt stays approved until the owner frees a slot.
+5. `GET /api/v1/agent/connection` (any scope, always on) returns `{ vault, chainId, mandateId,
+   signer, scopes, expiresAt, status }`. `status` is `active`, `expired`, `revoked` or
+   `mandate_inactive`. An unknown credential gets 401.
+6. `POST /api/v1/agent/disconnect` (always on) revokes only the presented credential and
+   answers `{ revoked: true }`. It works when the mandate is inactive, repeats safely, and
+   leaves the on-chain mandate and every other credential alone.
+
+Pairing errors use the same `{ error, code }` shape. Codes that appear here: `pairing_unavailable`
+(404), `invalid_code` (400), `signature_invalid` (400), `challenge_expired` (400),
+`scope_expansion` (400), `already_decided` and `attempt_expired` (409), `legacy_vault` (403),
+`signer_mismatch`, `no_active_mandate`, `mandate_conflict`, `mandate_unavailable`,
+`agent_not_selected`, `mandate_inactive` and `too_many_credentials` (409), `rate_limited` (429).
 
 ## Errors
 

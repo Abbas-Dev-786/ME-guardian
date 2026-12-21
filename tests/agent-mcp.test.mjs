@@ -235,6 +235,37 @@ function fakeGuardian(agent, { tamper = null } = {}) {
         status: "proposal-ready",
         proposal: { payeeId, amount: "0.0001", purpose: "Invoice 42" },
       });
+    if (req.method === "GET" && req.url === "/api/v1/agent/vault")
+      return send(200, {
+        vault: getAddress(vault),
+        chainId: 400,
+        asset: { symbol: "MEC", decimals: 18 },
+        frozen: false,
+        balance: "1000000000000000000",
+        perPaymentCap: "500000000000000000",
+        dailyCap: "900000000000000000",
+        spentToday: "0",
+        dailyResetsAt: null,
+        reviewThreshold: null,
+        mandate: {
+          mandateId: "2",
+          agentId: "9",
+          signer: agent.address,
+          expiresAt: null,
+          status: "active",
+        },
+      });
+    const supplier = req.url.match(
+      /^\/api\/v1\/agent\/suppliers\/(0x[0-9a-f]{64})$/,
+    );
+    if (req.method === "GET" && supplier)
+      return send(200, {
+        displayId: supplier[1],
+        known: supplier[1] === payeeId,
+        status: supplier[1] === payeeId ? "active" : "unknown",
+        approvedAddress: supplier[1] === payeeId ? recipient : null,
+        version: supplier[1] === payeeId ? 1 : null,
+      });
     return send(404, { error: "Not found", code: "not_found" });
   });
   return new Promise((resolve) =>
@@ -351,6 +382,8 @@ test(
       "payment_status",
       "prepare_proposal",
       "request_payment",
+      "supplier_status",
+      "vault_summary",
       "verify_receipt",
     ]);
     for (const tool of tools)
@@ -693,7 +726,7 @@ async function connectClient(connection, t) {
 
 const payArgs = { operationId: randomUUID() };
 
-test("signed out: all nine tools are listed with no network, key, browser or storage write", async (t) => {
+test("signed out: all eleven tools are listed with no network, key, browser or storage write", async (t) => {
   const { connection, store, pairing, opened } = setup();
   const { client } = await connectClient(connection, t);
   const { tools } = await client.listTools();
@@ -706,6 +739,8 @@ test("signed out: all nine tools are listed with no network, key, browser or sto
     "payment_status",
     "prepare_proposal",
     "request_payment",
+    "supplier_status",
+    "vault_summary",
     "verify_receipt",
   ]);
   assert.equal(store.calls.ensureSigner, 0, "no key generated");
@@ -1161,7 +1196,7 @@ test(
     await client.connect(transport);
     t.after(() => client.close());
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 9);
+    assert.equal(tools.length, 11);
     const blocked = await client.callTool({
       name: "payment_status",
       arguments: payArgs,
@@ -1217,4 +1252,43 @@ test("an agent passed directly still works as a legacy connection", async (t) =>
     arguments: {},
   });
   assert.equal(logout.isError, true);
+});
+
+test("vault_summary and supplier_status read through the client and move no funds", async (t) => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const guardian = await fakeGuardian(account);
+  t.after(guardian.close);
+  const agent = createGuardianAgent({
+    baseUrl: guardian.url,
+    vault,
+    credential,
+    account,
+  });
+  assert.throws(() => agent.supplierStatus("0x1234"), /32 bytes/);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await createGuardianMcpServer({ agent }).connect(serverT);
+  const client = new Client({ name: "t", version: "1.0.0" });
+  await client.connect(clientT);
+  t.after(() => client.close());
+  const summary = await client.callTool({
+    name: "vault_summary",
+    arguments: {},
+  });
+  assert.equal(summary.structuredContent.perPaymentCap, "500000000000000000");
+  assert.equal(summary.structuredContent.mandate.mandateId, "2");
+  const known = await client.callTool({
+    name: "supplier_status",
+    arguments: { displayId: payeeId },
+  });
+  assert.equal(known.structuredContent.approvedAddress, recipient);
+  const unknown = await client.callTool({
+    name: "supplier_status",
+    arguments: { displayId: `0x${"cd".repeat(32)}` },
+  });
+  assert.equal(unknown.isError, undefined);
+  assert.equal(unknown.structuredContent.known, false);
+  assert.deepEqual(
+    guardian.seen.map((r) => r.method),
+    ["GET", "GET", "GET"],
+  );
 });

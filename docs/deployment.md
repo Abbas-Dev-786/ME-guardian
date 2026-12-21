@@ -102,6 +102,18 @@ The registry admin key is held offline and is not a Cloudflare secret. The owner
 
 Before any release, inspect Worker routes and preview settings, and confirm each private Worker has no public route.
 
+## Runtime flags
+
+| Variable | Where | Effect |
+| --- | --- | --- |
+| `GUARDIAN_MCP_PAIRING` | App Worker (public variable) | `enabled` turns on browser pairing for the local MCP: `POST /api/mcp/pair/start`, `POST /api/mcp/pair/exchange` and the owner routes `GET /api/owner/mcp/attempt` and `POST /api/owner/mcp/decision`. Any other value or no value (the default) makes those four answer HTTP 404 `{ "error": "Not available", "code": "pairing_unavailable" }`. `GET /api/v1/agent/connection` and `POST /api/v1/agent/disconnect` are always on, because they only accept existing credentials. Needs migration `0031_mcp_pairing.sql` (additive) first. Roll back by unsetting it: pending attempts then expire on their own (10 minutes) and disconnect keeps working. |
+
+### Rolling out MCP browser pairing
+
+Order: additive migration `0031_mcp_pairing.sql` (apply to staging, then production, after a D1 backup) -> deploy the app with `GUARDIAN_MCP_PAIRING` unset (routes answer 404) -> on staging set `GUARDIAN_MCP_PAIRING=enabled` and run the real browser consent flow with at least two coding harnesses -> record client and OS versions, link rendering, return without restart, restart persistence, cancellation and logout, and label untested combinations as untested -> enable in production -> publish `guardian-agent-mcp` 3.1.0 -> replace `<released-version>` in install snippets with the published version.
+
+Rollback: unset `GUARDIAN_MCP_PAIRING`. New pairing and exchanges stop, open attempts expire within 10 minutes, and `disconnect` and credential revocation keep working. Credentials already issued stay valid until they expire or the owner revokes them from the owner console (Connected coding agents), so reconcile any outstanding payments before and after. Never invalidate unrelated installations or legacy credentials.
+
 ## Payment recovery
 
 Rules for operators and for anyone writing a client:

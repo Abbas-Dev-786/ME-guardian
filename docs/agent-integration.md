@@ -30,9 +30,10 @@ What works today:
   `GUARDIAN_CREDENTIAL` and an agent key are all set, the server behaves as before and
   never switches to a saved connection. Partial settings are an error that names the
   missing variables.
-- **Server-side pairing is not available yet.** The pairing endpoints arrive in a later
-  phase. Until they exist, `login` reports `pairing_unavailable` and nothing is
-  connected. Use the credential steps below to pay.
+- **Pairing is switched on per deployment.** The server ships the pairing endpoints
+  turned off (`GUARDIAN_MCP_PAIRING`, see `docs/deployment.md`). On a deployment where they
+  are off, `login` reports `pairing_unavailable` and nothing is connected. Use the
+  credential steps below to pay there.
 
 Storage and security boundaries:
 

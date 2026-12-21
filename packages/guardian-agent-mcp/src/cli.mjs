@@ -12,6 +12,7 @@ import {
   normalizeScopes,
 } from "./connection.mjs";
 import { createGuardianMcpServer } from "./mcp.mjs";
+import { defaultProfileDir } from "./secret-store.mjs";
 
 // Guardian agent MCP command line.
 //
@@ -313,7 +314,12 @@ async function runServe({ flags, env, io, deps }) {
   if (legacy.mode === "partial") throw incompleteLegacyError(legacy.missing);
   const connection = await buildConnection({ flags, env, deps, log });
   const resolved = await connection.resolve();
-  const server = createGuardianMcpServer({ connection, version });
+  // Saved proposals live beside the profile. An injected profile store (tests)
+  // keeps them in memory unless a directory is injected too.
+  const proposalsDir =
+    deps.proposalsDir ??
+    (deps.profileStore ? undefined : defaultProfileDir({ env }));
+  const server = createGuardianMcpServer({ connection, version, proposalsDir });
   await (deps.transport
     ? server.connect(deps.transport)
     : server.connect(new StdioServerTransport()));
