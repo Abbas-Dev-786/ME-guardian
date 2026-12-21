@@ -25,6 +25,11 @@ const client = createPublicClient({
 const load = (path) => JSON.parse(readFileSync(path, "utf8"));
 const platform = load("deployments/platform-live-me.json");
 const build = load("web/shared/abi/build.json");
+const previousBuilds = load("web/shared/abi/previous-vault-builds.json");
+const acceptedBuilds = new Set([
+  build.contracts.GuardianVault.creationBytecodeHash.toLowerCase(),
+  ...previousBuilds.builds.map((b) => b.creationBytecodeHash.toLowerCase()),
+]);
 const creation = load("web/shared/abi/GuardianVault.creation.json");
 const abi = {
   identity: load("web/shared/abi/IdentityAttestationRegistry.json"),
@@ -100,10 +105,15 @@ for (const set of platform.registrySets) {
     getAddress(registry) === getAddress(set.passportRegistry),
   );
   check(
-    `${set.id}: factory deploys only the current vault build`,
+    `${set.id}: factory deploys only the manifest's vault build, which is a known build`,
     vaultCode === factory.vaultCreationCodeHash &&
-      vaultCode === build.contracts.GuardianVault.creationBytecodeHash,
-    { vaultCreationCodeHash: vaultCode },
+      acceptedBuilds.has(vaultCode.toLowerCase()),
+    {
+      vaultCreationCodeHash: vaultCode,
+      current:
+        vaultCode.toLowerCase() ===
+        build.contracts.GuardianVault.creationBytecodeHash.toLowerCase(),
+    },
   );
   const [passportIdentity, identityPassport, admin, issuer] = await Promise.all(
     [

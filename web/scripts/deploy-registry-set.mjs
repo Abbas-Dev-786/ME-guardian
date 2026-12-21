@@ -1,6 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
-import { createPublicClient, createWalletClient, http, keccak256 } from "viem"
+import {
+  createPublicClient,
+  createWalletClient,
+  getAddress,
+  http,
+  isAddress,
+  keccak256,
+} from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 
 // Deploys one registry set (identity registry, passport registry, vault factory)
@@ -13,6 +20,12 @@ import { privateKeyToAccount } from "viem/accounts"
 //
 //   ADMIN_KEY=0x... node web/scripts/deploy-registry-set.mjs \
 //     --rpc http://127.0.0.1:8545 --out deployments/platform-local.json
+//
+// A new factory for an existing set (new vault build, same registries):
+//
+//   ADMIN_KEY=0x... node web/scripts/deploy-registry-set.mjs --rpc <url> \
+//     --id set-2 --passport-registry 0x... --out <set-2 manifest> \
+//     --accept-single-admin-key
 
 const args = process.argv.slice(2)
 const option = (name, fallback) => {
@@ -57,28 +70,49 @@ async function deploy(name, constructorArgs) {
   return receipt
 }
 
-const identity = (await deploy("IdentityAttestationRegistry", [admin.address]))
-  .contractAddress
-const passport = (await deploy("AgentPassportRegistry", [identity]))
-  .contractAddress
 const vaultCreationCodeHash = keccak256(
   (await artifact("GuardianVault")).bytecode.object
 )
+
+// --passport-registry <address> deploys only a new factory for an existing
+// set: same identity and passport registries (so ME ID claims, the issuer and
+// agent mandates carry over), new vault build. The factory has no admin.
+const existingPassport = option("passport-registry", null)
+let identity, passport
+if (existingPassport) {
+  if (!isAddress(existingPassport))
+    throw new Error("--passport-registry is not an address")
+  passport = getAddress(existingPassport)
+  if ((await client.getCode({ address: passport })) === undefined)
+    throw new Error("--passport-registry has no code")
+  identity = getAddress(
+    await client.readContract({
+      address: passport,
+      abi: (await artifact("AgentPassportRegistry")).abi,
+      functionName: "identityRegistry",
+    })
+  )
+} else {
+  identity = (await deploy("IdentityAttestationRegistry", [admin.address]))
+    .contractAddress
+  passport = (await deploy("AgentPassportRegistry", [identity])).contractAddress
+}
 const factoryReceipt = await deploy("GuardianVaultFactory", [
   passport,
   vaultCreationCodeHash,
 ])
 const factory = factoryReceipt.contractAddress
-const identityAbi = (await artifact("IdentityAttestationRegistry")).abi
-const link = await wallet.writeContract({
-  address: identity,
-  abi: identityAbi,
-  functionName: "setPassportRegistry",
-  args: [passport],
-  chain: null,
-})
-await client.waitForTransactionReceipt({ hash: link })
-
+if (!existingPassport) {
+  const identityAbi = (await artifact("IdentityAttestationRegistry")).abi
+  const link = await wallet.writeContract({
+    address: identity,
+    abi: identityAbi,
+    functionName: "setPassportRegistry",
+    args: [passport],
+    chain: null,
+  })
+  await client.waitForTransactionReceipt({ hash: link })
+}
 const manifest = {
   chainId,
   registrySets: [

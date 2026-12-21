@@ -1,7 +1,7 @@
 import { getAddress, isAddress, keccak256, zeroAddress } from "viem"
 import factoryAbi from "../../shared/abi/GuardianVaultFactory.json" with { type: "json" }
 import vaultAbi from "../../shared/abi/GuardianVault.json" with { type: "json" }
-import build from "../../shared/abi/build.json" with { type: "json" }
+import { acceptedVaultCreationHashes } from "../../shared/vault-builds.mjs"
 
 // The platform manifest says which contracts the app trusts for one chain.
 // Trust comes only from this file and from on-chain checks against it, never
@@ -109,10 +109,11 @@ export async function verifyFactory(client, set) {
   ])
   if (getAddress(registry) !== set.passportRegistry)
     throw new Error(`Factory ${set.id} uses a different passport registry`)
+  // Each set's factory is pinned to one vault build. Older sets keep the
+  // ABI-compatible build they were deployed with (previous-vault-builds.json).
   if (
     codeHash.toLowerCase() !== set.factory.vaultCreationCodeHash ||
-    codeHash.toLowerCase() !==
-      build.contracts.GuardianVault.creationBytecodeHash
+    !acceptedVaultCreationHashes.has(codeHash.toLowerCase())
   )
     throw new Error(`Factory ${set.id} deploys a different vault build`)
 }
