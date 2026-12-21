@@ -1,4 +1,4 @@
- The web scope is unconfirmed pending provider confirmation (the CLI check requests `user_info`, the web adapter requests none), and the option stays hidden until a real launch handoff exists.# Security
+# Security
 
 > Testnet only. No real funds. The contracts and operations have not been independently audited.
 
@@ -68,6 +68,10 @@ The optional ME Pass check (off by default, `GUARDIAN_ME_PASS_ENABLED`) gives th
 Handling: the attempt cookie (`HttpOnly; Secure; SameSite=Lax`, path `/api/me-pass`, at most 10 minutes) and the provider's auth code are stored only as SHA-256 digests. The provider's access token, names, phone, email and ME ID are never stored or logged; only a validated lowercase address is kept, until the attempt is deleted one day after it expires. The secret key is a Worker secret. Provider requests carry the access token in a query string, so every error and log line omits URLs. Only the browser that holds the attempt cookie can read the result.
 
 Known risks: the provider's callback is not signed in the documentation we have, so its authenticity rests on the auth code being unguessable, the single use claim, and the server-side `userAuthInfo` check of app code, scope and address shape. Response decryption uses AES-256-ECB, which the provider chose; ECB gives no integrity protection, so an on-path attacker who can alter the TLS connection is out of scope. `node:crypto` AES-ECB availability on Cloudflare Workers is **not yet verified** on staging and is a stated risk; the feature must stay off until it is.
+
+Scope and status: the web scope is unconfirmed pending provider confirmation (the CLI issuance check requests `user_info`, the web adapter requests none), and the option stays hidden until a real launch handoff exists. The code is deployed to staging and production but disabled: no ME Pass settings are configured, `mePassAvailable` is false, the routes answer `me_pass_unavailable`, and migration `0032` is not applied.
+
+
 ## Reporting a problem
 
 This is a hackathon project. Open an issue in the GitHub repository (`Abbas-Dev-786/ME-guardian`). Do not post private keys or session cookies.

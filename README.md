@@ -56,6 +56,7 @@ Agent spending limits and granular permissions already exist. A [Safe allowance]
 | The agent | Any agent with its own key, through MCP or HTTP. Guardian never holds the key. |
 
 The vault logic would run on any EVM chain. What is specific to ME Network is the enrollment: agent authority starts from an owner's ME ID. That check is made by Guardian as a trusted attester, not by the chain; the chain enforces that the claim comes from Guardian's registered issuer.
+
 ## Recorded runs on chain 400
 
 Three runs with a real Groq model on 2026-12-10 against vault `0x660d0E2046A8c76e05C742BB55405cf84b98453b`. Records: [`evidence/acceptance/DEMO-01.json`](evidence/acceptance/DEMO-01.json). The `/demo` page replays them.
@@ -66,7 +67,7 @@ Three runs with a real Groq model on 2026-12-10 against vault `0x660d0E2046A8c76
 | Invoice with a changed address | Attacker `0x0E8E...B884` | `PaymentDenied`, reason 10 (recipient mismatch) | [`0x7294b82e...bb6`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x7294b82e31ef2733751aabef60acdb848b55678da9e17f0c544f1224b558bbb6) |
 | Agent mandate revoked | Approved supplier | `PaymentDenied`, reason 2 (mandate revoked) | [`0x67003135...5940`](https://guardian-verifier.abbasbhp787.workers.dev/verify/decisions/0x670031357cdc79f3c3e3ae307655e137bb468c3f19226707ce97c6e75a8c5940) |
 
-On 2026-12-19 a separate MCP client agent paid on production using only `guardian-agent-mcp` tools: an approved payment, a changed-address invoice the vault denied (reason 10), and a payment the owner prepared that the agent confirmed ([`evidence/external-mcp-agent/`](evidence/external-mcp-agent/)). Later runs (two owners on staging, an agent written from the API docs that passed 12 of 12 checks) are listed in [`docs/submission.md`](docs/submission.md) and [`evidence/README.md`](evidence/README.md).
+On 2026-12-19 a separate MCP client agent paid on production through the `guardian-agent-mcp` tools, run from the package's repository source (not the npm build): an approved payment, a changed-address invoice the vault denied (reason 10), and a payment the owner prepared that the agent confirmed ([`evidence/external-mcp-agent/`](evidence/external-mcp-agent/)). Later runs (two owners on staging, an agent written from the API docs that passed 12 of 12 checks) are listed in [`docs/submission.md`](docs/submission.md) and [`evidence/README.md`](evidence/README.md).
 
 ## How it uses ME Network
 
@@ -80,7 +81,8 @@ Deployed contracts ([`deployments/platform-live-me.json`](deployments/platform-l
 
 | Contract | Address |
 | --- | --- |
-| `GuardianVaultFactory` | `0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701` |
+| `GuardianVaultFactory` (set-2, current) | `0x903fcF9F3F4b4613Dcc9B57CfDf1F4EC86069Cb0` |
+| `GuardianVaultFactory` (set-1, earlier) | `0x7614d96a7bEDa80d8F9700Bd43E7a79727c07701` |
 | `IdentityAttestationRegistry` | `0xB5f3D2a70FE2bC6fa310029ed82c90937D4eD5dC` |
 | `AgentPassportRegistry` | `0x88ee8Eb925950Df90BBC840e144b3485Ce599dAe` |
 | Original demo vault (pre-factory, older build) | `0x660d0E2046A8c76e05C742BB55405cf84b98453b` |
@@ -117,7 +119,7 @@ The owner enrolls your agent and issues an agent credential in the console. Then
 }
 ```
 
-The server signs on your machine, so Guardian never holds the agent key. Tools: `prepare_proposal`, `request_payment`, `list_pending_payments`, `confirm_pending_payment`, `payment_status`, `verify_receipt`. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md) and [`docs/agent-api.md`](docs/agent-api.md).
+The server signs on your machine, so Guardian never holds the agent key. Tools: `prepare_proposal`, `request_payment`, `list_pending_payments`, `confirm_pending_payment`, `payment_status`, `verify_receipt`, `vault_summary`, `supplier_status`, and `guardian_login`, `guardian_status`, `guardian_logout` for browser sign-in. No tool can change suppliers, limits or mandates. Details: [`packages/guardian-agent-mcp`](packages/guardian-agent-mcp/README.md) and [`docs/agent-api.md`](docs/agent-api.md).
 
 ## Architecture
 
@@ -166,7 +168,7 @@ Running the full stack (local D1, identity, signer, relayer, jobs and the app) n
 - **One active agent per vault is an app rule.** The contract accepts any active mandate, and agents share the vault's caps.
 - **Any approved supplier can be paid within policy.** The vault cannot tell that an invoice was meant for a different approved supplier.
 - **Native MEC movement** cannot be independently traced when the RPC does not supply transaction traces. The verifier distinguishes the confirmed vault event from separately verified movement.
-- **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the current vault, which adds review holds). Its current mandate, agent 4 (enrolled 2026-12-20, replacing agent 3), expires 2027-01-19 06:48 UTC.
+- **The original demo vault runs an older build** (13,874 bytes of runtime code, against 21,162 for the arena vault, a later build that adds review holds). Its current mandate, agent 4 (enrolled 2026-12-20, replacing agent 3), expires 2027-01-19 06:48 UTC.
 - **The public arena** ("break the vault") is built but closed.
 - **OCR can misread a scan.** A mismatching recipient is denied, but an incorrect amount or another approved supplier can still be paid within policy. Review all fields. The model reads about 3,000 characters of invoice text. OCR is English only and reads at most 3 pages.
 - **Dependency advisories** come from the vendored `meta-earth-js-sdk`. See [`docs/dependency-audit.md`](docs/dependency-audit.md).
